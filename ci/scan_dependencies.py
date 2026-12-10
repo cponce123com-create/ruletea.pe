@@ -48,6 +48,30 @@ def scan(coordinates, fetch=query_batch):
         pending = followup
     raise ValueError("OSV pagination limit exceeded")
 
+def read_scopes(path, coordinates):
+    scope_map = {}
+    allowed = {"runtime-debug", "runtime-release", "android-test", "jvm-runtime", "jvm-test", "build-tool"}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        parts = line.split("\t")
+        if len(parts) != 7 or not all(parts) or parts[3] not in allowed:
+            raise ValueError("Malformed dependency graph")
+        scope_map.setdefault(tuple(parts[:3]), set()).add(tuple(parts[3:]))
+    if set(scope_map) != set(coordinates):
+        raise ValueError("Incomplete dependency provenance")
+    return scope_map
+
+def classify(findings, scopes):
+    report = []
+    for group, artifact, version, advisory in findings:
+        origins = sorted(scopes[(group, artifact, version)])
+        report.append({
+            "coordinate": f"{group}:{artifact}:{version}",
+            "advisory": advisory,
+            "scopes": sorted({origin[0] for origin in origins}),
+            "origins": [dict(zip(("scope","project","configuration","requested_by"), origin)) for origin in origins]
+        })
+    return report
+
 def main():
     coordinates=[]
     for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
@@ -55,10 +79,14 @@ def main():
         if len(parts)!=3 or not all(parts):
             raise ValueError("Malformed Gradle inventory")
         coordinates.append(tuple(parts))
+    inventory = Path(sys.argv[1])
+    scopes = read_scopes(inventory.with_name("resolved-dependency-scopes.tsv"), coordinates)
     findings=scan(coordinates)
+    report=classify(findings, scopes)
+    inventory.with_name("dependency-findings.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     print(f"Scanned {len(set(coordinates))} resolved Maven coordinates")
-    for group, artifact, version, osv in findings:
-        print(f"{group}:{artifact}:{version} {osv}")
+    for item in report:
+        print(f'{item["coordinate"]} {item["advisory"]} [{", ".join(item["scopes"])}]')
     if findings:
         print(f"OSV found {len(findings)} dependency/advisory matches; review and remediate.")
         return 1

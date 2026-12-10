@@ -25,8 +25,13 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
           cache-cleanup: never
+          gradle-home-cache-includes: |
+            caches
+            wrapper
+          gradle-home-cache-excludes: |
+            caches/build-cache-1
       - name: Verify Gradle wrapper checksum
-        run: echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+        run: echo '55243ef57851f12b070ad14f7f5bb8302daceeebc5bce5ece5fa6edb23e1145c  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
       - name: Prepare Android SDK 35
         shell: bash
         run: |
@@ -38,7 +43,7 @@ jobs:
           fi
           test -x "$SDKMANAGER"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;36.0.0"
       - name: Test, coverage, lint, manifest and build
         run: bash ci/run-gradle.sh :core:engine:test :core:engine:jacocoTestReport :core:engine:jacocoTestCoverageVerification :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:processReleaseManifest -I ci/dependencies.init.gradle writeResolvedDependencies
       - name: Validate source and merged release manifests
@@ -69,7 +74,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: resolved-dependencies
-          path: build/security/resolved-dependencies.tsv
+          path: |
+            build/security/resolved-dependencies.tsv
+            build/security/resolved-dependency-scopes.tsv
           if-no-files-found: error
       - name: Upload coverage and diagnostics
         if: always()
@@ -107,3 +114,10 @@ jobs:
           name: resolved-dependencies
           path: build/security
       - run: python3 ci/scan_dependencies.py build/security/resolved-dependencies.tsv
+      - name: Upload dependency findings
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dependency-findings
+          path: build/security/
+          if-no-files-found: ignore
