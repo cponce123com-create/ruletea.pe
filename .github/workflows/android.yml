@@ -46,7 +46,7 @@ jobs:
           for attempt in 1 2 3; do
             export RULETEA_MAVEN_SOURCE="${sources[$((attempt - 1))]}"
             echo "Dependency source: $RULETEA_MAVEN_SOURCE"
-            if gradle --no-daemon --stacktrace :core:engine:test :app:lintDebug :app:assembleDebug 2>&1 | tee "$log"; then
+            if gradle --no-daemon --stacktrace :core:engine:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$log"; then
               exit 0
             fi
             if ! grep -Eiq '(status code (429|502|503|504)|Too Many Requests|Read timed out|Connection reset|Connect timed out)' "$log"; then

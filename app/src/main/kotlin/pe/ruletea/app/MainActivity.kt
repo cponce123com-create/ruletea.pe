@@ -50,10 +50,12 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val recovered=store.recoverPending()
         setContent {
             var library by remember { mutableStateOf(store.library()) }
             var stage by remember { mutableStateOf(false) }
             var history by remember { mutableStateOf(store.history()) }
+            var journalStatus by remember { mutableStateOf(if(recovered) "" else "No se pudo recuperar el registro. Revisa el almacenamiento antes de iniciar otra ronda.") }
             val scope=rememberCoroutineScope()
             var pendingExport by remember { mutableStateOf<List<ResultEntry>>(emptyList()) }
             var exportStatus by remember { mutableStateOf("") }
@@ -65,8 +67,8 @@ class MainActivity : ComponentActivity() {
                         runCatching {
                             contentResolver.openOutputStream(uri,"wt")?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
                                 writer.write("\uFEFF")
-                                writer.write(Csv.row(listOf("Evento","Resultado","Fecha UTC","ID evento"))+"\r\n")
-                                data.forEach { writer.write(Csv.row(listOf(it.event,it.label,Instant.ofEpochMilli(it.time).toString(),it.eventId))+"\r\n") }
+                                writer.write(Csv.row(listOf("Evento","Resultado","Fecha UTC de inicio","ID evento","ID ronda","Estado"))+"\r\n")
+                                data.forEach { writer.write(Csv.row(listOf(it.event,it.label,Instant.ofEpochMilli(it.time).toString(),it.eventId,it.roundId,it.status.name))+"\r\n") }
                             } ?: error("No se pudo abrir el archivo")
                         }.isSuccess
                     }
@@ -99,12 +101,21 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme=darkColorScheme(primary=Color(theme.accent),background=Color(theme.dark),surface=Color(theme.light))) {
                 BackHandler(stage) { }
                 LaunchedEffect(stage) { immersive(stage) }
-                if(stage) LiveStage(settings,{ lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },{entry -> store.append(entry.copy(eventId=settings.id)); history=store.history() },{
+                if(stage) LiveStage(settings,{ lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },{ entry ->
+                    withContext(Dispatchers.IO) { store.beginRound(entry) }
+                },{ id ->
+                    val ok=withContext(Dispatchers.IO) { store.finishRound(id) }
+                    history=store.history()
+                    if(!ok) journalStatus="El cierre del registro no pudo confirmarse."
+                    ok
+                },{
                     unlocked=false;stage=false
+                    val ok=store.recoverPending();history=store.history()
+                    journalStatus=if(ok) "" else "No se pudo recuperar el registro pendiente. Reinicia la app después de revisar el almacenamiento."
                 })
                 else if(imageBusy) Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
-                        CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text("Importando imagen")
+                        CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text("Procesando almacenamiento")
                     }
                 }
                 else if(!unlocked) PinScreen(pins) { unlocked=lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
@@ -116,7 +127,21 @@ class MainActivity : ComponentActivity() {
                         imageTarget=ImageTarget(settings.id,index,slot);imageBusy=true;imageStatus="";unlocked=false
                         try { imagePicker.launch("image/*") } catch(_: Exception) { imageTarget=null;imageBusy=false;imageStatus="No hay selector de imágenes disponible" }
                     }
-                },imageStatus)
+                },imageStatus,{
+                    if(!imageBusy) {
+                        val savedLibrary=library
+                        val referenced=savedLibrary.referencedImages()
+                        imageBusy=true;imageStatus=""
+                        scope.launch {
+                            val result=withContext(Dispatchers.IO) { runCatching {
+                                check(store.confirmLibrary(savedLibrary)) { "No se pudieron guardar las referencias" }
+                                assets.cleanup(referenced)
+                            } }
+                            imageStatus=result.fold({ "Imágenes eliminadas: "+it.deleted+" · "+it.bytes/1024+" KB liberados"+(if(it.failed>0) " · "+it.failed+" sin eliminar" else "") },{ "No se pudo liberar espacio" })
+                            imageBusy=false
+                        }
+                    }
+                },journalStatus)
             }
         }
     }

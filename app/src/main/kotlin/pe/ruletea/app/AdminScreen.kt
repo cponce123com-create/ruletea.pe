@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import pe.ruletea.engine.Segment
+import pe.ruletea.engine.RoundStatus
 import pe.ruletea.engine.WheelConfig
 import java.text.DateFormat
 import java.util.Date
@@ -25,7 +26,7 @@ import kotlin.math.roundToInt
 private data class DraftSlot(val label: String, val color: Long, val key: String=UUID.randomUUID().toString(), val imageId: String?=null)
 
 @Composable
-internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins: PinStore, save: (EventLibrary)->Unit, open: ()->Unit, lock: ()->Unit, export: (List<ResultEntry>)->Unit, exportStatus: String, pickImage: (Int)->Unit, imageStatus: String) {
+internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins: PinStore, save: (EventLibrary)->Unit, open: ()->Unit, lock: ()->Unit, export: (List<ResultEntry>)->Unit, exportStatus: String, pickImage: (Int)->Unit, imageStatus: String, cleanupImages: ()->Unit, journalStatus: String) {
     val settings=library.active
     var title by remember(settings.id) { mutableStateOf(settings.wheel.title) }
     var seconds by remember(settings.id) { mutableFloatStateOf(settings.wheel.durationSeconds.toFloat()) }
@@ -41,6 +42,7 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
     var graphics by remember(settings.id) { mutableStateOf(settings.graphics) }
     var finish by remember(settings.id) { mutableStateOf(settings.finish) }
     var eventMenu by remember { mutableStateOf(false) }
+    var cleanupDialog by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     var pinDialog by remember { mutableStateOf(false) }
     var editIndex by remember { mutableIntStateOf(-1) }
@@ -159,6 +161,8 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
                     Text(slots.size.toString()+" / 60 · Casillas del mismo tamaño")
                     Text("Guarda los cambios antes de importar imágenes. Se guardan miniaturas locales de hasta 384 px.",style=MaterialTheme.typography.bodySmall)
                     if(imageStatus.isNotEmpty()) Text(imageStatus)
+                    OutlinedButton(onClick={cleanupDialog=true},enabled=!dirty) { Text("Liberar espacio de imágenes") }
+                    Text("Solo elimina copias internas sin referencias en eventos guardados.",style=MaterialTheme.typography.bodySmall)
                     if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(220.dp))
                     slots.forEachIndexed { i,slot ->
                         key(slot.key) {
@@ -191,6 +195,7 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
             Card {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("04 · Historial",style=MaterialTheme.typography.titleLarge)
+                    if(journalStatus.isNotBlank()) Text(journalStatus,color=MaterialTheme.colorScheme.error)
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text("Solo este evento",Modifier.weight(1f));Switch(onlyCurrent,{onlyCurrent=it})
                     }
@@ -198,6 +203,7 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
                     visibleHistory.take(12).forEach {
                         Text(it.label,style=MaterialTheme.typography.titleMedium)
                         Text(it.event+" · "+DateFormat.getDateTimeInstance().format(Date(it.time)),style=MaterialTheme.typography.bodySmall)
+                        if(it.status==RoundStatus.RECOVERED) Text("Recuperado después de interrupción; no se volvió a sortear.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary)
                         HorizontalDivider()
                     }
                     OutlinedButton(onClick={export(visibleHistory)},enabled=visibleHistory.isNotEmpty()) { Text("Exportar historial CSV") }
@@ -213,6 +219,7 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
             }
         }
     }
+    if(cleanupDialog) AlertDialog(onDismissRequest={cleanupDialog=false},title={Text("Liberar espacio")},text={Text("Se eliminarán únicamente las miniaturas locales que no estén vinculadas a ningún evento guardado. Tus fotografías originales no se modificarán.")},confirmButton={TextButton(onClick={cleanupDialog=false;cleanupImages()}){Text("Liberar")}},dismissButton={TextButton(onClick={cleanupDialog=false}){Text("Cancelar")}})
     if(deleteDialog) AlertDialog(onDismissRequest={deleteDialog=false},title={Text("Eliminar evento")},text={Text("Se eliminará su configuración. El historial se conservará.")},
         confirmButton={TextButton(onClick={
             val remaining=library.events.filter { it.id!=settings.id }

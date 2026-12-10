@@ -59,6 +59,24 @@ internal class ImageAssets(context: Context) {
         } finally { temporary.delete() }
         return id
     }
+    data class Cleanup(val deleted: Int,val bytes: Long,val failed: Int)
+    /** Remove only normalized private files not used by any saved event. */
+    @Synchronized fun cleanup(referenced: Set<String>): Cleanup {
+        require(referenced.all(AssetRules::validId))
+        if(!directory.exists()) return Cleanup(0,0,0)
+        val candidates=directory.listFiles() ?: error("No se pudo leer el almacenamiento")
+        var count=0
+        var bytes=0L
+        var failed=0
+        candidates.forEach { file ->
+            val id=file.name.removeSuffix(".png")
+            if(file.isFile && file.name.endsWith(".png") && AssetRules.validId(id) && id !in referenced) {
+                val length=file.length()
+                if(file.delete()) { count++;bytes+=length } else failed++
+            }
+        }
+        return Cleanup(count,bytes,failed)
+    }
     fun load(id: String?, small: Boolean=false): Bitmap? {
         if(id==null || !AssetRules.validId(id)) return null
         return runCatching {
