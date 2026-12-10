@@ -30,7 +30,7 @@ class StudioRepositoryTest {
         assertTrue(repo.save(library))
         val reopened=repository()
         assertEquals(library,reopened.initialize().getOrThrow().library)
-        val entry=ResultEntry(event.wheel.title,"A",123L,event.id,"round-repo")
+        val entry=ResultEntry(event.wheel.title,event.wheel.segments.first().label,123L,event.id,"round-repo")
         assertTrue(reopened.begin(entry))
         assertFalse(reopened.finish("invalid").ok)
         val finish=reopened.finish("round-repo")
