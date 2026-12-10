@@ -7,7 +7,7 @@
 
 Estudio Android offline para demostraciones de ruleta y sorteos gratuitos. Sin pagos ni apuestas.
 
-## v0.10.0
+## v0.10.1
 Interfaz Studio (Inicio, Ruleta, Ajustes, Historial), biblioteca de hasta 20 eventos, 2–60 casillas, imágenes, temas, cámaras y materiales, audio, seis fases, salida Android Presentation, CSV e historial recuperable. PIN administrativo cifrado con Keystore; migración de credenciales anteriores sin pedir un PIN nuevo. El acceso se bloquea si no puede autenticarse el almacenamiento.
 
 ## Arquitectura
@@ -28,7 +28,7 @@ Java 17, Android SDK 35, build-tools 36.0.0. Gradle Wrapper 9.4.1 versionado con
 En Windows usa `gradlew.bat`. Los informes JaCoCo HTML/XML quedan en `core/engine/build/reports/jacoco/test/`. El badge de cobertura indica el umbral exigido (70% de líneas del dominio), no un porcentaje medido. CI muestra la medición y conserva los informes.
 
 ## Seguridad y CI
-Remediación en curso: [línea base y plan](docs/REMEDIATION.md). El inventario incluye ámbitos y dependientes directos; el escaneo no omite hallazgos.
+Remediación: v0.10.0 redujo OSV de 61 a 10 coincidencias de compilación. v0.10.1 incorpora constraints dirigidas al classpath del build; validación del nuevo grafo pendiente.  [línea base y plan](docs/REMEDIATION.md). El inventario incluye ámbitos y dependientes directos; el escaneo no omite hallazgos.
 
 ```bash
 python3 -m unittest discover -s ci -p 'test_*.py'
