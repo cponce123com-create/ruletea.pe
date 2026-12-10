@@ -70,4 +70,27 @@ class ShowStoreInstrumentedTest {
         assertEquals(second.id,library.active.id)
         assertEquals(setOf(image),EventLibrary(listOf(second),second.id).referencedImages())
     }
+    @Test fun corruptHistoryCannotBeOverwrittenByNewRound() {
+        val broken="{invalid"
+        assertTrue(prefs.edit().putString("history",broken).commit())
+        val store=ShowStore(prefs)
+        assertFalse(store.recoverPending())
+        assertFalse(store.beginRound(ResultEntry("Event","A",10L,"event","new")))
+        assertEquals(broken,prefs.getString("history",null))
+    }
+
+    @Test fun corruptEventLibraryIsNotSilentlyReplaced() {
+        val broken="not-json"
+        assertTrue(prefs.edit().putString("events",broken).commit())
+        assertTrue(runCatching { ShowStore(prefs).library() }.isFailure)
+        assertEquals(broken,prefs.getString("events",null))
+    }
+
+    @Test fun twentyEventsPersistAcrossNewAdapter() {
+        val events=List(20) { ShowStore.newEvent("Evento "+it) }
+        val library=EventLibrary(events,events.last().id)
+        assertTrue(ShowStore(prefs).confirmLibrary(library))
+        assertEquals(library,ShowStore(prefs).library())
+        assertTrue(runCatching { EventLibrary(events+ShowStore.newEvent(),events.last().id) }.isFailure)
+    }
 }

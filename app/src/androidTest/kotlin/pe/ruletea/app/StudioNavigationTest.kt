@@ -24,7 +24,7 @@ class StudioNavigationTest {
             var page by remember { mutableStateOf(StudioPage.HOME) }
             var library by remember { mutableStateOf(EventLibrary(listOf(event),event.id)) }
             MaterialTheme(colorScheme=StudioColors) {
-                AdminScreen(library,emptyList(),PinStore(context.getSharedPreferences("ui-test",Context.MODE_PRIVATE)),
+                AdminScreen(library,emptyList(),PinStore(context,"ui-test","pe.ruletea.test.ui"),
                     {library=it},{launched.set(true)},{},{}, "",{}, "",{}, "",page,{page=it})
             }
         }

@@ -26,11 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import pe.ruletea.engine.Segment
 
+private data class BootState(val library: EventLibrary,val history: List<ResultEntry>,val recovered: Boolean)
+
 private data class ImageTarget(val eventId: String,val index: Int,val previous: Segment)
 
 class MainActivity : ComponentActivity() {
     private val store by lazy { ShowStore(getSharedPreferences("wheel", MODE_PRIVATE)) }
-    private val pins by lazy { PinStore(getSharedPreferences("admin_access", MODE_PRIVATE)) }
+    private val pins by lazy { PinStore(this) }
     private var unlocked by mutableStateOf(false)
     override fun onStop() {
         super.onStop()
@@ -57,13 +59,35 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightStatusBars=false
             isAppearanceLightNavigationBars=false
         }
-        val recovered=store.recoverPending()
         setContent {
-            var library by remember { mutableStateOf(store.library()) }
+            var boot by remember { mutableStateOf<Result<BootState>?>(null) }
+            LaunchedEffect(Unit) {
+                boot=withContext(Dispatchers.IO) {
+                    runCatching {
+                        check(pins.initialize())
+                        val library=store.library()
+                        val recovered=store.recoverPending()
+                        BootState(library,store.history(),recovered)
+                    }
+                }
+            }
+            val startup=boot
+            if(startup==null || startup.isFailure) {
+                MaterialTheme(colorScheme=StudioColors) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
+                            if(startup==null) { CircularProgressIndicator();Text("Cargando estudio") }
+                            else Text("No se pudo abrir el almacenamiento local protegido. No se restablecieron los datos. Revisa el dispositivo y reinicia la aplicación.")
+                        }
+                    }
+                }
+            } else {
+            val initial=startup.getOrThrow()
+            var library by remember { mutableStateOf(initial.library) }
             var stage by remember { mutableStateOf(false) }
             var adminPage by remember { mutableStateOf(StudioPage.HOME) }
-            var history by remember { mutableStateOf(store.history()) }
-            var journalStatus by remember { mutableStateOf(if(recovered) "" else "No se pudo recuperar el registro. Revisa el almacenamiento antes de iniciar otra ronda.") }
+            var history by remember { mutableStateOf(initial.history) }
+            var journalStatus by remember { mutableStateOf(if(initial.recovered) "" else "No se pudo recuperar el registro. Revisa el almacenamiento antes de iniciar otra ronda.") }
             val scope=rememberCoroutineScope()
             var pendingExport by remember { mutableStateOf<List<ResultEntry>>(emptyList()) }
             var exportStatus by remember { mutableStateOf("") }
@@ -99,7 +123,7 @@ class MainActivity : ComponentActivity() {
                         val changed=event.copy(wheel=event.wheel.copy(segments=event.wheel.segments.mapIndexed { i,slot -> if(i==target.index) slot.copy(imageId=id) else slot }))
                         val next=library.copy(events=library.events.map { if(it.id==event.id) changed else it })
                         store.saveLibrary(next);library=next;imageStatus="Imagen guardada"
-                    } else imageStatus=if(id==null) imported.exceptionOrNull()?.message?.take(120) ?: "No se pudo importar la imagen" else "La casilla cambió; no se aplicó la imagen"
+                    } else imageStatus=if(id==null) "No se pudo importar la imagen. Comprueba el formato, tamaño y espacio libre." else "La casilla cambió; no se aplicó la imagen"
                     imageBusy=false
                 }
             }
@@ -113,13 +137,17 @@ class MainActivity : ComponentActivity() {
                     withContext(Dispatchers.IO) { store.beginRound(entry) }
                 },{ id ->
                     val ok=withContext(Dispatchers.IO) { store.finishRound(id) }
-                    history=store.history()
+                    history=withContext(Dispatchers.IO) { store.history() }
                     if(!ok) journalStatus="El cierre del registro no pudo confirmarse."
                     ok
                 },{
                     unlocked=false;stage=false
-                    val ok=store.recoverPending();history=store.history()
-                    journalStatus=if(ok) "" else "No se pudo recuperar el registro pendiente. Reinicia la app después de revisar el almacenamiento."
+                    journalStatus="Comprobando el registro local…"
+                    scope.launch {
+                        val checked=withContext(Dispatchers.IO) { store.recoverPending() to store.history() }
+                        history=checked.second
+                        journalStatus=if(checked.first) "" else "No se pudo recuperar el registro pendiente. Reinicia la app después de revisar el almacenamiento."
+                    }
                 })
                 else if(imageBusy) Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
@@ -150,6 +178,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },journalStatus,adminPage,{adminPage=it})
+            }
             }
         }
     }

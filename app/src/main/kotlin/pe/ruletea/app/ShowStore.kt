@@ -1,0 +1,107 @@
+package pe.ruletea.app
+
+import android.content.SharedPreferences
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import pe.ruletea.engine.*
+import java.util.UUID
+
+/** Local persistence adapter. JSON is decoded here, never in the domain or rendering code. */
+class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
+    companion object {
+        const val MAX_EVENTS=EventLimits.MAX_EVENTS
+        fun newEvent(title: String="Nuevo evento"): ShowSettings = ShowSettings(WheelConfig(title,List(12) { i ->
+            Segment("Casilla "+(i+1),StageTheme.CHRISTMAS.colors[i%6])
+        },45),id=UUID.randomUUID().toString())
+    }
+    private val defaults=ShowSettings(WheelConfig("Chocolatada solidaria",List(24) { i ->
+        Segment(listOf("Estrella","Regalo","Chocolate","Nieve","Sorpresa","Campana")[i%6],StageTheme.CHRISTMAS.colors[i%6])
+    },45))
+    private fun decode(obj: JSONObject): ShowSettings {
+        val a=obj.getJSONArray("segments")
+        val wheel=WheelConfig(obj.getString("title"),List(a.length()) { i ->
+            val item=a.getJSONObject(i)
+            Segment(item.getString("label"),item.getLong("color"),item.optString("image","").takeIf(AssetRules::validId))
+        },obj.getInt("seconds"))
+        val theme=StageTheme.entries.firstOrNull { it.name==obj.optString("theme") } ?: StageTheme.CHRISTMAS
+        return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"),RevealStyle.entries.firstOrNull { it.name==obj.optString("revealStyle") } ?: RevealStyle.CLASSIC,obj.optBoolean("reducedMotion",false),obj.optInt("volume",60).coerceIn(0,100),obj.optBoolean("externalDisplay",false),CameraView.entries.firstOrNull { it.name==obj.optString("cameraView") } ?: CameraView.FRONT,GraphicsProfile.entries.firstOrNull { it.name==obj.optString("graphics") } ?: GraphicsProfile.STANDARD,WheelFinish.entries.firstOrNull { it.name==obj.optString("finish") } ?: WheelFinish.GOLD)
+    }
+    private fun encode(s: ShowSettings): JSONObject {
+        val a=JSONArray()
+        s.wheel.segments.forEach { a.put(JSONObject().put("label",it.label).put("color",it.color).put("image",it.imageId)) }
+        return JSONObject().put("id",s.id).put("title",s.wheel.title).put("seconds",s.wheel.durationSeconds)
+            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects).put("revealStyle",s.revealStyle.name).put("reducedMotion",s.reducedMotion).put("volume",s.volume).put("externalDisplay",s.externalDisplay).put("cameraView",s.cameraView.name).put("graphics",s.graphics.name).put("finish",s.finish.name)
+    }
+    fun library(): EventLibrary {
+        // Do not silently replace an existing malformed library with demo defaults.
+        val raw=prefs.getString("events",null)
+        if(raw!=null) {
+            val array=JSONArray(raw)
+            require(array.length() in 1..MAX_EVENTS)
+            val events=List(array.length()) { decode(array.getJSONObject(it)) }
+            val active=prefs.getString("activeId",events.first().id)
+            return EventLibrary(events,events.firstOrNull { it.id==active }?.id ?: events.first().id)
+        }
+        val legacy=prefs.getString("config",null)
+        val migrated=if(legacy==null) defaults else decode(JSONObject(legacy))
+        return EventLibrary(listOf(migrated),migrated.id).also { check(confirmLibrary(it)) }
+    }
+    private fun libraryEditor(library: EventLibrary): SharedPreferences.Editor {
+        require(library.events.isNotEmpty() && library.events.size<=MAX_EVENTS && library.events.any { it.id==library.activeId })
+        val a=JSONArray()
+        library.events.forEach { a.put(encode(it)) }
+        return prefs.edit().putString("events",a.toString()).putString("activeId",library.activeId)
+    }
+    fun saveLibrary(library: EventLibrary) { libraryEditor(library).apply() }
+    /** Confirm the saved reference set on disk before deleting private thumbnails. */
+    fun confirmLibrary(library: EventLibrary): Boolean=runCatching { libraryEditor(library).commit() }.getOrDefault(false)
+    private fun decodeResult(item: JSONObject): ResultEntry=ResultEntry(
+        item.getString("event"),item.getString("label"),item.getLong("time"),item.optString("eventId","legacy"),
+        item.optString("roundId",""),if(item.has("status")) RoundStatus.valueOf(item.getString("status")) else RoundStatus.REVEALED
+    )
+    private fun encodeResult(item: ResultEntry): JSONObject=JSONObject().put("event",item.event).put("label",item.label)
+        .put("time",item.time).put("eventId",item.eventId).put("roundId",item.roundId).put("status",item.status.name)
+    private fun ledger(): RoundLedger {
+        val a=JSONArray(prefs.getString("history","[]") ?: "[]")
+        require(a.length()<=RoundLedger.LIMIT)
+        val history=List(a.length()) { decodeResult(a.getJSONObject(it)) }
+        val pending=prefs.getString("pendingRound",null)?.let { raw ->
+            decodeResult(JSONObject(raw)).also { require(it.roundId.isNotBlank() && it.status==RoundStatus.PENDING) }
+        }
+        return RoundLedger(history,pending)
+    }
+    // SharedPreferences can update its in-memory value even when the disk commit fails.
+    // Refuse new rounds in this process after an unconfirmed write.
+    private var ledgerWriteFailed=false
+    private fun persistLedger(value: RoundLedger): Boolean {
+        val a=JSONArray()
+        value.history.forEach { a.put(encodeResult(it)) }
+        val edit=prefs.edit().putString("history",a.toString())
+        val pending=value.pending
+        if(pending==null) edit.remove("pendingRound")
+        else edit.putString("pendingRound",encodeResult(pending).toString())
+        val saved=edit.commit()
+        if(!saved) { ledgerWriteFailed=true;Log.w("RuleteaStorage","ROUND_WRITE_UNCONFIRMED") }
+        return saved
+    }
+    @Synchronized override fun history(): List<ResultEntry> = runCatching { ledger().history }.getOrElse {
+        Log.w("RuleteaStorage","ROUND_READ_UNAVAILABLE");emptyList()
+    }
+    @Synchronized override fun beginRound(record: ResultEntry): Boolean = runCatching {
+        if(ledgerWriteFailed) return false
+        val next=ledger().begin(record) ?: return false
+        persistLedger(next)
+    }.getOrElse { Log.w("RuleteaStorage","ROUND_OPERATION_UNAVAILABLE");false }
+    @Synchronized override fun finishRound(id: String): Boolean = runCatching {
+        if(ledgerWriteFailed) return false
+        val next=ledger().complete(id) ?: return false
+        persistLedger(next)
+    }.getOrElse { Log.w("RuleteaStorage","ROUND_OPERATION_UNAVAILABLE");false }
+    /** Preserve the preselected demo outcome after process interruption; never draw again. */
+    @Synchronized override fun recoverPending(): Boolean = runCatching {
+        if(ledgerWriteFailed) return false
+        val current=ledger()
+        if(current.pending==null) true else persistLedger(current.recover())
+    }.getOrElse { Log.w("RuleteaStorage","ROUND_RECOVERY_UNAVAILABLE");false }
+}

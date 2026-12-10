@@ -100,7 +100,7 @@ internal fun AdminScreen(
             }
             HorizontalDivider(color=StudioLine)
             LazyColumn(
-                modifier=Modifier.weight(1f).widthIn(max=760.dp).fillMaxWidth().align(Alignment.CenterHorizontally),
+                modifier=Modifier.weight(1f).widthIn(max=760.dp).fillMaxWidth().align(Alignment.CenterHorizontally).testTag("studio-list"),
                 state=when(page) { StudioPage.HOME -> homeScroll;StudioPage.WHEEL -> editorScroll;StudioPage.SETTINGS -> settingsScroll;StudioPage.HISTORY -> historyScroll },
                 contentPadding=PaddingValues(horizontal=16.dp,vertical=16.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)
@@ -269,7 +269,7 @@ internal fun AdminScreen(
                         item("security") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.8.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.9.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }

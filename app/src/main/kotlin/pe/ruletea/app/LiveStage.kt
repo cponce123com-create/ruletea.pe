@@ -42,7 +42,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     val latestBegin by rememberUpdatedState(begin)
     val latestFinish by rememberUpdatedState(finish)
     val latestForeground by rememberUpdatedState(foreground)
-    val engine=remember { WheelEngine() }
+    val prepare=remember { PrepareRound() }
     val timeline=remember(config.durationSeconds) { PresentationTimeline(ShowTiming.of(config.durationSeconds)) }
     var audio by remember { mutableStateOf<StageAudio?>(null) }
     DisposableEffect(settings.sound,context) {
@@ -75,14 +75,14 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     }
     LaunchedEffect(round) {
         if(round==0) return@LaunchedEffect
-        val selected=engine.select(config)
         val id=UUID.randomUUID().toString()
+        val prepared=prepare.execute(config,settings.id,id,System.currentTimeMillis())
+        val selected=prepared.selectedIndex
         storageError=null
         selectedIndex=null
         countdown=0
         phase=ShowPhase.INTRO
-        val entry=ResultEntry(config.title,config.segments[selected].label,System.currentTimeMillis(),settings.id,id,RoundStatus.PENDING)
-        if(!latestBegin(entry)) {
+        if(!latestBegin(prepared.record)) {
             storageError="No se pudo guardar la ronda. Vuelve al administrador."
             phase=ShowPhase.COMPLETE
             running=false

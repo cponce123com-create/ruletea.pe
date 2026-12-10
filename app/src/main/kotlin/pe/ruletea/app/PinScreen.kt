@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -53,11 +54,11 @@ internal fun PinScreen(store: PinStore, unlock: ()->Unit) {
                         busy=true
                         val input=pin
                         scope.launch {
-                            val ok=withContext(Dispatchers.Default) { runCatching { if(setup) store.create(input) else store.verify(input) }.getOrDefault(false) }
+                            val ok=withContext(Dispatchers.IO) { runCatching { if(setup) store.create(input) else store.verify(input) }.getOrDefault(false) }
                             pin="";confirmation="";busy=false
-                            if(ok) unlock() else error="No se pudo validar el PIN."
+                            if(ok) unlock() else error=if(store.available()) "No se pudo validar el PIN." else "Almacenamiento protegido no disponible. Reinicia la aplicación."
                         }
-                    },enabled=!busy && remaining==0L && AdminPin.valid(pin) && (!setup || pin==confirmation),
+                    },enabled=store.available() && !busy && remaining==0L && AdminPin.valid(pin) && (!setup || pin==confirmation),
                         modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),shape=RoundedCornerShape(12.dp)) {
                         if(busy) { CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp);Spacer(Modifier.width(10.dp)) }
                         Text(if(busy) "Verificando" else if(setup) "Crear PIN y continuar" else "Entrar al estudio")
@@ -73,7 +74,7 @@ internal fun PinScreen(store: PinStore, unlock: ()->Unit) {
 @Composable
 internal fun PinField(value: String, change: (String)->Unit, label: String, enabled: Boolean=true) {
     OutlinedTextField(value,{ change(it.filter { c -> c in '0'..'9' }.take(10)) },label={Text(label)},enabled=enabled,
-        modifier=Modifier.fillMaxWidth(),singleLine=true,visualTransformation=PasswordVisualTransformation(),
+        modifier=Modifier.fillMaxWidth().testTag("pin-field-"+label),singleLine=true,visualTransformation=PasswordVisualTransformation(),
         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword))
 }
 
@@ -101,10 +102,10 @@ internal fun ChangePinDialog(store: PinStore, dismiss: ()->Unit) {
             val previous=old
             val replacement=new
             scope.launch {
-                val ok=withContext(Dispatchers.Default) { runCatching { store.change(previous,replacement) }.getOrDefault(false) }
+                val ok=withContext(Dispatchers.IO) { runCatching { store.change(previous,replacement) }.getOrDefault(false) }
                 busy=false
                 if(ok) dismiss() else { old=""; failed=true }
             }
-        },enabled=!busy && remaining==0L && AdminPin.valid(old) && AdminPin.valid(new) && new==repeat) { Text("Cambiar") }
+        },enabled=store.available() && !busy && remaining==0L && AdminPin.valid(old) && AdminPin.valid(new) && new==repeat) { Text("Cambiar") }
     },dismissButton={TextButton(onClick=dismiss,enabled=!busy){Text("Cancelar")}})
 }

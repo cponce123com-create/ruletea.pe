@@ -12,13 +12,21 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-cleanup: never
+      - name: Verify Gradle wrapper checksum
+        run: echo '498495120a03b9a6ab5d155f5de3c8f0d986a449153702fb80fc80e134484f17  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
       - name: Prepare Android SDK 35
         shell: bash
         run: |
@@ -30,46 +38,42 @@ jobs:
           fi
           test -x "$SDKMANAGER"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          # Hosted Android runners already provide accepted SDK licenses.
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-          cache-read-only: false
-          cache-cleanup: never
-      - name: Test, lint and build
+      - name: Test, coverage, lint, manifest and build
+        run: bash ci/run-gradle.sh :core:engine:test :core:engine:jacocoTestReport :core:engine:jacocoTestCoverageVerification :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:processReleaseManifest -I ci/dependencies.init.gradle writeResolvedDependencies
+      - name: Validate source and merged release manifests
         shell: bash
         run: |
           set -euo pipefail
-          log="$RUNNER_TEMP/ruletea-gradle.log"
-          sources=(gcs central gcs-eu)
-          for attempt in 1 2 3; do
-            export RULETEA_MAVEN_SOURCE="${sources[$((attempt - 1))]}"
-            echo "Dependency source: $RULETEA_MAVEN_SOURCE"
-            if gradle --no-daemon --stacktrace :core:engine:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$log"; then
-              exit 0
-            fi
-            if ! grep -Eiq '(status code (429|502|503|504)|Too Many Requests|Read timed out|Connection reset|Connect timed out)' "$log"; then
-              echo "::error::Build failed; no transient network error found."
-              exit 1
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Dependency service still unavailable after three attempts."
-              exit 1
-            fi
-            delay=$((attempt * 90))
-            echo "::warning::Transient dependency download failure; retrying with an alternate Maven endpoint in ${delay}s."
-            sleep "$delay"
-          done
-          exit 1
-      - uses: actions/upload-artifact@v4
+          mapfile -t manifests < <(find app/build/intermediates -type f -path '*/release/*/AndroidManifest.xml' | grep -E '/merged_manifest(s)?/')
+          test "${#manifests[@]}" -gt 0
+          python3 ci/check_manifest.py app/src/main/AndroidManifest.xml "${manifests[@]}"
+      - name: Coverage summary
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          root=ET.parse("core/engine/build/reports/jacoco/test/jacocoTestReport.xml").getroot()
+          counter=next(c for c in root.findall("counter") if c.attrib["type"]=="LINE")
+          covered=int(counter.attrib["covered"])
+          total=covered+int(counter.attrib["missed"])
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
+              out.write(f"## Core engine line coverage: {covered/total:.1%} (gate 70%)\n")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ruletea-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-      - name: Upload diagnostics
-        if: failure()
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: resolved-dependencies
+          path: build/security/resolved-dependencies.tsv
+          if-no-files-found: error
+      - name: Upload coverage and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: android-diagnostics
           path: |
@@ -77,3 +81,29 @@ jobs:
             **/build/test-results/
             ${{ runner.temp }}/ruletea-gradle.log
           if-no-files-found: ignore
+  sast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s ci -p 'test_*.py'
+      - run: python -m pip install 'semgrep==1.189.0'
+      - run: semgrep scan --config ci/semgrep.yml --error --strict --metrics=off app/src/main core/engine/src/main
+  dependency-scan:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: resolved-dependencies
+          path: build/security
+      - run: python3 ci/scan_dependencies.py build/security/resolved-dependencies.tsv

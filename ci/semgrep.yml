@@ -1,0 +1,26 @@
+rules:
+  - id: ruletea-weak-cipher
+    languages: [generic]
+    severity: ERROR
+    message: Use authenticated encryption, not ECB or DES.
+    pattern-regex: 'Cipher\.getInstance\s*\(\s*"(?:AES/ECB|DES|DESede)[^"]*"'
+  - id: ruletea-insecure-credential-digest
+    languages: [generic]
+    severity: ERROR
+    message: Do not introduce MD5 or SHA-1 digests.
+    pattern-regex: 'MessageDigest\.getInstance\s*\(\s*"(?:MD5|SHA-?1)"'
+  - id: ruletea-plaintext-pin
+    languages: [generic]
+    severity: ERROR
+    message: Never store a raw administrative PIN in preferences.
+    pattern-regex: 'putString\s*\(\s*"(?:pin|password|passcode)"\s*,'
+  - id: ruletea-sensitive-logging
+    languages: [generic]
+    severity: ERROR
+    message: Do not log credentials, user PINs or raw verifiers.
+    pattern-regex: '(?:Log\.[vdiewtf]+|println)\s*\([^\n]*(?:\$\{?(?:pin|password|hash|salt|credential)|,\s*(?:pin|password|hash|salt|credential)\s*\))'
+  - id: ruletea-dynamic-shell
+    languages: [generic]
+    severity: ERROR
+    message: Offline app has no reason to spawn OS commands.
+    pattern-regex: '(?:Runtime\.getRuntime\(\)\.exec\s*\(|ProcessBuilder\s*\()'
