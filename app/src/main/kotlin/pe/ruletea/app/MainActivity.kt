@@ -73,10 +73,10 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(stage) { immersive(stage) }
             if(library==null) {
-                MaterialTheme(colorScheme=StudioColors) {
+                StudioTheme {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
-                            if(!state.startupFailed) { CircularProgressIndicator();Text("Cargando estudio") }
+                            if(!state.startupFailed) { StudioMark(Modifier.size(72.dp));Spacer(Modifier.height(20.dp));CircularProgressIndicator();Spacer(Modifier.height(12.dp));Text("Preparando tu estudio") }
                             else Text("No se pudo abrir el almacenamiento local protegido. No se restablecieron los datos. Revisa el dispositivo y reinicia la aplicación.")
                         }
                     }
@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 val settings=library.active
                 val theme=settings.theme
-                MaterialTheme(colorScheme=if(stage) darkColorScheme(primary=Color(theme.accent),background=Color(theme.dark),surface=Color(theme.light),onPrimary=Color(0xFF30200C)) else StudioColors) {
+                MaterialTheme(colorScheme=if(stage) darkColorScheme(primary=Color(theme.accent),background=Color(theme.dark),surface=Color(theme.light),onPrimary=Color(0xFF30200C)) else StudioColors,typography=if(stage) Typography() else StudioTokens.typography,shapes=if(stage) Shapes() else StudioTokens.shapes) {
                     BackHandler(stage) { }
                     if(stage) LiveStage(settings,{lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)},studio::beginRound,studio::finishRound,{
                         unlocked=false;stage=false;studio.recoverJournal()

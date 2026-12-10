@@ -4,6 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,6 +24,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +69,7 @@ internal fun AdminScreen(
     var cameraView by remember(settings) { mutableStateOf(initialValue.cameraView) }
     var graphics by remember(settings) { mutableStateOf(initialValue.graphics) }
     var finish by remember(settings) { mutableStateOf(initialValue.finish) }
+    var wizard by remember { mutableStateOf(false) }
     var restoreDialog by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     var cleanupDialog by remember { mutableStateOf(false) }
@@ -74,6 +82,7 @@ internal fun AdminScreen(
     var onlyCurrent by remember { mutableStateOf(true) }
     val currentHistory=remember(history,settings.id) { history.filter { it.eventId==settings.id } }
     val visibleHistory=if(onlyCurrent) currentHistory else history
+    val activity=remember(history,settings.id) { StudioActivitySummary.from(history,settings.id) }
     val valid=title.isNotBlank() && title.trim().length<=80 && slots.size in 2..60 && slots.all { it.label.isNotBlank() && it.label.trim().length<=40 }
     fun draft()=ShowSettings(WheelConfig(title.trim().ifBlank { settings.wheel.title },slots.map { Segment(it.label.trim(),it.color,it.imageId) },seconds.roundToInt()),
         theme,sound,effects,settings.id,revealStyle,reducedMotion,volume,externalDisplay,cameraView,graphics,finish)
@@ -101,68 +110,67 @@ internal fun AdminScreen(
     Surface(Modifier.fillMaxSize(),color=StudioBackground) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                StudioMark()
-                Column(Modifier.weight(1f)) {
-                    Text("RULETEA.PE",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=StudioText)
-                    Text("ESTUDIO DE EVENTOS",fontSize=10.sp,color=StudioMuted,letterSpacing=1.3.sp)
-                }
-                TextButton(onClick={if(dirty) lockDialog=true else lock()}) { Text("Bloquear",fontSize=13.sp) }
+                StudioBrand(Modifier.weight(1f))
+                TextButton(onClick={if(dirty) lockDialog=true else lock()},modifier=Modifier.heightIn(min=48.dp)) { Text("Bloquear") }
             }
             HorizontalDivider(color=StudioLine)
             LazyColumn(
                 modifier=Modifier.weight(1f).widthIn(max=760.dp).fillMaxWidth().align(Alignment.CenterHorizontally).testTag("studio-list"),
                 state=when(page) { StudioPage.HOME -> homeScroll;StudioPage.WHEEL -> editorScroll;StudioPage.SETTINGS -> settingsScroll;StudioPage.HISTORY -> historyScroll },
-                contentPadding=PaddingValues(horizontal=16.dp,vertical=16.dp),
-                verticalArrangement=Arrangement.spacedBy(12.dp)
+                contentPadding=PaddingValues(horizontal=StudioTokens.pagePadding,vertical=16.dp),
+                verticalArrangement=Arrangement.spacedBy(StudioTokens.itemGap)
             ) {
                 item(key="heading-"+page.name) {
                     Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                        Text(page.title,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                        Text(page.title,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.semantics { heading() })
                         Text(page.subtitle,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                     }
                 }
                 when(page) {
                     StudioPage.HOME -> {
                         item("hero") {
-                            Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),color=StudioPanel,border=androidx.compose.foundation.BorderStroke(1.dp,StudioLine)) {
-                                Column(Modifier.background(Brush.verticalGradient(listOf(StudioRaised,StudioPanel))).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    Row(verticalAlignment=Alignment.CenterVertically) {
-                                        Surface(shape=RoundedCornerShape(8.dp),color=Color(0xFF24473D)) {
-                                            Text("●  EVENTO ACTIVO",Modifier.padding(horizontal=9.dp,vertical=5.dp),color=StudioTeal,fontSize=10.sp,fontWeight=FontWeight.Bold)
-                                        }
-                                        Spacer(Modifier.weight(1f))
-                                        Text(theme.display,color=StudioGold,style=MaterialTheme.typography.labelMedium)
-                                    }
-                                    Text(title.ifBlank { "Sin nombre" },style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                    if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(190.dp))
-                                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        Metric(slots.size.toString(),"Casillas",Modifier.weight(1f))
-                                        Metric(seconds.roundToInt().toString()+" s","Duración",Modifier.weight(1f))
-                                        Metric(currentHistory.size.toString(),"Rondas",Modifier.weight(1f))
-                                    }
-                                    Text("Sorteos gratuitos · configuración local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                            StudioCard {
+                                StudioStatus(if(journalStatus.isNotBlank()) "REGISTRO POR REVISAR" else if(dirty) "BORRADOR" else "EVENTO ACTIVO",
+                                    warning=dirty || journalStatus.isNotBlank())
+                                Text(title.ifBlank { "Sin nombre" },style=MaterialTheme.typography.headlineSmall,maxLines=3,overflow=TextOverflow.Ellipsis)
+                                Text(theme.display+" · "+slots.size+" casillas · "+seconds.roundToInt()+" s",color=StudioMuted,style=MaterialTheme.typography.bodyMedium)
+                                if(valid) Box(Modifier.fillMaxWidth().background(Brush.radialGradient(listOf(StudioRaised,StudioBackground)),StudioTokens.mediumShape)) {
+                                    WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(176.dp))
                                 }
+                                OutlinedButton(onClick={navigate(StudioPage.WHEEL)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("Diseñar ruleta") }
+                                if(journalStatus.isNotBlank()) Text(journalStatus,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        item("dashboard-metrics") {
+                            StudioCard("Actividad de tu estudio","Datos de eventos guardados y del historial disponible") {
+                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    StudioMetric(library.events.size.toString(),"Eventos",Modifier.weight(1f),"Máximo "+ShowStore.MAX_EVENTS)
+                                    StudioMetric(activity.total.toString(),"Rondas del evento",Modifier.weight(1f),"Historial local")
+                                }
+                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    StudioMetric(activity.confirmed.toString(),"Confirmadas",Modifier.weight(1f))
+                                    StudioMetric(activity.recovered.toString(),"Recuperadas",Modifier.weight(1f))
+                                }
+                                Text("Hasta 100 registros en total. No es un contador histórico acumulado.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                         item("events") {
                             StudioCard("Mis eventos",library.events.size.toString()+" de "+ShowStore.MAX_EVENTS+" guardados") {
                                 StudioChoice("Evento actual",settings,library.events,{it.wheel.title},{ event -> save(EventLibrary(library.events,event.id));status="" },!dirty)
-                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick={
-                                        val event=ShowStore.newEvent()
-                                        save(EventLibrary(library.events+event,event.id));navigate(StudioPage.SETTINGS)
-                                    },enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,modifier=Modifier.weight(1f)) { Text("+ Nuevo") }
-                                    OutlinedButton(onClick={
-                                        val event=settings.copy(id=UUID.randomUUID().toString(),wheel=settings.wheel.copy(title=settings.wheel.title.take(72)+" (copia)"))
-                                        save(EventLibrary(library.events+event,event.id))
-                                    },enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,modifier=Modifier.weight(1f)) { Text("Duplicar") }
+                                Button(onClick={wizard=true},enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,
+                                    modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("new-event")) { Text("+ Crear evento") }
+                                OutlinedButton(onClick={
+                                    val event=settings.copy(id=UUID.randomUUID().toString(),wheel=settings.wheel.copy(title=settings.wheel.title.take(72)+" (copia)"))
+                                    save(EventLibrary(library.events+event,event.id))
+                                },enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("Duplicar evento") }
+                                TextButton(onClick={deleteDialog=true},enabled=!dirty && library.events.size>1,modifier=Modifier.heightIn(min=48.dp)) {
+                                    Text("Eliminar evento",color=if(library.events.size>1 && !dirty) MaterialTheme.colorScheme.error else StudioMuted)
                                 }
-                                TextButton(onClick={deleteDialog=true},enabled=!dirty && library.events.size>1) { Text("Eliminar evento",color=if(library.events.size>1) MaterialTheme.colorScheme.error else StudioMuted) }
                                 if(dirty) Text("Guarda o descarta los cambios antes de cambiar de evento.",style=MaterialTheme.typography.bodySmall,color=StudioGold)
                             }
                         }
                         item("shortcuts") {
-                            StudioCard("Accesos rápidos") {
+                            StudioCard("Herramientas de producción") {
                                 StudioShortcut(StudioPage.WHEEL,"Casillas, colores e imágenes"){navigate(StudioPage.WHEEL)}
                                 HorizontalDivider(color=StudioLine)
                                 StudioShortcut(StudioPage.SETTINGS,"Temas, sonido y presentación"){navigate(StudioPage.SETTINGS)}
@@ -171,11 +179,25 @@ internal fun AdminScreen(
                             }
                         }
                         item("last") {
-                            StudioCard("Último resultado") {
+                            StudioCard("Actividad reciente") {
                                 val latest=currentHistory.firstOrNull()
                                 if(latest==null) Text("Todavía no hay rondas registradas.",style=MaterialTheme.typography.bodyMedium,color=StudioMuted)
                                 else HistoryRow(latest)
-                                if(journalStatus.isNotBlank()) Text(journalStatus,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                                if(activity.top.isNotEmpty()) {
+                                    HorizontalDivider(color=StudioLine)
+                                    Text("Resultados confirmados más frecuentes",style=MaterialTheme.typography.titleSmall)
+                                    activity.top.forEach { (label,total) ->
+                                        Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                                Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                                                Text(total.toString(),color=StudioGold)
+                                            }
+                                            LinearProgressIndicator(progress={total.toFloat()/activity.confirmed},modifier=Modifier.fillMaxWidth().height(6.dp),
+                                                color=StudioGold,trackColor=StudioLine)
+                                        }
+                                    }
+                                    Text("Frecuencia observada en el historial disponible, no predicción de resultados.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                }
                             }
                         }
                     }
@@ -212,7 +234,7 @@ internal fun AdminScreen(
                                 Row(Modifier.padding(horizontal=12.dp,vertical=9.dp).heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     Box(Modifier.size(34.dp).background(Color(slot.color),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) {
                                         if(slot.imageId!=null) AssetThumbnail(slot.imageId,Modifier.size(28.dp),small=true)
-                                        else Text((index+1).toString(),fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color.White)
+                                        else Text((index+1).toString(),fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color(StudioContrast.ink(slot.color)))
                                     }
                                     Column(Modifier.weight(1f)) {
                                         Text(slot.label,style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -287,7 +309,7 @@ internal fun AdminScreen(
                         item("security-local") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.11.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.12.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }
@@ -315,7 +337,7 @@ internal fun AdminScreen(
             if(saveStatus.startsWith("No se pudo")) Text(saveStatus,Modifier.fillMaxWidth().padding(horizontal=16.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
             Surface(color=StudioPanel) {
                 Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                    if(draftStatus.isNotEmpty()) Text(draftStatus,style=MaterialTheme.typography.labelSmall,color=if(draftStatus.startsWith("No se pudo")) MaterialTheme.colorScheme.error else StudioMuted)
+                    if(draftStatus.isNotEmpty()) Text(draftStatus,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite },style=MaterialTheme.typography.labelSmall,color=if(draftStatus.startsWith("No se pudo")) MaterialTheme.colorScheme.error else StudioMuted)
                     if(dirty || status.isNotEmpty() || saveStatus.isNotEmpty()) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(if(!valid) "Completa la configuración" else if(dirty) "Cambios sin guardar" else if(saveStatus.isNotEmpty()) saveStatus else status,
@@ -323,19 +345,40 @@ internal fun AdminScreen(
                             if(dirty) TextButton(onClick={discardDialog=true},contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)) { Text("Descartar") }
                         }
                     }
-                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick={save(persist())},enabled=valid && dirty,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("studio-save"),shape=RoundedCornerShape(12.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Guardar",fontSize=13.sp) }
-                        Button(onClick={open(persist())},enabled=valid && journalStatus.isBlank(),modifier=Modifier.weight(1.5f).heightIn(min=48.dp).testTag("studio-launch"),shape=RoundedCornerShape(12.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Abrir escenario",fontSize=13.sp,maxLines=1) }
+                    val saveAction: @Composable (Modifier)->Unit = { modifier ->
+                        OutlinedButton(onClick={save(persist())},enabled=valid && dirty,modifier=modifier.heightIn(min=48.dp).testTag("studio-save"),
+                            shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Guardar") }
+                    }
+                    val launchAction: @Composable (Modifier)->Unit = { modifier ->
+                        Button(onClick={open(persist())},enabled=valid && journalStatus.isBlank(),modifier=modifier.heightIn(min=48.dp).testTag("studio-launch"),
+                            shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Abrir escenario") }
+                    }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        if(maxWidth<300.dp || LocalDensity.current.fontScale>=1.4f) {
+                            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                launchAction(Modifier.fillMaxWidth())
+                                if(dirty) saveAction(Modifier.fillMaxWidth())
+                            }
+                        } else Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            saveAction(Modifier.weight(1f))
+                            launchAction(Modifier.weight(1.5f))
+                        }
                     }
                 }
             }
-            NavigationBar(containerColor=StudioPanel,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.height(64.dp)) {
+            NavigationBar(containerColor=StudioPanel,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.heightIn(min=64.dp)) {
                 StudioPage.entries.forEach { item ->
                     NavigationBarItem(selected=page==item,onClick={navigate(item)},icon={StudioGlyph(item,if(page==item) StudioGold else StudioMuted)},
-                        label={Text(item.label,fontSize=11.sp,maxLines=1)},alwaysShowLabel=true,
+                        label={Text(item.label,style=MaterialTheme.typography.labelSmall,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)},alwaysShowLabel=true,
                         colors=NavigationBarItemDefaults.colors(selectedIconColor=StudioGold,selectedTextColor=StudioGold,indicatorColor=Color(0xFF403322),unselectedIconColor=StudioMuted,unselectedTextColor=StudioMuted))
                 }
             }
+        }
+    }
+    if(wizard) EventWizard({wizard=false}) { event ->
+        wizard=false
+        if(!dirty && !saveBusy && library.events.size<ShowStore.MAX_EVENTS) {
+            save(EventLibrary(library.events+event,event.id));navigate(StudioPage.WHEEL)
         }
     }
     if(saveBusy) AlertDialog(onDismissRequest={},properties=androidx.compose.ui.window.DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false),title={Text("Guardando configuración")},text={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){CircularProgressIndicator(Modifier.size(28.dp));Text("Confirmando almacenamiento local…")}},confirmButton={})
@@ -368,16 +411,6 @@ internal fun AdminScreen(
 }
 
 @Composable
-private fun Metric(value:String,label:String,modifier:Modifier) {
-    Surface(modifier,shape=RoundedCornerShape(12.dp),color=StudioBackground) {
-        Column(Modifier.padding(horizontal=9.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-            Text(value,style=MaterialTheme.typography.titleLarge,color=StudioGold,fontWeight=FontWeight.Bold,maxLines=1)
-            Text(label,style=MaterialTheme.typography.labelSmall,color=StudioMuted)
-        }
-    }
-}
-
-@Composable
 private fun StudioShortcut(page:StudioPage,description:String,click:()->Unit) {
     Row(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=click).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(40.dp).background(StudioRaised,RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){StudioGlyph(page,StudioGold)}
@@ -390,14 +423,14 @@ private fun StudioShortcut(page:StudioPage,description:String,click:()->Unit) {
 }
 
 @Composable
-private fun <T> StudioChoice(label:String,selected:T,options:List<T>,display:(T)->String,change:(T)->Unit,enabled:Boolean=true) {
+internal fun <T> StudioChoice(label:String,selected:T,options:List<T>,display:(T)->String,change:(T)->Unit,enabled:Boolean=true) {
     var expanded by remember { mutableStateOf(false) }
     Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
         Text(label,style=MaterialTheme.typography.labelMedium,color=StudioMuted)
         Box {
-            OutlinedButton(onClick={expanded=true},enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=46.dp),shape=RoundedCornerShape(10.dp),
+            OutlinedButton(onClick={expanded=true},enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=StudioTokens.mediumShape,
                 contentPadding=PaddingValues(horizontal=12.dp,vertical=10.dp)) {
-                Text(display(selected),Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,color=if(enabled) StudioText else StudioMuted)
+                Text(display(selected),Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis,color=if(enabled) StudioText else StudioMuted)
                 Text("⌄",color=StudioGold,fontSize=19.sp)
             }
             DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
@@ -411,12 +444,12 @@ private fun <T> StudioChoice(label:String,selected:T,options:List<T>,display:(T)
 
 @Composable
 private fun StudioSwitch(label:String,checked:Boolean,change:(Boolean)->Unit,description:String?=null) {
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(value=checked,role=Role.Switch,onValueChange=change),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
             Text(label,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Medium)
             if(description!=null) Text(description,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
         }
-        Switch(checked,change)
+        Switch(checked,onCheckedChange=null)
     }
 }
 
@@ -452,14 +485,14 @@ private fun SlotDialog(slot:DraftSlot,theme:StageTheme,index:Int,count:Int,canIm
         else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(label,{label=it.take(40)},label={Text("Nombre de la casilla")},singleLine=true,modifier=Modifier.fillMaxWidth())
             Text("Color",style=MaterialTheme.typography.labelLarge)
-            palette.chunked(4).forEach { group ->
+            palette.chunked(3).forEach { group ->
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     group.forEach { option ->
-                        Box(Modifier.size(44.dp).background(Color(option),CircleShape)
+                        Box(Modifier.size(48.dp).background(Color(option),CircleShape)
                             .border(if(option==color) 3.dp else 1.dp,if(option==color) StudioGold else StudioLine,CircleShape)
                             .semantics { contentDescription="Color "+option.toString(16)+(if(option==color) ", seleccionado" else "") }
-                            .clickable(role=Role.RadioButton){color=option},contentAlignment=Alignment.Center) {
-                            if(option==color) Text("✓",color=Color.White,fontWeight=FontWeight.Bold)
+                            .selectable(selected=option==color,role=Role.RadioButton,onClick={color=option}),contentAlignment=Alignment.Center) {
+                            if(option==color) Text("✓",color=Color(StudioContrast.ink(option)),fontWeight=FontWeight.Bold)
                         }
                     }
                 }

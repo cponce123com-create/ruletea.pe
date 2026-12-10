@@ -7,6 +7,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -25,18 +32,49 @@ internal val StudioRaised=Color(0xFF232E3D)
 internal val StudioGold=Color(0xFFF0C777)
 internal val StudioText=Color(0xFFEFF3F8)
 internal val StudioMuted=Color(0xFFABB8C8)
-internal val StudioLine=Color(0xFF354354)
+internal val StudioLine=Color(0xFF46566A)
+internal val StudioControlOutline=Color(0xFF78899D)
 internal val StudioTeal=Color(0xFF86D4BB)
 
 internal val StudioColors=darkColorScheme(
     primary=StudioGold,onPrimary=Color(0xFF342408),primaryContainer=Color(0xFF4B3921),onPrimaryContainer=Color(0xFFFFE1A6),
     secondary=StudioTeal,onSecondary=Color(0xFF0A3025),secondaryContainer=Color(0xFF24473D),onSecondaryContainer=StudioTeal,
     background=StudioBackground,onBackground=StudioText,surface=StudioPanel,onSurface=StudioText,
-    surfaceVariant=StudioRaised,onSurfaceVariant=StudioMuted,outline=StudioLine,outlineVariant=StudioLine,
+    surfaceVariant=StudioRaised,onSurfaceVariant=StudioMuted,outline=StudioControlOutline,outlineVariant=StudioLine,
     surfaceContainer=StudioPanel,surfaceContainerLow=StudioPanel,surfaceContainerHigh=StudioRaised,
     surfaceContainerHighest=StudioRaised,surfaceContainerLowest=StudioBackground,
     error=Color(0xFFFFB5AE),onError=Color(0xFF601411)
 )
+
+/** Shared tokens, independent from the public event theme. */
+internal object StudioTokens {
+    val smallShape=RoundedCornerShape(9.dp)
+    val mediumShape=RoundedCornerShape(14.dp)
+    val largeShape=RoundedCornerShape(22.dp)
+    val cardPadding=16.dp
+    val pagePadding=16.dp
+    val touchTarget=48.dp
+    val itemGap=12.dp
+    val typography=Typography(
+        headlineMedium=TextStyle(fontSize=28.sp,lineHeight=34.sp,fontWeight=FontWeight.Bold),
+        headlineSmall=TextStyle(fontSize=24.sp,lineHeight=30.sp,fontWeight=FontWeight.Bold),
+        titleLarge=TextStyle(fontSize=20.sp,lineHeight=26.sp,fontWeight=FontWeight.SemiBold),
+        titleMedium=TextStyle(fontSize=16.sp,lineHeight=22.sp,fontWeight=FontWeight.SemiBold),
+        titleSmall=TextStyle(fontSize=14.sp,lineHeight=20.sp,fontWeight=FontWeight.Medium),
+        bodyLarge=TextStyle(fontSize=16.sp,lineHeight=23.sp),
+        bodyMedium=TextStyle(fontSize=14.sp,lineHeight=21.sp),
+        bodySmall=TextStyle(fontSize=12.sp,lineHeight=17.sp),
+        labelLarge=TextStyle(fontSize=14.sp,lineHeight=20.sp,fontWeight=FontWeight.Medium),
+        labelMedium=TextStyle(fontSize=12.sp,lineHeight=16.sp,fontWeight=FontWeight.Medium),
+        labelSmall=TextStyle(fontSize=11.sp,lineHeight=15.sp,fontWeight=FontWeight.Medium)
+    )
+    val shapes=Shapes(extraSmall=smallShape,small=smallShape,medium=mediumShape,large=largeShape,extraLarge=largeShape)
+}
+
+@Composable
+internal fun StudioTheme(content: @Composable ()->Unit) {
+    MaterialTheme(colorScheme=StudioColors,typography=StudioTokens.typography,shapes=StudioTokens.shapes,content=content)
+}
 
 internal enum class StudioPage(val label: String,val title: String,val subtitle: String) {
     HOME("Inicio","Tu estudio","Organiza y abre tu evento"),
@@ -49,17 +87,20 @@ internal enum class StudioPage(val label: String,val title: String,val subtitle:
 internal fun StudioMark(modifier: Modifier=Modifier.size(42.dp)) {
     Canvas(modifier) {
         val c=center
-        val r=size.minDimension*0.43f
+        val r=size.minDimension*0.42f
         drawCircle(StudioRaised,r,c)
+        drawCircle(StudioGold,r*0.94f,c,style=Stroke(r*0.075f))
         repeat(8) { i ->
-            drawArc(if(i%2==0) StudioGold else StudioTeal,-90f+i*45f,42f,true,Offset(c.x-r*0.80f,c.y-r*0.80f),Size(r*1.6f,r*1.6f))
+            val a=-90f+i*45f
+            drawArc(if(i%2==0) StudioGold else StudioTeal,a+2f,41f,true,
+                Offset(c.x-r*0.79f,c.y-r*0.79f),Size(r*1.58f,r*1.58f))
         }
-        drawCircle(StudioPanel,r*0.26f,c)
-        drawCircle(StudioGold,r*0.95f,c,style=Stroke(r*0.10f))
+        drawCircle(StudioBackground,r*0.27f,c)
+        drawCircle(StudioGold,r*0.15f,c)
         val pointer=Path().apply {
-            moveTo(c.x-r*0.14f,c.y-r*1.08f)
-            lineTo(c.x+r*0.14f,c.y-r*1.08f)
-            lineTo(c.x,c.y-r*0.70f)
+            moveTo(c.x-r*0.16f,c.y-r*1.13f)
+            lineTo(c.x+r*0.16f,c.y-r*1.13f)
+            lineTo(c.x,c.y-r*0.73f)
             close()
         }
         drawPath(pointer,StudioGold)
@@ -106,11 +147,43 @@ internal fun StudioGlyph(page: StudioPage,color: Color,modifier: Modifier=Modifi
 
 @Composable
 internal fun StudioCard(title: String?=null,subtitle: String?=null,modifier: Modifier=Modifier,content: @Composable ColumnScope.()->Unit) {
-    Surface(modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),color=StudioPanel,border=BorderStroke(1.dp,StudioLine)) {
-        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            if(title!=null) Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+    Surface(modifier.fillMaxWidth(),shape=StudioTokens.largeShape,color=StudioPanel,border=BorderStroke(1.dp,StudioLine)) {
+        Column(Modifier.padding(StudioTokens.cardPadding),verticalArrangement=Arrangement.spacedBy(StudioTokens.itemGap)) {
+            if(title!=null) Text(title,style=MaterialTheme.typography.titleMedium,modifier=Modifier.semantics { heading() })
             if(subtitle!=null) Text(subtitle,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
             content()
+        }
+    }
+}
+
+@Composable
+internal fun StudioStatus(text: String,warning: Boolean=false,modifier: Modifier=Modifier) {
+    val background by animateColorAsState(if(warning) Color(0xFF4B3921) else Color(0xFF24473D),tween(160),label="status")
+    Surface(modifier,shape=StudioTokens.smallShape,color=background) {
+        Text(text,Modifier.padding(horizontal=10.dp,vertical=6.dp),
+            style=MaterialTheme.typography.labelMedium,color=if(warning) Color(0xFFFFE1A6) else StudioTeal)
+    }
+}
+
+@Composable
+internal fun StudioMetric(value: String,label: String,modifier: Modifier=Modifier,detail: String?=null) {
+    Surface(modifier,shape=StudioTokens.mediumShape,color=StudioBackground,border=BorderStroke(1.dp,StudioLine)) {
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            Text(label,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+            Text(value,style=MaterialTheme.typography.headlineSmall,color=StudioGold)
+            if(detail!=null) Text(detail,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+        }
+    }
+}
+
+@Composable
+internal fun StudioBrand(modifier: Modifier=Modifier,large: Boolean=false) {
+    Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        StudioMark(Modifier.size(if(large) 56.dp else 40.dp))
+        Column(Modifier.weight(1f,fill=false)) {
+            Text("RULETEA.PE",style=if(large) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
+                fontWeight=FontWeight.Bold,color=StudioText)
+            Text("ESTUDIO DE EVENTOS",style=MaterialTheme.typography.labelSmall,color=StudioGold,letterSpacing=0.8.sp)
         }
     }
 }
