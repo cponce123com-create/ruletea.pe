@@ -1,20 +1,30 @@
 package pe.ruletea.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import pe.ruletea.engine.Segment
 import pe.ruletea.engine.RoundStatus
 import pe.ruletea.engine.WheelConfig
@@ -23,10 +33,16 @@ import java.util.Date
 import java.util.UUID
 import kotlin.math.roundToInt
 
-private data class DraftSlot(val label: String, val color: Long, val key: String=UUID.randomUUID().toString(), val imageId: String?=null)
+private data class DraftSlot(val label:String,val color:Long,val key:String=UUID.randomUUID().toString(),val imageId:String?=null)
 
 @Composable
-internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins: PinStore, save: (EventLibrary)->Unit, open: ()->Unit, lock: ()->Unit, export: (List<ResultEntry>)->Unit, exportStatus: String, pickImage: (Int)->Unit, imageStatus: String, cleanupImages: ()->Unit, journalStatus: String) {
+internal fun AdminScreen(
+    library: EventLibrary, history: List<ResultEntry>, pins: PinStore,
+    save: (EventLibrary)->Unit, open: ()->Unit, lock: ()->Unit,
+    export: (List<ResultEntry>)->Unit, exportStatus: String,
+    pickImage: (Int)->Unit, imageStatus: String, cleanupImages: ()->Unit, journalStatus: String,
+    page: StudioPage, navigate: (StudioPage)->Unit
+) {
     val settings=library.active
     var title by remember(settings.id) { mutableStateOf(settings.wheel.title) }
     var seconds by remember(settings.id) { mutableFloatStateOf(settings.wheel.durationSeconds.toFloat()) }
@@ -41,220 +57,400 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
     var cameraView by remember(settings.id) { mutableStateOf(settings.cameraView) }
     var graphics by remember(settings.id) { mutableStateOf(settings.graphics) }
     var finish by remember(settings.id) { mutableStateOf(settings.finish) }
-    var eventMenu by remember { mutableStateOf(false) }
-    var cleanupDialog by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
+    var cleanupDialog by remember { mutableStateOf(false) }
+    var discardDialog by remember { mutableStateOf(false) }
+    var lockDialog by remember { mutableStateOf(false) }
     var pinDialog by remember { mutableStateOf(false) }
-    var editIndex by remember { mutableIntStateOf(-1) }
-    var status by remember { mutableStateOf("") }
+    var editKey by remember(settings.id) { mutableStateOf<String?>(null) }
+    var status by remember(settings.id) { mutableStateOf("") }
+    var query by remember(settings.id) { mutableStateOf("") }
     var onlyCurrent by remember { mutableStateOf(true) }
-    val visibleHistory=if(onlyCurrent) history.filter { it.eventId==settings.id } else history
+    val currentHistory=history.filter { it.eventId==settings.id }
+    val visibleHistory=if(onlyCurrent) currentHistory else history
     val valid=title.isNotBlank() && title.trim().length<=80 && slots.size in 2..60 && slots.all { it.label.isNotBlank() && it.label.trim().length<=40 }
-    fun draft(): ShowSettings=ShowSettings(WheelConfig(title.trim(),slots.map { Segment(it.label.trim(),it.color,it.imageId) },seconds.roundToInt()),theme,sound,effects,settings.id,revealStyle,reducedMotion,volume,externalDisplay,cameraView,graphics,finish)
-    val dirty=valid && draft()!=settings || !valid
-    fun persist(next: ShowSettings=draft()): EventLibrary=EventLibrary(library.events.map { if(it.id==settings.id) next else it },settings.id)
-    fun select(id: String) { save(EventLibrary(library.events,id));status="" }
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
+    fun draft()=ShowSettings(WheelConfig(title.trim(),slots.map { Segment(it.label.trim(),it.color,it.imageId) },seconds.roundToInt()),
+        theme,sound,effects,settings.id,revealStyle,reducedMotion,volume,externalDisplay,cameraView,graphics,finish)
+    val dirty=!valid || draft()!=settings
+    fun persist()=EventLibrary(library.events.map { if(it.id==settings.id) draft() else it },settings.id)
+    fun reset() {
+        title=settings.wheel.title;seconds=settings.wheel.durationSeconds.toFloat()
+        slots=settings.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) }
+        theme=settings.theme;sound=settings.sound;effects=settings.effects;revealStyle=settings.revealStyle
+        reducedMotion=settings.reducedMotion;volume=settings.volume;externalDisplay=settings.externalDisplay
+        cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;status=""
+    }
+    val filtered=slots.withIndex().filter { (i,s) -> query.isBlank() || s.label.contains(query.trim(),ignoreCase=true) || (i+1).toString()==query.trim() }
+    val editorScroll=rememberLazyListState()
+    BackHandler(page!=StudioPage.HOME || dirty) { if(page!=StudioPage.HOME) navigate(StudioPage.HOME) else lockDialog=true }
+
+    Surface(Modifier.fillMaxSize(),color=StudioBackground) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                StudioMark()
                 Column(Modifier.weight(1f)) {
-                    Text("RULETEA.PE",style=MaterialTheme.typography.headlineLarge,color=MaterialTheme.colorScheme.primary)
-                    Text("Estudio de eventos gratuitos")
+                    Text("RULETEA.PE",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,color=StudioText)
+                    Text("ESTUDIO DE EVENTOS",fontSize=10.sp,color=StudioMuted,letterSpacing=1.3.sp)
                 }
-                TextButton(onClick=lock) { Text("Bloquear") }
+                TextButton(onClick={if(dirty) lockDialog=true else lock()}) { Text("Bloquear",fontSize=13.sp) }
             }
-            Card {
-                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("01 · Mis eventos",style=MaterialTheme.typography.titleLarge)
-                    Box {
-                        OutlinedButton(onClick={eventMenu=true},enabled=!dirty) { Text(settings.wheel.title+" ▾") }
-                        DropdownMenu(expanded=eventMenu,onDismissRequest={eventMenu=false}) {
-                            library.events.forEach { event -> DropdownMenuItem(text={Text(event.wheel.title)},onClick={eventMenu=false;select(event.id)}) }
-                        }
-                    }
-                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick={
-                            val event=ShowStore.newEvent()
-                            save(EventLibrary(library.events+event,event.id))
-                        },enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS) { Text("Nuevo") }
-                        OutlinedButton(onClick={
-                            val duplicate=settings.copy(id=UUID.randomUUID().toString(),wheel=settings.wheel.copy(title=(settings.wheel.title.take(72)+" (copia)")))
-                            save(EventLibrary(library.events+duplicate,duplicate.id))
-                        },enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS) { Text("Duplicar") }
-                    }
-                    TextButton(onClick={deleteDialog=true},enabled=!dirty && library.events.size>1) { Text("Eliminar evento",color=MaterialTheme.colorScheme.error) }
-                    if(dirty) Text("Guarda o descarta los cambios antes de cambiar de evento.",style=MaterialTheme.typography.bodySmall)
-                    Text(library.events.size.toString()+" / "+ShowStore.MAX_EVENTS+" eventos locales",style=MaterialTheme.typography.bodySmall)
-                }
-            }
-            Card {
-                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("02 · Configuración",style=MaterialTheme.typography.titleLarge)
-                    OutlinedTextField(title,{title=it.take(80);status=""},label={Text("Nombre")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                    Text("Duración: "+seconds.roundToInt()+" segundos")
-                    Slider(seconds,{seconds=it;status=""},valueRange=10f..90f,steps=79)
-                    Text("Tema visual")
-                    StageTheme.entries.forEach { item ->
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            RadioButton(selected=theme==item,onClick={theme=item;status=""})
-                            Text(item.display)
-                        }
-                    }
-                    OutlinedButton(onClick={slots=slots.mapIndexed { i,s -> s.copy(color=theme.colors[i%theme.colors.size]) };status=""}) { Text("Aplicar paleta del tema a casillas") }
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("Sonido",Modifier.weight(1f)); Switch(sound,{sound=it;status=""})
-                    }
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("Efectos",Modifier.weight(1f)); Switch(effects,{effects=it;status=""})
-                    }
-                    if(sound) {
-                        Text("Volumen: "+volume+"%")
-                        Slider(volume.toFloat(),{ volume=it.roundToInt();status="" },valueRange=0f..100f)
-                    }
-                    Text("Geometría y acabado de la rueda",style=MaterialTheme.typography.titleMedium)
-                    CameraView.entries.forEach { view ->
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            RadioButton(selected=cameraView==view,onClick={cameraView=view;status=""})
-                            Text(view.display)
-                        }
-                    }
-                    WheelFinish.entries.forEach { material ->
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            RadioButton(selected=finish==material,onClick={finish=material;status=""})
-                            Text(material.display)
-                        }
-                    }
-                    Text("Calidad gráfica",style=MaterialTheme.typography.titleMedium)
-                    GraphicsProfile.entries.forEach { profile ->
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            RadioButton(selected=graphics==profile,onClick={graphics=profile;status=""})
-                            Text(profile.display)
-                        }
-                    }
-                    Text("El perfil económico reduce la resolución del disco y su geometría lateral.",style=MaterialTheme.typography.bodySmall)
-                    Text("Presentación del resultado",style=MaterialTheme.typography.titleMedium)
-                    RevealStyle.entries.forEach { style ->
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            RadioButton(selected=revealStyle==style,onClick={revealStyle=style;status=""})
-                            Text(style.display)
-                        }
-                    }
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Movimiento reducido")
-                            Text("Sin giro continuo ni confeti; conserva la misma duración y resultado.",style=MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(reducedMotion,{reducedMotion=it;status=""})
-                    }
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Pantalla externa")
-                            Text("Presentación de solo lectura en pantallas compatibles con Android.",style=MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(externalDisplay,{externalDisplay=it;status=""})
+            HorizontalDivider(color=StudioLine)
+            LazyColumn(
+                modifier=Modifier.weight(1f).fillMaxWidth(),
+                state=if(page==StudioPage.WHEEL) editorScroll else rememberLazyListState(),
+                contentPadding=PaddingValues(horizontal=16.dp,vertical=16.dp),
+                verticalArrangement=Arrangement.spacedBy(12.dp)
+            ) {
+                item(key="heading-"+page.name) {
+                    Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                        Text(page.title,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+                        Text(page.subtitle,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                     }
                 }
-            }
-            Card {
-                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("03 · Editor de casillas",style=MaterialTheme.typography.titleLarge)
-                    Text(slots.size.toString()+" / 60 · Casillas del mismo tamaño")
-                    Text("Guarda los cambios antes de importar imágenes. Se guardan miniaturas locales de hasta 384 px.",style=MaterialTheme.typography.bodySmall)
-                    if(imageStatus.isNotEmpty()) Text(imageStatus)
-                    OutlinedButton(onClick={cleanupDialog=true},enabled=!dirty) { Text("Liberar espacio de imágenes") }
-                    Text("Solo elimina copias internas sin referencias en eventos guardados.",style=MaterialTheme.typography.bodySmall)
-                    if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(220.dp))
-                    slots.forEachIndexed { i,slot ->
-                        key(slot.key) {
-                            Column {
-                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                                Box(Modifier.size(20.dp).background(Color(slot.color),CircleShape))
-                                if(slot.imageId!=null) AssetThumbnail(slot.imageId,Modifier.size(36.dp),small=true)
-                                Spacer(Modifier.width(8.dp))
-                                Text((i+1).toString()+". "+slot.label,Modifier.weight(1f),maxLines=2)
-                                TextButton(onClick={editIndex=i}) { Text("Editar") }
-                                TextButton(onClick={slots=slots.filterIndexed { j,_->j!=i };status=""},enabled=slots.size>2) { Text("−") }
+                when(page) {
+                    StudioPage.HOME -> {
+                        item("hero") {
+                            Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(22.dp),color=StudioPanel,border=androidx.compose.foundation.BorderStroke(1.dp,StudioLine)) {
+                                Column(Modifier.background(Brush.verticalGradient(listOf(StudioRaised,StudioPanel))).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        Surface(shape=RoundedCornerShape(8.dp),color=Color(0xFF24473D)) {
+                                            Text("●  EVENTO ACTIVO",Modifier.padding(horizontal=9.dp,vertical=5.dp),color=StudioTeal,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        Text(theme.display,color=StudioGold,style=MaterialTheme.typography.labelMedium)
+                                    }
+                                    Text(title.ifBlank { "Sin nombre" },style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                    if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(190.dp))
+                                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Metric(slots.size.toString(),"Casillas",Modifier.weight(1f))
+                                        Metric(seconds.roundToInt().toString()+" s","Duración",Modifier.weight(1f))
+                                        Metric(currentHistory.size.toString(),"Rondas",Modifier.weight(1f))
+                                    }
+                                    Text("Sorteos gratuitos · configuración local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                }
                             }
-                            Row {
-                                TextButton(onClick={pickImage(i)},enabled=!dirty) { Text(if(slot.imageId==null) "+ Imagen" else "Cambiar imagen") }
-                                if(slot.imageId!=null) TextButton(onClick={slots=slots.mapIndexed { j,s -> if(j==i) s.copy(imageId=null) else s };status=""}) { Text("Quitar imagen") }
+                        }
+                        item("events") {
+                            StudioCard("Mis eventos",library.events.size.toString()+" de "+ShowStore.MAX_EVENTS+" guardados") {
+                                StudioChoice("Evento actual",settings,library.events,{it.wheel.title},{ event -> save(EventLibrary(library.events,event.id));status="" },!dirty)
+                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick={
+                                        val event=ShowStore.newEvent()
+                                        save(EventLibrary(library.events+event,event.id));navigate(StudioPage.SETTINGS)
+                                    },enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,modifier=Modifier.weight(1f)) { Text("+ Nuevo") }
+                                    OutlinedButton(onClick={
+                                        val event=settings.copy(id=UUID.randomUUID().toString(),wheel=settings.wheel.copy(title=settings.wheel.title.take(72)+" (copia)"))
+                                        save(EventLibrary(library.events+event,event.id))
+                                    },enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,modifier=Modifier.weight(1f)) { Text("Duplicar") }
+                                }
+                                TextButton(onClick={deleteDialog=true},enabled=!dirty && library.events.size>1) { Text("Eliminar evento",color=if(library.events.size>1) MaterialTheme.colorScheme.error else StudioMuted) }
+                                if(dirty) Text("Guarda o descarta los cambios antes de cambiar de evento.",style=MaterialTheme.typography.bodySmall,color=StudioGold)
                             }
+                        }
+                        item("shortcuts") {
+                            StudioCard("Accesos rápidos") {
+                                StudioShortcut(StudioPage.WHEEL,"Casillas, colores e imágenes"){navigate(StudioPage.WHEEL)}
+                                HorizontalDivider(color=StudioLine)
+                                StudioShortcut(StudioPage.SETTINGS,"Temas, sonido y presentación"){navigate(StudioPage.SETTINGS)}
+                                HorizontalDivider(color=StudioLine)
+                                StudioShortcut(StudioPage.HISTORY,"Resultados y exportación CSV"){navigate(StudioPage.HISTORY)}
+                            }
+                        }
+                        item("last") {
+                            StudioCard("Último resultado") {
+                                val latest=currentHistory.firstOrNull()
+                                if(latest==null) Text("Todavía no hay rondas registradas.",style=MaterialTheme.typography.bodyMedium,color=StudioMuted)
+                                else HistoryRow(latest)
+                                if(journalStatus.isNotBlank()) Text(journalStatus,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
-                    OutlinedButton(onClick={slots=slots+DraftSlot("Casilla "+(slots.size+1),theme.colors[slots.size%theme.colors.size]);status=""},enabled=slots.size<60) { Text("+ Agregar casilla") }
+                    StudioPage.WHEEL -> {
+                        item("preview") {
+                            StudioCard {
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Vista previa",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+                                        Text(slots.size.toString()+" / 60 casillas iguales",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                    }
+                                    FilledTonalButton(onClick={
+                                        val slot=DraftSlot("Casilla "+(slots.size+1),theme.colors[slots.size%theme.colors.size])
+                                        slots=slots+slot;query="";editKey=slot.key;status=""
+                                    },enabled=slots.size<60) { Text("+ Añadir") }
+                                }
+                                if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(210.dp))
+                                OutlinedTextField(query,{query=it.take(40)},modifier=Modifier.fillMaxWidth(),label={Text("Buscar por nombre o número")},singleLine=true,trailingIcon={if(query.isNotEmpty()) TextButton(onClick={query=""}){Text("×")}})
+                                Text(filtered.size.toString()+" de "+slots.size+" casillas · toca para editar",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                if(imageStatus.isNotEmpty()) Text(imageStatus,style=MaterialTheme.typography.bodySmall,color=StudioTeal)
+                            }
+                        }
+                        if(filtered.isEmpty()) item("empty-search") {
+                            StudioCard { Text("No hay casillas que coincidan con la búsqueda.",color=StudioMuted) }
+                        }
+                        items(filtered,key={it.value.key}) { (index,slot) ->
+                            Surface(
+                                onClick={editKey=slot.key},
+                                modifier=Modifier.fillMaxWidth(),
+                                shape=RoundedCornerShape(14.dp),
+                                color=StudioPanel,
+                                border=androidx.compose.foundation.BorderStroke(1.dp,StudioLine)
+                            ) {
+                                Row(Modifier.padding(horizontal=12.dp,vertical=9.dp).heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                    Box(Modifier.size(34.dp).background(Color(slot.color),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) {
+                                        if(slot.imageId!=null) AssetThumbnail(slot.imageId,Modifier.size(28.dp),small=true)
+                                        else Text((index+1).toString(),fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color.White)
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(slot.label,style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                        Text("#"+(index+1)+if(slot.imageId!=null) " · Con imagen" else " · Sin imagen",style=MaterialTheme.typography.labelSmall,color=StudioMuted)
+                                    }
+                                    Text("Editar ›",style=MaterialTheme.typography.labelLarge,color=StudioGold)
+                                }
+                            }
+                        }
+                        item("maintenance") {
+                            StudioCard("Almacenamiento") {
+                                Text("Miniaturas privadas de hasta 384 px. Guarda antes de importar una imagen.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                OutlinedButton(onClick={cleanupDialog=true},enabled=!dirty,modifier=Modifier.fillMaxWidth()) { Text("Liberar imágenes sin uso") }
+                            }
+                        }
+                    }
+                    StudioPage.SETTINGS -> {
+                        item("event-config") {
+                            StudioCard("Evento y duración") {
+                                OutlinedTextField(title,{title=it.take(80);status=""},modifier=Modifier.fillMaxWidth(),label={Text("Nombre del evento")},singleLine=true)
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Text("Duración de ronda",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                                    Text(seconds.roundToInt().toString()+" s",color=StudioGold,fontWeight=FontWeight.Bold)
+                                }
+                                Slider(seconds,{seconds=it.roundToInt().toFloat();status=""},valueRange=10f..90f)
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                                    Text("10 s",style=MaterialTheme.typography.labelSmall,color=StudioMuted)
+                                    Text("90 s",style=MaterialTheme.typography.labelSmall,color=StudioMuted)
+                                }
+                            }
+                        }
+                        item("appearance") {
+                            StudioCard("Identidad visual") {
+                                StudioChoice("Temática",theme,StageTheme.entries.toList(),{it.display},{theme=it;status=""})
+                                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    theme.colors.forEach { color -> Box(Modifier.weight(1f).height(20.dp).background(Color(color),RoundedCornerShape(5.dp))) }
+                                }
+                                OutlinedButton(onClick={slots=slots.mapIndexed { i,s -> s.copy(color=theme.colors[i%theme.colors.size]) };status=""},modifier=Modifier.fillMaxWidth()) { Text("Aplicar paleta a casillas") }
+                                StudioChoice("Ángulo de cámara",cameraView,CameraView.entries.toList(),{it.display},{cameraView=it;status=""})
+                                StudioChoice("Acabado",finish,WheelFinish.entries.toList(),{it.display},{finish=it;status=""})
+                                StudioChoice("Calidad gráfica",graphics,GraphicsProfile.entries.toList(),{it.display},{graphics=it;status=""})
+                                Text("Económico reduce la resolución y las caras laterales.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                            }
+                        }
+                        item("audio") {
+                            StudioCard("Audio y efectos") {
+                                StudioSwitch("Sonidos del escenario",sound,{sound=it;status=""})
+                                if(sound) {
+                                    Text("Volumen · "+volume+"%",style=MaterialTheme.typography.labelLarge,color=StudioGold)
+                                    Slider(volume.toFloat(),{volume=it.roundToInt();status=""},valueRange=0f..100f)
+                                }
+                                HorizontalDivider(color=StudioLine)
+                                StudioSwitch("Iluminación y confeti",effects,{effects=it;status=""})
+                                StudioChoice("Presentación del resultado",revealStyle,RevealStyle.entries.toList(),{it.display},{revealStyle=it;status=""})
+                            }
+                        }
+                        item("display") {
+                            StudioCard("Pantallas y accesibilidad") {
+                                StudioSwitch("Movimiento reducido",reducedMotion,{reducedMotion=it;status=""},"Conserva duración y resultado, sin giro continuo ni confeti.")
+                                HorizontalDivider(color=StudioLine)
+                                StudioSwitch("Pantalla externa",externalDisplay,{externalDisplay=it;status=""},"Salida de solo lectura en pantallas compatibles con Android.")
+                            }
+                        }
+                        item("security") {
+                            StudioCard("Seguridad local") {
+                                OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
+                                Text("Ruletea.pe · v0.8.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                            }
+                        }
+                    }
+                    StudioPage.HISTORY -> {
+                        item("history-filter") {
+                            StudioCard {
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(visibleHistory.size.toString(),style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=StudioGold)
+                                        Text("Resultados registrados",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                    }
+                                    FilledTonalButton(onClick={export(visibleHistory)},enabled=visibleHistory.isNotEmpty()) { Text("Exportar CSV") }
+                                }
+                                StudioSwitch("Solo evento actual",onlyCurrent,{onlyCurrent=it})
+                                if(exportStatus.isNotEmpty()) Text(exportStatus,style=MaterialTheme.typography.bodySmall,color=StudioTeal)
+                                if(journalStatus.isNotBlank()) Text(journalStatus,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        if(visibleHistory.isEmpty()) item("empty-history"){ StudioCard { Text("Los resultados aparecerán aquí después de cada ronda.",color=StudioMuted) } }
+                        items(visibleHistory) { entry -> StudioCard { HistoryRow(entry) } }
+                        item("history-note") { Text("Se conservan hasta 100 resultados locales. El historial no es inviolable.",style=MaterialTheme.typography.bodySmall,color=StudioMuted) }
+                    }
                 }
             }
-            if(!valid) Text("Completa el nombre y las casillas.",color=MaterialTheme.colorScheme.error)
-            Button(onClick={save(persist());status="Configuración guardada"},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text("Guardar configuración") }
-            OutlinedButton(onClick={
-                title=settings.wheel.title;seconds=settings.wheel.durationSeconds.toFloat();slots=settings.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) };theme=settings.theme;sound=settings.sound;effects=settings.effects;revealStyle=settings.revealStyle;reducedMotion=settings.reducedMotion;volume=settings.volume;externalDisplay=settings.externalDisplay;cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;status=""
-            },enabled=dirty,modifier=Modifier.fillMaxWidth()) { Text("Descartar cambios") }
-            Button(onClick={save(persist());open()},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text("Abrir escenario a pantalla completa") }
-            if(status.isNotEmpty()) Text(status)
-            Card {
-                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("04 · Historial",style=MaterialTheme.typography.titleLarge)
-                    if(journalStatus.isNotBlank()) Text(journalStatus,color=MaterialTheme.colorScheme.error)
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("Solo este evento",Modifier.weight(1f));Switch(onlyCurrent,{onlyCurrent=it})
+            Surface(color=StudioPanel) {
+                Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                    if(dirty || status.isNotEmpty()) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Text(if(!valid) "Completa la configuración" else if(dirty) "Cambios sin guardar" else status,
+                                Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=if(!valid) MaterialTheme.colorScheme.error else if(dirty) StudioGold else StudioTeal)
+                            if(dirty) TextButton(onClick={discardDialog=true},contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)) { Text("Descartar") }
+                        }
                     }
-                    Text(visibleHistory.size.toString()+" resultados")
-                    visibleHistory.take(12).forEach {
-                        Text(it.label,style=MaterialTheme.typography.titleMedium)
-                        Text(it.event+" · "+DateFormat.getDateTimeInstance().format(Date(it.time)),style=MaterialTheme.typography.bodySmall)
-                        if(it.status==RoundStatus.RECOVERED) Text("Recuperado después de interrupción; no se volvió a sortear.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary)
-                        HorizontalDivider()
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick={save(persist());status="Configuración guardada"},enabled=valid && dirty,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) { Text("Guardar") }
+                        Button(onClick={save(persist());open()},enabled=valid && journalStatus.isBlank(),modifier=Modifier.weight(1.5f).heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) { Text("▶  Abrir escenario",maxLines=1) }
                     }
-                    OutlinedButton(onClick={export(visibleHistory)},enabled=visibleHistory.isNotEmpty()) { Text("Exportar historial CSV") }
-                    if(exportStatus.isNotEmpty()) Text(exportStatus)
-                    Text("Hasta 100 resultados locales en total. El historial no es inviolable.",style=MaterialTheme.typography.bodySmall)
                 }
             }
-            Card {
-                Column(Modifier.padding(16.dp)) {
-                    Text("05 · Seguridad",style=MaterialTheme.typography.titleLarge)
-                    TextButton(onClick={pinDialog=true}) { Text("Cambiar PIN") }
+            NavigationBar(containerColor=StudioPanel,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.height(64.dp)) {
+                StudioPage.entries.forEach { item ->
+                    NavigationBarItem(selected=page==item,onClick={navigate(item)},icon={StudioGlyph(item,if(page==item) StudioGold else StudioMuted)},
+                        label={Text(item.label,fontSize=11.sp,maxLines=1)},alwaysShowLabel=true,
+                        colors=NavigationBarItemDefaults.colors(selectedIconColor=StudioGold,selectedTextColor=StudioGold,indicatorColor=Color(0xFF403322),unselectedIconColor=StudioMuted,unselectedTextColor=StudioMuted))
                 }
             }
         }
     }
-    if(cleanupDialog) AlertDialog(onDismissRequest={cleanupDialog=false},title={Text("Liberar espacio")},text={Text("Se eliminarán únicamente las miniaturas locales que no estén vinculadas a ningún evento guardado. Tus fotografías originales no se modificarán.")},confirmButton={TextButton(onClick={cleanupDialog=false;cleanupImages()}){Text("Liberar")}},dismissButton={TextButton(onClick={cleanupDialog=false}){Text("Cancelar")}})
-    if(deleteDialog) AlertDialog(onDismissRequest={deleteDialog=false},title={Text("Eliminar evento")},text={Text("Se eliminará su configuración. El historial se conservará.")},
-        confirmButton={TextButton(onClick={
-            val remaining=library.events.filter { it.id!=settings.id }
-            if(remaining.isNotEmpty()) save(EventLibrary(remaining,remaining.first().id))
-            deleteDialog=false
-        }){Text("Eliminar")}},dismissButton={TextButton(onClick={deleteDialog=false}){Text("Cancelar")}})
+    if(discardDialog) ConfirmStudio("Descartar cambios","Se restaurará la última configuración guardada.","Descartar",{discardDialog=false},{reset();discardDialog=false})
+    if(lockDialog) ConfirmStudio("Bloquear administrador","Los cambios sin guardar se perderán.","Bloquear",{lockDialog=false},{lockDialog=false;lock()})
+    if(cleanupDialog) ConfirmStudio("Liberar espacio","Solo se eliminarán miniaturas internas sin referencias. Las fotografías originales no se modifican.","Liberar",{cleanupDialog=false},{cleanupDialog=false;cleanupImages()})
+    if(deleteDialog) ConfirmStudio("Eliminar evento","Se eliminará la configuración del evento. El historial se conservará.","Eliminar",{deleteDialog=false},{
+        val remaining=library.events.filter { it.id!=settings.id }
+        if(remaining.isNotEmpty()) save(EventLibrary(remaining,remaining.first().id))
+        deleteDialog=false
+    })
     if(pinDialog) ChangePinDialog(pins){pinDialog=false}
-    if(editIndex in slots.indices) {
+    val editIndex=slots.indexOfFirst { it.key==editKey }
+    if(editIndex>=0) {
         val original=slots[editIndex]
-        SlotDialog(original,theme,{editIndex=-1}) { changed ->
-            val index=editIndex
-            slots=slots.mapIndexed { i,s -> if(i==index) changed else s }
-            editIndex=-1;status=""
+        SlotDialog(original,theme,editIndex,slots.size,!dirty,{editKey=null},{ changed ->
+            slots=slots.map { if(it.key==original.key) changed else it };editKey=null;status=""
+        },{editKey=null;pickImage(editIndex)},{
+            slots=slots.filterNot { it.key==original.key };editKey=null;status=""
+        },{ direction ->
+            val target=editIndex+direction
+            if(target in slots.indices) {
+                val reordered=slots.toMutableList()
+                java.util.Collections.swap(reordered,editIndex,target)
+                slots=reordered;editKey=null;status=""
+            }
+        })
+    }
+}
+
+@Composable
+private fun Metric(value:String,label:String,modifier:Modifier) {
+    Surface(modifier,shape=RoundedCornerShape(12.dp),color=StudioBackground) {
+        Column(Modifier.padding(horizontal=9.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            Text(value,style=MaterialTheme.typography.titleLarge,color=StudioGold,fontWeight=FontWeight.Bold,maxLines=1)
+            Text(label,style=MaterialTheme.typography.labelSmall,color=StudioMuted)
         }
     }
 }
 
 @Composable
-private fun SlotDialog(slot: DraftSlot, theme: StageTheme, close: ()->Unit, save: (DraftSlot)->Unit) {
-    var label by remember(slot.key) { mutableStateOf(slot.label) }
-    var color by remember(slot.key) { mutableLongStateOf(slot.color) }
-    val palette=(listOf(slot.color)+theme.colors+listOf(0xFFB93838L,0xFF267B56L,0xFF2568A7L,0xFFC28D27L,0xFF713E96L,0xFF40444BL)).distinct()
-    AlertDialog(onDismissRequest=close,title={Text("Editar casilla")},text={
-        Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(label,{label=it.take(40)},label={Text("Texto")},singleLine=true)
-            palette.chunked(6).forEach { group ->
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    group.forEach { option ->
-                        Box(Modifier.size(28.dp).background(Color(option),CircleShape)
-                            .border(if(option==color) 3.dp else 1.dp,Color.White,CircleShape)
-                            .semantics { contentDescription="Color "+option.toString(16) }.clickable { color=option })
-                    }
+private fun StudioShortcut(page:StudioPage,description:String,click:()->Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=click).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(40.dp).background(StudioRaised,RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){StudioGlyph(page,StudioGold)}
+        Column(Modifier.weight(1f)) {
+            Text(page.title,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold)
+            Text(description,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+        }
+        Text("›",fontSize=24.sp,color=StudioGold)
+    }
+}
+
+@Composable
+private fun <T> StudioChoice(label:String,selected:T,options:List<T>,display:(T)->String,change:(T)->Unit,enabled:Boolean=true) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
+        Text(label,style=MaterialTheme.typography.labelMedium,color=StudioMuted)
+        Box {
+            OutlinedButton(onClick={expanded=true},enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=46.dp),shape=RoundedCornerShape(10.dp),
+                contentPadding=PaddingValues(horizontal=12.dp,vertical=10.dp)) {
+                Text(display(selected),Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,color=if(enabled) StudioText else StudioMuted)
+                Text("⌄",color=StudioGold,fontSize=19.sp)
+            }
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
+                options.forEach { value ->
+                    DropdownMenuItem(text={Text(display(value),color=if(value==selected) StudioGold else StudioText)},onClick={expanded=false;change(value)})
                 }
             }
         }
-    },confirmButton={TextButton(onClick={save(slot.copy(label=label.trim(),color=color))},enabled=label.isNotBlank()){Text("Guardar")}},
-    dismissButton={TextButton(onClick=close){Text("Cancelar")}})
+    }
+}
+
+@Composable
+private fun StudioSwitch(label:String,checked:Boolean,change:(Boolean)->Unit,description:String?=null) {
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(label,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Medium)
+            if(description!=null) Text(description,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+        }
+        Switch(checked,change)
+    }
+}
+
+@Composable
+private fun HistoryRow(entry:ResultEntry) {
+    val recovered=entry.status==RoundStatus.RECOVERED
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(38.dp).background(StudioRaised,RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){StudioGlyph(StudioPage.HISTORY,StudioGold)}
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Text(entry.label,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+            Text(entry.event,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+            Text(DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(entry.time)),style=MaterialTheme.typography.labelSmall,color=StudioMuted)
+            Text(if(recovered) "Recuperado tras interrupción" else "Registrado",style=MaterialTheme.typography.labelSmall,color=if(recovered) StudioGold else StudioTeal)
+        }
+    }
+}
+
+@Composable
+private fun ConfirmStudio(title:String,message:String,action:String,close:()->Unit,confirm:()->Unit) {
+    AlertDialog(onDismissRequest=close,title={Text(title)},text={Text(message)},confirmButton={TextButton(onClick=confirm){Text(action)}},dismissButton={TextButton(onClick=close){Text("Cancelar")}})
+}
+
+@Composable
+private fun SlotDialog(slot:DraftSlot,theme:StageTheme,index:Int,count:Int,canImport:Boolean,close:()->Unit,save:(DraftSlot)->Unit,importImage:()->Unit,remove:()->Unit,move:(Int)->Unit) {
+    var label by remember(slot.key){mutableStateOf(slot.label)}
+    var color by remember(slot.key){mutableLongStateOf(slot.color)}
+    var image by remember(slot.key){mutableStateOf(slot.imageId)}
+    var deleting by remember { mutableStateOf(false) }
+    val modified=label!=slot.label || color!=slot.color || image!=slot.imageId
+    val palette=(listOf(slot.color)+theme.colors+listOf(0xFFB93838L,0xFF267B56L,0xFF2568A7L,0xFFC28D27L,0xFF713E96L,0xFF40444BL)).distinct()
+    AlertDialog(onDismissRequest=close,title={Text(if(deleting) "Eliminar casilla" else "Casilla "+(index+1))},text={
+        if(deleting) Text("Se quitará la casilla de la configuración. Guarda para aplicar el cambio.")
+        else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(label,{label=it.take(40)},label={Text("Nombre de la casilla")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            Text("Color",style=MaterialTheme.typography.labelLarge)
+            palette.chunked(5).forEach { group ->
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    group.forEach { option ->
+                        Box(Modifier.size(40.dp).background(Color(option),CircleShape)
+                            .border(if(option==color) 3.dp else 1.dp,if(option==color) StudioGold else StudioLine,CircleShape)
+                            .semantics { contentDescription="Color "+option.toString(16)+(if(option==color) ", seleccionado" else "") }
+                            .clickable(role=Role.RadioButton){color=option},contentAlignment=Alignment.Center) {
+                            if(option==color) Text("✓",color=Color.White,fontWeight=FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color=StudioLine)
+            if(image!=null) AssetThumbnail(image,Modifier.fillMaxWidth().height(72.dp))
+            OutlinedButton(onClick=importImage,enabled=canImport && !modified,modifier=Modifier.fillMaxWidth()){Text(if(image==null) "Añadir imagen" else "Cambiar imagen")}
+            if(image!=null) TextButton(onClick={image=null}){Text("Quitar imagen")}
+            if(!canImport || modified) Text("Guarda los cambios antes de importar imágenes.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick={move(-1)},enabled=index>0 && !modified,modifier=Modifier.weight(1f)){Text("↑ Subir")}
+                OutlinedButton(onClick={move(1)},enabled=index<count-1 && !modified,modifier=Modifier.weight(1f)){Text("↓ Bajar")}
+            }
+            TextButton(onClick={deleting=true},enabled=count>2){Text("Eliminar casilla",color=MaterialTheme.colorScheme.error)}
+        }
+    },confirmButton={
+        if(deleting) TextButton(onClick=remove){Text("Eliminar",color=MaterialTheme.colorScheme.error)}
+        else TextButton(onClick={save(slot.copy(label=label.trim(),color=color,imageId=image))},enabled=label.isNotBlank()){Text("Aplicar")}
+    },dismissButton={TextButton(onClick={if(deleting) deleting=false else close()}){Text("Cancelar")}})
 }

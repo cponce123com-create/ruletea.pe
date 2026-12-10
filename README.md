@@ -1,7 +1,10 @@
 # Ruletea.pe
 Estudio Android para demostraciones de ruleta y sorteos gratuitos.
 
-## v0.7.0
+## v0.8.0
+Interfaz Studio rediseñada: cuatro pestañas, dashboard, búsqueda y edición contextual de casillas, selectores compactos, acceso por PIN y acciones permanentes. [QA visual](docs/UI-QA.md).
+
+## Funciones
 Administrador local con PIN, hasta 20 eventos, 2–60 casillas, temas, imágenes y limpieza de miniaturas. Rueda con geometría cilíndrica proyectada, perfiles gráficos, seis fases, audio y salida Android Presentation. Historial local con ID de ronda, recuperación de resultado preseleccionado tras interrupción y CSV con estado.
 
 ## Compilar y verificar
