@@ -67,7 +67,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, record: 
     LaunchedEffect(external) {
         val controller=external ?: return@LaunchedEffect
         snapshotFlow {
-            ExternalFrame(angle,if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex)
+            ExternalFrame(angle,if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,spinning)
         }.collect { controller.update(it) }
     }
     LaunchedEffect(round) {

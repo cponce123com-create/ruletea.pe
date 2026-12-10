@@ -18,7 +18,7 @@ import android.view.WindowManager
 import kotlin.math.min
 
 /** Read-only snapshot. The presentation cannot start or select a round. */
-internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null)
+internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false)
 
 internal class ExternalStageController(
     private val context: Context,
@@ -91,7 +91,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     private val assets=ImageAssets(context)
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var frame=ExternalFrame()
-    private var wheel: Bitmap?=null
+    private var renderer: WheelRenderer?=null
     private var photo: Bitmap?=null
     private var photoId: String?=null
     private var diameter=0f
@@ -101,8 +101,6 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     private var panelY=0f
     private var panelWidth=0f
     private var panelHeight=0f
-    private val wheelRect=RectF()
-    private val pointer=Path()
     override fun onSizeChanged(w: Int,h: Int,oldw: Int,oldh: Int) {
         super.onSizeChanged(w,h,oldw,oldh)
         val wide=w>=h
@@ -114,21 +112,14 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         panelY=if(wide) h*0.5f else h*0.78f
         panelWidth=if(wide) w*0.35f else w*0.9f
         panelHeight=if(wide) h*0.94f else h*0.36f
-        val r=diameter/2f
-        wheelRect.set(centerX-r,centerY-r,centerX+r,centerY+r)
-        pointer.reset()
-        pointer.moveTo(centerX-r*0.09f,centerY-r*1.10f)
-        pointer.lineTo(centerX+r*0.09f,centerY-r*1.10f)
-        pointer.lineTo(centerX,centerY-r*0.83f)
-        pointer.close()
-        wheel?.recycle()
-        wheel=createWheelBitmap(settings,diameter.toInt().coerceIn(1,1100),assets)
+        val bitmap=createWheelBitmap(settings,diameter.toInt().coerceIn(1,settings.graphics.textureLimit),assets)
+        renderer=WheelRenderer(settings,bitmap,centerX,centerY,diameter/2f)
     }
     fun update(value: ExternalFrame) {
         frame=value
         val next=value.selected?.let { settings.wheel.segments.getOrNull(it)?.imageId }
         if(next!=photoId) {
-            photo?.recycle()
+            photo=null
             photoId=next
             photo=assets.load(next)
         }
@@ -147,28 +138,9 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawColor(settings.theme.dark.toInt())
-        val bitmap=wheel ?: return
-        val r=diameter/2
+        val view=renderer ?: return
         val accent=settings.theme.accent.toInt()
-        paint.style=Paint.Style.FILL
-        paint.color=0x66000000
-        canvas.drawCircle(centerX+4f,centerY+8f,r*1.02f,paint)
-        paint.color=android.graphics.Color.WHITE
-        canvas.save()
-        canvas.rotate(frame.angle,centerX,centerY)
-        canvas.drawBitmap(bitmap,null,wheelRect,paint)
-        canvas.restore()
-        frame.selected?.takeIf { it in settings.wheel.segments.indices }?.let { index ->
-            val step=360f/settings.wheel.segments.size
-            val rr=r*0.84f
-            paint.color=android.graphics.Color.WHITE
-            paint.style=Paint.Style.STROKE
-            paint.strokeWidth=(r*0.025f).coerceAtLeast(2f)
-            canvas.drawArc(centerX-rr,centerY-rr,centerX+rr,centerY+rr,-90f+index*step+frame.angle,step,false,paint)
-        }
-        paint.style=Paint.Style.FILL
-        paint.color=accent
-        canvas.drawPath(pointer,paint)
+        view.draw(canvas,frame.angle,frame.selected,frame.moving)
         val titleSize=panelHeight*0.073f
         label(canvas,"RULETEA.PE",panelX,panelY-panelHeight*0.37f,titleSize,accent)
         label(canvas,settings.wheel.title,panelX,panelY-panelHeight*0.23f,titleSize*0.95f,android.graphics.Color.WHITE)
@@ -189,8 +161,8 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         }
     }
     override fun onDetachedFromWindow() {
-        wheel?.recycle();wheel=null
-        photo?.recycle();photo=null;photoId=null
+        renderer=null
+        photo=null;photoId=null
         super.onDetachedFromWindow()
     }
 }
