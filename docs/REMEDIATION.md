@@ -57,3 +57,15 @@ Fuentes: avisos GHSA de los dos baselines, Maven Central y documentación de Gra
 - Los PR de bots ya existentes pueden necesitar rebase o recreación tras fusionar esta corrección. Los cambios de configuración no son evidencia de que sus builds hayan pasado.
 
 Validación: `./gradlew buildEnvironment`, `./gradlew :core:engine:test :app:lintDebug :app:assembleDebug`, inventario/OSV y emulador. Pendiente demostrar que todos los parches resuelven y no hay errores de ABI en AGP.
+
+## v0.11.0 — persistencia (11–15)
+- Baseline v0.10.1: PR #19 y main en verde, 234 coordenadas y cero coincidencias OSV, 18 tests Android aprobados. [CI](https://github.com/cponce123com-create/ruletea.pe/actions/runs/48654177566).
+- EditorDraft guarda las ediciones aplicadas al formulario, incluso nombre provisional vacío. Cada cambio se encola fuera de main; una revisión antigua no puede sobrescribir la configuración confirmada. El bloqueo del PIN no se relaja. Si Android mata el proceso antes de confirmar la última escritura, puede perderse esa última edición; los cambios dentro de un diálogo aún no aplicado no se recuperan.
+- Guardado explícito confirma biblioteca y elimina borrador en la misma transacción. Un borrador solo se restaura si su base coincide con el evento activo.
+- Respaldo JSON v1 de configuración, máximo 512 KiB y 20 eventos. Excluye credenciales, historial, fotos y referencias a fotos. Restauración aditiva con IDs nuevos, sin sobrescribir eventos. Usar selector de Android; no permisos adicionales.
+- Pruebas instrumentadas de restauración, borrador y límites. Pendiente primera ejecución.
+
+## Rendimiento (16–20)
+- Caché acotada StageAssets, texturas/miniaturas preparadas fuera de main para ambos escenarios. No se reciclan bitmaps compartidos.
+- Audio asíncrono con liberación ante cancelación. Botón de inicio espera textura; revelación conserva duración después de confirmar la escritura final.
+- Filtros memorizados y clave de textura independiente de opciones no visuales. Pruebas de caché y protocolo [PERFORMANCE-QA](PERFORMANCE-QA.md). Mediciones físicas de FPS, memoria, CPU y arranque pendientes.

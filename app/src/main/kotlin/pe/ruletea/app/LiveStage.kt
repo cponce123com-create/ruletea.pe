@@ -21,6 +21,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import pe.ruletea.engine.*
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.*
 
@@ -45,11 +49,20 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     val prepare=remember { PrepareRound() }
     val timeline=remember(config.durationSeconds) { PresentationTimeline(ShowTiming.of(config.durationSeconds)) }
     var audio by remember { mutableStateOf<StageAudio?>(null) }
-    DisposableEffect(settings.sound,context) {
-        val created=if(settings.sound) StageAudio.create(context.applicationContext) else null
-        audio=created
-        onDispose { created?.close();audio=null }
+    LaunchedEffect(settings.sound,context) {
+        if(!settings.sound) return@LaunchedEffect
+        var created: StageAudio?=null
+        try {
+            withContext(Dispatchers.IO) { created=StageAudio.create(context.applicationContext) }
+            audio=created
+            awaitCancellation()
+        } finally {
+            if(audio===created) audio=null
+            withContext(NonCancellable+Dispatchers.IO) { created?.close() }
+        }
     }
+    var wheelReady by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf(false) }
     var angle by remember { mutableFloatStateOf(0f) }
     var phaseProgress by remember { mutableFloatStateOf(0f) }
     var running by remember { mutableStateOf(false) }
@@ -70,7 +83,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     LaunchedEffect(external) {
         val controller=external ?: return@LaunchedEffect
         snapshotFlow {
-            ExternalFrame(angle,if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,spinning)
+            ExternalFrame(angle,if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE)
         }.collect { controller.update(it) }
     }
     LaunchedEffect(round) {
@@ -91,7 +104,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
         phaseProgress=0f
         val initial=angle
         val target=WheelEngine.targetAngle(initial,config.segments.size,selected)
-        val start=SystemClock.elapsedRealtime()
+        var start=SystemClock.elapsedRealtime()
         var revealed=false
         var lastStep=-1
         var lastSound=0L
@@ -100,9 +113,11 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
             val now=SystemClock.elapsedRealtime()
             val frame=timeline.frame(now-start)
             val inSpin=frame.phase==ShowPhase.LAUNCH || frame.phase==ShowPhase.CRUISE || frame.phase==ShowPhase.BRAKE
-            phase=frame.phase
-            countdown=frame.introSecondsLeft
-            phaseProgress=frame.phaseProgress
+            if(revealed || frame.phase.ordinal<ShowPhase.REVEAL.ordinal) {
+                phase=frame.phase
+                countdown=frame.introSecondsLeft
+                phaseProgress=frame.phaseProgress
+            }
             if(inSpin && !settings.reducedMotion) {
                 val timing=timeline.timing
                 val fraction=SpinMotion.distance(frame.spinProgress,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
@@ -115,7 +130,9 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 lastStep=tick
             }
             if(frame.phase.ordinal>=ShowPhase.REVEAL.ordinal && !revealed) {
+                confirming=true
                 val persisted=latestFinish(id)
+                confirming=false
                 if(!persisted) {
                     storageError="No se pudo confirmar el cierre de la ronda. Vuelve al administrador."
                     angle=initial%360f
@@ -127,7 +144,13 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 angle=target%360f
                 selectedIndex=selected
                 revealed=true
-                if(frame.phase==ShowPhase.REVEAL && latestForeground()) audio?.reveal(settings.volume/100f)
+                // A slow durable write must not consume the visual result interval.
+                start=SystemClock.elapsedRealtime()-timeline.timing.intro-timeline.timing.spin
+                phase=ShowPhase.REVEAL
+                countdown=0
+                phaseProgress=0f
+                if(latestForeground()) audio?.reveal(settings.volume/100f)
+                continue
             }
             if(frame.phase==ShowPhase.COMPLETE) break
         }
@@ -139,20 +162,20 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val compact=maxHeight<340.dp
             Row(Modifier.fillMaxSize().padding(horizontal=if(compact) 8.dp else 18.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                WheelArtwork(settings,{angle},{spinning},Modifier.weight(1.65f).fillMaxHeight(),{selectedIndex})
+                WheelArtwork(settings,{angle},{spinning},Modifier.weight(1.65f).fillMaxHeight(),{selectedIndex},onReady={wheelReady=it})
                 Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal=4.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
                     Text("RULETEA.PE",style=MaterialTheme.typography.labelLarge,color=Color(theme.accent))
                     Text(config.title,style=if(compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
                     Text("DEMOSTRACIÓN GRATUITA",style=MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.height(6.dp))
-                    Text(if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(!running && result==null) "ESCENARIO LISTO" else phase.caption(),style=MaterialTheme.typography.labelLarge,color=Color(theme.accent),textAlign=TextAlign.Center)
+                    Text(if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && result==null) "ESCENARIO LISTO" else phase.caption(),style=MaterialTheme.typography.labelLarge,color=Color(theme.accent),textAlign=TextAlign.Center)
                     if(countdown>0) Text(countdown.toString().padStart(2,'0'),style=if(compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,color=Color(theme.accent))
                     if(result!=null) ResultPresentation(settings,result,selectedIndex?.let { config.segments[it].imageId },compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f})
                     if(!running) {
                         storageError?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center) }
                         if(settings.externalDisplay && !compact) Text(if(externalConnected) "Pantalla externa conectada" else "Sin pantalla externa compatible",style=MaterialTheme.typography.labelSmall)
                         Spacer(Modifier.height(4.dp))
-                        Button(onClick={running=true;round++},enabled=storageError==null,contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp)) { Text("Iniciar demostración") }
+                        Button(onClick={running=true;round++},enabled=storageError==null && wheelReady,contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp)) { Text("Iniciar demostración") }
                         TextButton(onClick=exit,contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)) { Text("Volver al administrador") }
                     }
                 }

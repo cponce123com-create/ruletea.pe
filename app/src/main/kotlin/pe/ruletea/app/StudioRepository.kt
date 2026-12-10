@@ -10,7 +10,7 @@ import pe.ruletea.engine.Csv
 import pe.ruletea.engine.Segment
 import java.time.Instant
 
-internal data class StudioBoot(val library: EventLibrary,val history: List<ResultEntry>,val recovered: Boolean)
+internal data class StudioBoot(val library: EventLibrary,val history: List<ResultEntry>,val recovered: Boolean,val draft: EditorDraft?=null,val draftWarning: Boolean=false)
 internal data class JournalUpdate(val ok: Boolean,val history: List<ResultEntry>)
 internal data class ImageTarget(val eventId: String,val index: Int,val previous: Segment)
 
@@ -25,6 +25,9 @@ internal interface StudioDataSource {
     suspend fun importImage(uri: Uri,target: ImageTarget,library: EventLibrary): Result<EventLibrary>
     suspend fun cleanup(library: EventLibrary): Result<ImageAssets.Cleanup>
     suspend fun export(uri: Uri,data: List<ResultEntry>): Boolean
+    suspend fun writeDraft(baseline: ShowSettings,draft: EditorDraft?): Boolean
+    suspend fun exportConfiguration(uri: Uri,library: EventLibrary): Boolean
+    suspend fun importConfiguration(uri: Uri,library: EventLibrary): Result<EventLibrary>
 }
 
 /** IO boundary for the Studio. No Activity, Compose state or user-facing exception messages. */
@@ -52,11 +55,12 @@ internal class StudioRepository(
         check(pins.initialize())
         val library=store.library()
         val recovered=store.recoverPending()
-        StudioBoot(library,store.history(),recovered)
+        val draft=runCatching { store.readDraft(library) }
+        StudioBoot(library,store.history(),recovered,draft.getOrNull(),draft.isFailure)
     }
     /** Explicit user saves and stage launch require confirmation on disk, not just apply(). */
     override suspend fun save(library: EventLibrary): Boolean=io("LIBRARY_SAVE_FAILED") {
-        check(store.confirmLibrary(library))
+        check(store.confirmEditorSave(library))
         true
     }.getOrDefault(false)
 
@@ -101,4 +105,34 @@ internal class StudioRepository(
         } ?: error("OUTPUT_UNAVAILABLE")
         true
     }.getOrDefault(false)
+
+    override suspend fun writeDraft(baseline: ShowSettings,draft: EditorDraft?): Boolean=io("DRAFT_WRITE_FAILED") {
+        store.writeDraft(baseline,draft)
+    }.getOrDefault(false)
+
+    override suspend fun exportConfiguration(uri: Uri,library: EventLibrary): Boolean=io("CONFIG_EXPORT_FAILED") {
+        val bytes=store.exportConfiguration(library).toByteArray(Charsets.UTF_8)
+        require(bytes.size<=512*1024)
+        app.contentResolver.openOutputStream(uri,"wt")?.use { it.write(bytes) } ?: error("OUTPUT_UNAVAILABLE")
+        true
+    }.getOrDefault(false)
+
+    override suspend fun importConfiguration(uri: Uri,library: EventLibrary): Result<EventLibrary> = io("CONFIG_IMPORT_FAILED") {
+        require(uri.scheme=="content")
+        val raw=app.contentResolver.openInputStream(uri)?.use { input ->
+            val out=java.io.ByteArrayOutputStream()
+            val buffer=ByteArray(8192)
+            while(true) {
+                val n=input.read(buffer)
+                if(n<0) break
+                if(n==0) continue
+                require(out.size().toLong()+n<=512L*1024)
+                out.write(buffer,0,n)
+            }
+            out.toString("UTF-8")
+        } ?: error("INPUT_UNAVAILABLE")
+        val updated=store.importConfiguration(raw,library)
+        check(store.confirmEditorSave(updated))
+        updated
+    }
 }

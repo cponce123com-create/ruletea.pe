@@ -1,4 +1,9 @@
 # Ruletea.pe
+## v0.11.0 — persistencia y rendimiento
+- Borradores locales, respaldo JSON de configuraciones sin fotos ni credenciales, restauración aditiva.
+- Texturas, miniaturas y audio asíncronos, caché LRU, registro confirmado antes de revelar y pruebas adicionales.
+- [Protocolo de rendimiento](PERFORMANCE-QA.md); CI y mediciones físicas pendientes.
+
 ## v0.10.1 — estabilización de CI y dependencias
 - Baseline v0.10.0: 10 coincidencias OSV, todas build-tool; 18 pruebas Android aprobadas.
 - Constraints para versiones corregidas, CI por ref y agrupación de actualizaciones automáticas. Pendiente confirmar CI completo.

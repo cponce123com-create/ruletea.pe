@@ -42,22 +42,27 @@ internal fun AdminScreen(
     save: (EventLibrary)->Unit, open: (EventLibrary)->Unit, lock: ()->Unit,
     export: (List<ResultEntry>)->Unit, exportStatus: String,
     pickImage: (Int)->Unit, imageStatus: String, cleanupImages: ()->Unit, journalStatus: String,
-    page: StudioPage, navigate: (StudioPage)->Unit, saveBusy: Boolean=false, saveStatus: String=""
+    page: StudioPage, navigate: (StudioPage)->Unit, saveBusy: Boolean=false, saveStatus: String="",
+    restoredDraft: EditorDraft?=null, draftStatus: String="", onDraftChange: (ShowSettings,EditorDraft?)->Unit={_,_->},
+    backupStatus: String="", backup: (Boolean)->Unit={}
 ) {
     val settings=library.active
-    var title by remember(settings.id) { mutableStateOf(settings.wheel.title) }
-    var seconds by remember(settings.id) { mutableFloatStateOf(settings.wheel.durationSeconds.toFloat()) }
-    var slots by remember(settings.id,settings.wheel.segments) { mutableStateOf(settings.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) }) }
-    var theme by remember(settings.id) { mutableStateOf(settings.theme) }
-    var sound by remember(settings.id) { mutableStateOf(settings.sound) }
-    var effects by remember(settings.id) { mutableStateOf(settings.effects) }
-    var revealStyle by remember(settings.id) { mutableStateOf(settings.revealStyle) }
-    var reducedMotion by remember(settings.id) { mutableStateOf(settings.reducedMotion) }
-    var volume by remember(settings.id) { mutableIntStateOf(settings.volume) }
-    var externalDisplay by remember(settings.id) { mutableStateOf(settings.externalDisplay) }
-    var cameraView by remember(settings.id) { mutableStateOf(settings.cameraView) }
-    var graphics by remember(settings.id) { mutableStateOf(settings.graphics) }
-    var finish by remember(settings.id) { mutableStateOf(settings.finish) }
+    val initial=remember(settings) { restoredDraft?.takeIf { it.isFor(settings) } }
+    val initialValue=initial?.value ?: settings
+    var title by remember(settings) { mutableStateOf(initial?.title ?: settings.wheel.title) }
+    var seconds by remember(settings) { mutableFloatStateOf(initialValue.wheel.durationSeconds.toFloat()) }
+    var slots by remember(settings) { mutableStateOf(initialValue.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) }) }
+    var theme by remember(settings) { mutableStateOf(initialValue.theme) }
+    var sound by remember(settings) { mutableStateOf(initialValue.sound) }
+    var effects by remember(settings) { mutableStateOf(initialValue.effects) }
+    var revealStyle by remember(settings) { mutableStateOf(initialValue.revealStyle) }
+    var reducedMotion by remember(settings) { mutableStateOf(initialValue.reducedMotion) }
+    var volume by remember(settings) { mutableIntStateOf(initialValue.volume) }
+    var externalDisplay by remember(settings) { mutableStateOf(initialValue.externalDisplay) }
+    var cameraView by remember(settings) { mutableStateOf(initialValue.cameraView) }
+    var graphics by remember(settings) { mutableStateOf(initialValue.graphics) }
+    var finish by remember(settings) { mutableStateOf(initialValue.finish) }
+    var restoreDialog by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     var cleanupDialog by remember { mutableStateOf(false) }
     var discardDialog by remember { mutableStateOf(false) }
@@ -67,21 +72,26 @@ internal fun AdminScreen(
     var status by remember(settings.id) { mutableStateOf("") }
     var query by remember(settings.id) { mutableStateOf("") }
     var onlyCurrent by remember { mutableStateOf(true) }
-    val currentHistory=history.filter { it.eventId==settings.id }
+    val currentHistory=remember(history,settings.id) { history.filter { it.eventId==settings.id } }
     val visibleHistory=if(onlyCurrent) currentHistory else history
     val valid=title.isNotBlank() && title.trim().length<=80 && slots.size in 2..60 && slots.all { it.label.isNotBlank() && it.label.trim().length<=40 }
-    fun draft()=ShowSettings(WheelConfig(title.trim(),slots.map { Segment(it.label.trim(),it.color,it.imageId) },seconds.roundToInt()),
+    fun draft()=ShowSettings(WheelConfig(title.trim().ifBlank { settings.wheel.title },slots.map { Segment(it.label.trim(),it.color,it.imageId) },seconds.roundToInt()),
         theme,sound,effects,settings.id,revealStyle,reducedMotion,volume,externalDisplay,cameraView,graphics,finish)
-    val dirty=!valid || draft()!=settings
+    val dirty=!valid || title!=settings.wheel.title || draft()!=settings
+    fun notifyDraft() {
+        status=""
+        val snapshot=EditorDraft(settings,title,draft())
+        onDraftChange(settings,snapshot.takeIf { it.dirty })
+    }
     fun persist()=EventLibrary(library.events.map { if(it.id==settings.id) draft() else it },settings.id)
     fun reset() {
         title=settings.wheel.title;seconds=settings.wheel.durationSeconds.toFloat()
         slots=settings.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) }
         theme=settings.theme;sound=settings.sound;effects=settings.effects;revealStyle=settings.revealStyle
         reducedMotion=settings.reducedMotion;volume=settings.volume;externalDisplay=settings.externalDisplay
-        cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;status=""
+        cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;status="";onDraftChange(settings,null)
     }
-    val filtered=slots.withIndex().filter { (i,s) -> query.isBlank() || s.label.contains(query.trim(),ignoreCase=true) || (i+1).toString()==query.trim() }
+    val filtered=remember(slots,query) { slots.withIndex().filter { (i,s) -> query.isBlank() || s.label.contains(query.trim(),ignoreCase=true) || (i+1).toString()==query.trim() } }
     val homeScroll=rememberLazyListState()
     val editorScroll=rememberLazyListState()
     val settingsScroll=rememberLazyListState()
@@ -179,7 +189,7 @@ internal fun AdminScreen(
                                     }
                                     FilledTonalButton(onClick={
                                         val slot=DraftSlot("Casilla "+(slots.size+1),theme.colors[slots.size%theme.colors.size])
-                                        slots=slots+slot;query="";editKey=slot.key;status=""
+                                        slots=slots+slot;query="";editKey=slot.key;notifyDraft()
                                     },enabled=slots.size<60) { Text("+ Añadir") }
                                 }
                                 if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(210.dp))
@@ -222,12 +232,12 @@ internal fun AdminScreen(
                     StudioPage.SETTINGS -> {
                         item("event-config") {
                             StudioCard("Evento y duración") {
-                                OutlinedTextField(title,{title=it.take(80);status=""},modifier=Modifier.fillMaxWidth(),label={Text("Nombre del evento")},singleLine=true)
+                                OutlinedTextField(title,{title=it.take(80);notifyDraft()},modifier=Modifier.fillMaxWidth(),label={Text("Nombre del evento")},singleLine=true)
                                 Row(verticalAlignment=Alignment.CenterVertically) {
                                     Text("Duración de ronda",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
                                     Text(seconds.roundToInt().toString()+" s",color=StudioGold,fontWeight=FontWeight.Bold)
                                 }
-                                Slider(seconds,{seconds=it.roundToInt().toFloat();status=""},valueRange=10f..90f)
+                                Slider(seconds,{seconds=it.roundToInt().toFloat();notifyDraft()},valueRange=10f..90f)
                                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                                     Text("10 s",style=MaterialTheme.typography.labelSmall,color=StudioMuted)
                                     Text("90 s",style=MaterialTheme.typography.labelSmall,color=StudioMuted)
@@ -236,40 +246,48 @@ internal fun AdminScreen(
                         }
                         item("appearance") {
                             StudioCard("Identidad visual") {
-                                StudioChoice("Temática",theme,StageTheme.entries.toList(),{it.display},{theme=it;status=""})
+                                StudioChoice("Temática",theme,StageTheme.entries.toList(),{it.display},{theme=it;notifyDraft()})
                                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                     theme.colors.forEach { color -> Box(Modifier.weight(1f).height(20.dp).background(Color(color),RoundedCornerShape(5.dp))) }
                                 }
-                                OutlinedButton(onClick={slots=slots.mapIndexed { i,s -> s.copy(color=theme.colors[i%theme.colors.size]) };status=""},modifier=Modifier.fillMaxWidth()) { Text("Aplicar paleta a casillas") }
-                                StudioChoice("Ángulo de cámara",cameraView,CameraView.entries.toList(),{it.display},{cameraView=it;status=""})
-                                StudioChoice("Acabado",finish,WheelFinish.entries.toList(),{it.display},{finish=it;status=""})
-                                StudioChoice("Calidad gráfica",graphics,GraphicsProfile.entries.toList(),{it.display},{graphics=it;status=""})
+                                OutlinedButton(onClick={slots=slots.mapIndexed { i,s -> s.copy(color=theme.colors[i%theme.colors.size]) };notifyDraft()},modifier=Modifier.fillMaxWidth()) { Text("Aplicar paleta a casillas") }
+                                StudioChoice("Ángulo de cámara",cameraView,CameraView.entries.toList(),{it.display},{cameraView=it;notifyDraft()})
+                                StudioChoice("Acabado",finish,WheelFinish.entries.toList(),{it.display},{finish=it;notifyDraft()})
+                                StudioChoice("Calidad gráfica",graphics,GraphicsProfile.entries.toList(),{it.display},{graphics=it;notifyDraft()})
                                 Text("Económico reduce la resolución y las caras laterales.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                         item("audio") {
                             StudioCard("Audio y efectos") {
-                                StudioSwitch("Sonidos del escenario",sound,{sound=it;status=""})
+                                StudioSwitch("Sonidos del escenario",sound,{sound=it;notifyDraft()})
                                 if(sound) {
                                     Text("Volumen · "+volume+"%",style=MaterialTheme.typography.labelLarge,color=StudioGold)
-                                    Slider(volume.toFloat(),{volume=it.roundToInt();status=""},valueRange=0f..100f)
+                                    Slider(volume.toFloat(),{volume=it.roundToInt();notifyDraft()},valueRange=0f..100f)
                                 }
                                 HorizontalDivider(color=StudioLine)
-                                StudioSwitch("Iluminación y confeti",effects,{effects=it;status=""})
-                                StudioChoice("Presentación del resultado",revealStyle,RevealStyle.entries.toList(),{it.display},{revealStyle=it;status=""})
+                                StudioSwitch("Iluminación y confeti",effects,{effects=it;notifyDraft()})
+                                StudioChoice("Presentación del resultado",revealStyle,RevealStyle.entries.toList(),{it.display},{revealStyle=it;notifyDraft()})
                             }
                         }
                         item("display") {
                             StudioCard("Pantallas y accesibilidad") {
-                                StudioSwitch("Movimiento reducido",reducedMotion,{reducedMotion=it;status=""},"Conserva duración y resultado, sin giro continuo ni confeti.")
+                                StudioSwitch("Movimiento reducido",reducedMotion,{reducedMotion=it;notifyDraft()},"Conserva duración y resultado, sin giro continuo ni confeti.")
                                 HorizontalDivider(color=StudioLine)
-                                StudioSwitch("Pantalla externa",externalDisplay,{externalDisplay=it;status=""},"Salida de solo lectura en pantallas compatibles con Android.")
+                                StudioSwitch("Pantalla externa",externalDisplay,{externalDisplay=it;notifyDraft()},"Salida de solo lectura en pantallas compatibles con Android.")
                             }
                         }
                         item("security") {
+                            StudioCard("Respaldo de eventos") {
+                                Text("Archivo JSON de configuraciones. No incluye fotografías, PIN ni historial. Importar añade copias nuevas sin eliminar eventos.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                OutlinedButton(onClick={backup(false)},enabled=!dirty,modifier=Modifier.fillMaxWidth()) { Text("Exportar configuración") }
+                                OutlinedButton(onClick={restoreDialog=true},enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,modifier=Modifier.fillMaxWidth()) { Text("Importar configuración") }
+                                if(backupStatus.isNotBlank()) Text(backupStatus,style=MaterialTheme.typography.bodySmall,color=StudioTeal)
+                            }
+                        }
+                        item("security-local") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.10.1 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.11.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }
@@ -297,6 +315,7 @@ internal fun AdminScreen(
             if(saveStatus.startsWith("No se pudo")) Text(saveStatus,Modifier.fillMaxWidth().padding(horizontal=16.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
             Surface(color=StudioPanel) {
                 Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                    if(draftStatus.isNotEmpty()) Text(draftStatus,style=MaterialTheme.typography.labelSmall,color=if(draftStatus.startsWith("No se pudo")) MaterialTheme.colorScheme.error else StudioMuted)
                     if(dirty || status.isNotEmpty() || saveStatus.isNotEmpty()) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
                             Text(if(!valid) "Completa la configuración" else if(dirty) "Cambios sin guardar" else if(saveStatus.isNotEmpty()) saveStatus else status,
@@ -321,8 +340,9 @@ internal fun AdminScreen(
     }
     if(saveBusy) AlertDialog(onDismissRequest={},properties=androidx.compose.ui.window.DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false),title={Text("Guardando configuración")},text={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){CircularProgressIndicator(Modifier.size(28.dp));Text("Confirmando almacenamiento local…")}},confirmButton={})
     if(discardDialog) ConfirmStudio("Descartar cambios","Se restaurará la última configuración guardada.","Descartar",{discardDialog=false},{reset();discardDialog=false})
-    if(lockDialog) ConfirmStudio("Bloquear administrador","Los cambios sin guardar se perderán.","Bloquear",{lockDialog=false},{lockDialog=false;lock()})
+    if(lockDialog) ConfirmStudio("Bloquear administrador","Los cambios se conservan como borrador local si su guardado se confirma.","Bloquear",{lockDialog=false},{lockDialog=false;lock()})
     if(cleanupDialog) ConfirmStudio("Liberar espacio","Solo se eliminarán miniaturas internas sin referencias. Las fotografías originales no se modifican.","Liberar",{cleanupDialog=false},{cleanupDialog=false;cleanupImages()})
+    if(restoreDialog) ConfirmStudio("Importar eventos","Se añadirán copias de las configuraciones sin fotografías. No se modificará el historial ni el PIN. El límite total es de 20 eventos.","Importar",{restoreDialog=false},{restoreDialog=false;backup(true)})
     if(deleteDialog) ConfirmStudio("Eliminar evento","Se eliminará la configuración del evento. El historial se conservará.","Eliminar",{deleteDialog=false},{
         val remaining=library.events.filter { it.id!=settings.id }
         if(remaining.isNotEmpty()) save(EventLibrary(remaining,remaining.first().id))
@@ -333,15 +353,15 @@ internal fun AdminScreen(
     if(editIndex>=0) {
         val original=slots[editIndex]
         SlotDialog(original,theme,editIndex,slots.size,!dirty,{editKey=null},{ changed ->
-            slots=slots.map { if(it.key==original.key) changed else it };editKey=null;status=""
+            slots=slots.map { if(it.key==original.key) changed else it };editKey=null;notifyDraft()
         },{editKey=null;pickImage(editIndex)},{
-            slots=slots.filterNot { it.key==original.key };editKey=null;status=""
+            slots=slots.filterNot { it.key==original.key };editKey=null;notifyDraft()
         },{ direction ->
             val target=editIndex+direction
             if(target in slots.indices) {
                 val reordered=slots.toMutableList()
                 java.util.Collections.swap(reordered,editIndex,target)
-                slots=reordered;editKey=null;status=""
+                slots=reordered;editKey=null;notifyDraft()
             }
         })
     }

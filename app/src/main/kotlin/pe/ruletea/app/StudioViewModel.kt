@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal data class StudioState(
     val library: EventLibrary?=null,
@@ -20,7 +22,11 @@ internal data class StudioState(
     val page: StudioPage=StudioPage.HOME,
     val imageBusy: Boolean=false,
     val imageStatus: String="",
-    val exportStatus: String=""
+    val exportStatus: String="",
+    val draft: EditorDraft?=null,
+    val draftStatus: String="",
+    val backupBusy: Boolean=false,
+    val backupStatus: String=""
 )
 
 /** Owns saved Studio state and serializes UI-originated storage operations.
@@ -35,6 +41,10 @@ internal class StudioViewModel(
     val state=mutable.asStateFlow()
     val pins get()=repository.pins
     private var imageTarget: ImageTarget?=null
+    private val draftMutex=Mutex()
+    private var draftRevision=0L
+    private var backupTarget: EventLibrary?=null
+    private var restoring=false
     private var pendingExport: List<ResultEntry> = emptyList()
 
     init {
@@ -42,7 +52,8 @@ internal class StudioViewModel(
             val boot=repository.initialize()
             mutable.update { previous ->
                 boot.fold({ value -> previous.copy(library=value.library,history=value.history,
-                    journalStatus=if(value.recovered) "" else RECOVERY_ERROR) },
+                    journalStatus=if(value.recovered) "" else RECOVERY_ERROR,
+                    draft=value.draft,draftStatus=if(value.draftWarning) "No se pudo leer el borrador anterior." else if(value.draft!=null) "Borrador recuperado" else "") },
                     { previous.copy(startupFailed=true) })
             }
         }
@@ -53,12 +64,13 @@ internal class StudioViewModel(
 
     fun save(value: EventLibrary,openAfter: Boolean=false) {
         val current=mutable.value
-        if(current.library==null || current.saveBusy || current.imageBusy || (openAfter && current.journalStatus.isNotEmpty())) return
+        if(current.library==null || current.saveBusy || current.imageBusy || current.backupBusy || (openAfter && current.journalStatus.isNotEmpty())) return
+        draftRevision++
         mutable.update { it.copy(saveBusy=true,saveStatus="",openRequested=false) }
         viewModelScope.launch {
-            val ok=repository.save(value)
+            val ok=draftMutex.withLock { repository.save(value) }
             mutable.update {
-                if(ok) it.copy(library=value,saveBusy=false,saveStatus="Configuración guardada",openRequested=openAfter)
+                if(ok) it.copy(library=value,saveBusy=false,saveStatus="Configuración guardada",openRequested=openAfter,draft=null,draftStatus="")
                 else it.copy(saveBusy=false,saveStatus="No se pudo guardar. Revisa el almacenamiento y vuelve a intentar.")
             }
         }
@@ -92,7 +104,7 @@ internal class StudioViewModel(
         val current=mutable.value
         val event=current.library?.active ?: return false
         val slot=event.wheel.segments.getOrNull(index) ?: return false
-        if(current.imageBusy || current.saveBusy) return false
+        if(current.imageBusy || current.saveBusy || current.backupBusy || current.draft!=null) return false
         imageTarget=ImageTarget(event.id,index,slot)
         mutable.update { it.copy(imageBusy=true,imageStatus="") }
         return true
@@ -117,7 +129,7 @@ internal class StudioViewModel(
     fun cleanupImages() {
         val current=mutable.value
         val library=current.library ?: return
-        if(current.imageBusy || current.saveBusy) return
+        if(current.imageBusy || current.saveBusy || current.backupBusy || current.draft!=null) return
         mutable.update { it.copy(imageBusy=true,imageStatus="") }
         viewModelScope.launch {
             val result=repository.cleanup(library)
@@ -142,6 +154,54 @@ internal class StudioViewModel(
         viewModelScope.launch {
             val ok=repository.export(uri,data)
             mutable.update { it.copy(exportStatus=if(ok) "Historial exportado" else "No se pudo exportar") }
+        }
+    }
+
+    /** Keep the most recent edit in memory immediately; serialize disk writes and explicit saves. */
+    fun updateDraft(baseline: ShowSettings,draft: EditorDraft?) {
+        val current=mutable.value
+        if(current.saveBusy || current.backupBusy || current.library?.active!=baseline || current.draft==draft) return
+        val revision=++draftRevision
+        mutable.update { it.copy(draft=draft,draftStatus="Guardando borrador…") }
+        viewModelScope.launch {
+            draftMutex.withLock {
+                if(revision!=draftRevision) return@withLock
+                val ok=repository.writeDraft(baseline,draft)
+                if(revision==draftRevision) mutable.update { previous ->
+                    previous.copy(draftStatus=if(!ok) "No se pudo guardar el borrador." else if(draft!=null) "Borrador guardado" else "")
+                }
+            }
+        }
+    }
+
+    fun prepareBackup(restore: Boolean): Boolean {
+        val current=mutable.value
+        val library=current.library ?: return false
+        if(current.backupBusy || current.imageBusy || current.saveBusy || current.draft!=null) return false
+        restoring=restore;backupTarget=library
+        mutable.update { it.copy(backupBusy=true,backupStatus="") }
+        return true
+    }
+    fun cancelBackup() {
+        backupTarget=null
+        mutable.update { it.copy(backupBusy=false,backupStatus="Operación cancelada") }
+    }
+    fun receiveBackup(uri: Uri?) {
+        val library=backupTarget
+        val restore=restoring
+        backupTarget=null
+        if(uri==null || library==null) { cancelBackup();return }
+        viewModelScope.launch {
+            if(restore) {
+                val result=draftMutex.withLock { repository.importConfiguration(uri,library) }
+                mutable.update { previous -> result.fold(
+                    { previous.copy(library=it,backupBusy=false,backupStatus="Eventos importados: "+(it.events.size-library.events.size),draft=null,draftStatus="") },
+                    { previous.copy(backupBusy=false,backupStatus="No se pudo importar. Comprueba el formato y el límite de 20 eventos.") }
+                ) }
+            } else {
+                val ok=repository.exportConfiguration(uri,library)
+                mutable.update { it.copy(backupBusy=false,backupStatus=if(ok) "Respaldo de configuración exportado" else "No se pudo exportar el respaldo") }
+            }
         }
     }
 
