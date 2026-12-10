@@ -36,12 +36,13 @@ import androidx.compose.ui.unit.sp
 import pe.ruletea.engine.Segment
 import pe.ruletea.engine.RoundStatus
 import pe.ruletea.engine.WheelConfig
+import pe.ruletea.engine.WheelEditing
 import java.text.DateFormat
 import java.util.Date
 import java.util.UUID
 import kotlin.math.roundToInt
 
-private data class DraftSlot(val label:String,val color:Long,val key:String=UUID.randomUUID().toString(),val imageId:String?=null)
+internal data class DraftSlot(val label:String,val color:Long,val key:String=UUID.randomUUID().toString(),val imageId:String?=null)
 
 @Composable
 internal fun AdminScreen(
@@ -79,6 +80,12 @@ internal fun AdminScreen(
     var editKey by remember(settings.id) { mutableStateOf<String?>(null) }
     var status by remember(settings.id) { mutableStateOf("") }
     var query by remember(settings.id) { mutableStateOf("") }
+    var bulkMode by remember(settings) { mutableStateOf(false) }
+    var selectedKeys by remember(settings) { mutableStateOf(setOf<String>()) }
+    var bulkDialog by remember(settings) { mutableStateOf(false) }
+    var orderDialog by remember(settings) { mutableStateOf(false) }
+    var previewDialog by remember(settings) { mutableStateOf(false) }
+    var layoutDialog by remember(settings) { mutableStateOf(false) }
     var onlyCurrent by remember { mutableStateOf(true) }
     val currentHistory=remember(history,settings.id) { history.filter { it.eventId==settings.id } }
     val visibleHistory=if(onlyCurrent) currentHistory else history
@@ -98,9 +105,11 @@ internal fun AdminScreen(
         slots=settings.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) }
         theme=settings.theme;sound=settings.sound;effects=settings.effects;revealStyle=settings.revealStyle
         reducedMotion=settings.reducedMotion;volume=settings.volume;externalDisplay=settings.externalDisplay
-        cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;status="";onDraftChange(settings,null)
+        cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;status="";bulkMode=false;selectedKeys=emptySet();onDraftChange(settings,null)
     }
     val filtered=remember(slots,query) { slots.withIndex().filter { (i,s) -> query.isBlank() || s.label.contains(query.trim(),ignoreCase=true) || (i+1).toString()==query.trim() } }
+    val selectedCount=slots.count { it.key in selectedKeys }
+    fun toggleSlot(key: String) { selectedKeys=if(key in selectedKeys) selectedKeys-key else selectedKeys+key }
     val homeScroll=rememberLazyListState()
     val editorScroll=rememberLazyListState()
     val settingsScroll=rememberLazyListState()
@@ -217,9 +226,26 @@ internal fun AdminScreen(
                                         slots=slots+slot;query="";editKey=slot.key;notifyDraft()
                                     },enabled=slots.size<60) { Text("+ Añadir") }
                                 }
-                                if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(210.dp))
+                                if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(180.dp))
+                                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick={previewDialog=true},enabled=valid,modifier=Modifier.weight(1f)){Text("Ampliar")}
+                                    OutlinedButton(onClick={orderDialog=true},modifier=Modifier.weight(1f).testTag("editor-order")){Text("Ordenar")}
+                                }
+                                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick={bulkMode=!bulkMode;selectedKeys=emptySet()},modifier=Modifier.weight(1f).testTag("bulk-mode")){Text(if(bulkMode) "Salir de selección" else "Selección múltiple")}
+                                    OutlinedButton(onClick={layoutDialog=true},modifier=Modifier.weight(1f)){Text("Distribución")}
+                                }
                                 OutlinedTextField(query,{query=it.take(40)},modifier=Modifier.fillMaxWidth().testTag("studio-search"),label={Text("Buscar por nombre o número")},singleLine=true,trailingIcon={if(query.isNotEmpty()) TextButton(onClick={query=""}){Text("×")}})
-                                Text(filtered.size.toString()+" de "+slots.size+" casillas · toca para editar",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text(filtered.size.toString()+" de "+slots.size+" casillas · "+if(bulkMode) "toca para seleccionar" else "toca para editar",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                if(bulkMode) {
+                                    Text(selectedCount.toString()+" seleccionadas (incluye las ocultas por búsqueda)",style=MaterialTheme.typography.labelMedium,color=StudioGold)
+                                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                                        TextButton(onClick={selectedKeys=selectedKeys+filtered.map { it.value.key }},enabled=filtered.isNotEmpty(),modifier=Modifier.weight(1f).testTag("select-visible")){Text("Visibles")}
+                                        TextButton(onClick={selectedKeys=slots.map { it.key }.toSet()},modifier=Modifier.weight(1f)){Text("Todas")}
+                                        TextButton(onClick={selectedKeys=emptySet()},modifier=Modifier.weight(1f)){Text("Ninguna")}
+                                    }
+                                    Button(onClick={bulkDialog=true},enabled=selectedCount>0,modifier=Modifier.fillMaxWidth().testTag("bulk-open")){Text("Editar seleccionadas")}
+                                }
                                 if(imageStatus.isNotEmpty()) Text(imageStatus,style=MaterialTheme.typography.bodySmall,color=StudioTeal)
                             }
                         }
@@ -228,11 +254,11 @@ internal fun AdminScreen(
                         }
                         items(filtered,key={it.value.key}) { (index,slot) ->
                             Surface(
-                                onClick={editKey=slot.key},
+                                onClick={if(bulkMode) toggleSlot(slot.key) else editKey=slot.key},
                                 modifier=Modifier.fillMaxWidth().testTag("slot-row-"+index),
                                 shape=RoundedCornerShape(14.dp),
-                                color=StudioPanel,
-                                border=androidx.compose.foundation.BorderStroke(1.dp,StudioLine)
+                                color=if(bulkMode && slot.key in selectedKeys) StudioRaised else StudioPanel,
+                                border=androidx.compose.foundation.BorderStroke(1.dp,if(bulkMode && slot.key in selectedKeys) StudioGold else StudioLine)
                             ) {
                                 Row(Modifier.padding(horizontal=12.dp,vertical=9.dp).heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     Box(Modifier.size(34.dp).background(Color(slot.color),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) {
@@ -243,7 +269,8 @@ internal fun AdminScreen(
                                         Text(slot.label,style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                                         Text("#"+(index+1)+if(slot.imageId!=null) " · Con imagen" else " · Sin imagen",style=MaterialTheme.typography.labelSmall,color=StudioMuted)
                                     }
-                                    Text("Editar ›",style=MaterialTheme.typography.labelLarge,color=StudioGold)
+                                    if(bulkMode) Checkbox(slot.key in selectedKeys,onCheckedChange=null)
+                                    else Text("Editar ›",style=MaterialTheme.typography.labelLarge,color=StudioGold)
                                 }
                             }
                         }
@@ -312,7 +339,7 @@ internal fun AdminScreen(
                         item("security-local") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.12.1 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.13.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }
@@ -378,6 +405,25 @@ internal fun AdminScreen(
             }
         }
     }
+    if(previewDialog && valid) WheelPreviewDialog(draft()){previewDialog=false}
+    if(orderDialog) SlotOrderDialog(slots,{orderDialog=false}) { reordered ->
+        orderDialog=false;slots=reordered;notifyDraft()
+    }
+    if(bulkDialog && selectedCount>0) BulkSlotDialog(selectedCount,theme,{bulkDialog=false}) { patch ->
+        slots=slots.map { slot ->
+            if(slot.key !in selectedKeys) slot else patch.apply(Segment(slot.label,slot.color,slot.imageId)).let { updated ->
+                slot.copy(label=updated.label,color=updated.color,imageId=updated.imageId)
+            }
+        }
+        bulkDialog=false;bulkMode=false;selectedKeys=emptySet();notifyDraft()
+    }
+    if(layoutDialog) AlertDialog(onDismissRequest={layoutDialog=false},title={Text("Distribución de casillas")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("Estas acciones conservan todas las casillas y sus imágenes; solo modifican el orden o los colores.")
+            OutlinedButton(onClick={slots=WheelEditing.spread(slots){it.label};layoutDialog=false;notifyDraft()},modifier=Modifier.fillMaxWidth()){Text("Separar etiquetas repetidas")}
+            OutlinedButton(onClick={slots=slots.mapIndexed { i,slot -> slot.copy(color=theme.colors[i%theme.colors.size]) };layoutDialog=false;notifyDraft()},modifier=Modifier.fillMaxWidth()){Text("Aplicar paleta del tema")}
+        }
+    },confirmButton={TextButton(onClick={layoutDialog=false}){Text("Cerrar")}})
     if(wizard) EventWizard({wizard=false}) { event ->
         wizard=false
         if(!dirty && !saveBusy && library.events.size<ShowStore.MAX_EVENTS) {
@@ -401,13 +447,11 @@ internal fun AdminScreen(
         SlotDialog(original,theme,editIndex,slots.size,!dirty,{editKey=null},{ changed ->
             slots=slots.map { if(it.key==original.key) changed else it };editKey=null;notifyDraft()
         },{editKey=null;pickImage(editIndex)},{
-            slots=slots.filterNot { it.key==original.key };editKey=null;notifyDraft()
+            slots=slots.filterNot { it.key==original.key };selectedKeys=selectedKeys-original.key;editKey=null;notifyDraft()
         },{ direction ->
             val target=editIndex+direction
             if(target in slots.indices) {
-                val reordered=slots.toMutableList()
-                java.util.Collections.swap(reordered,editIndex,target)
-                slots=reordered;editKey=null;notifyDraft()
+                slots=WheelEditing.move(slots,editIndex,target);editKey=null;notifyDraft()
             }
         })
     }
@@ -478,28 +522,19 @@ private fun ConfirmStudio(title:String,message:String,action:String,close:()->Un
 @Composable
 private fun SlotDialog(slot:DraftSlot,theme:StageTheme,index:Int,count:Int,canImport:Boolean,close:()->Unit,save:(DraftSlot)->Unit,importImage:()->Unit,remove:()->Unit,move:(Int)->Unit) {
     var label by remember(slot.key){mutableStateOf(slot.label)}
-    var color by remember(slot.key){mutableLongStateOf(slot.color)}
+    var hex by remember(slot.key){mutableStateOf(WheelEditing.rgbHex(slot.color))}
+    val parsedColor=WheelEditing.parseRgb(hex)
+    val color=parsedColor ?: slot.color
     var image by remember(slot.key){mutableStateOf(slot.imageId)}
     var deleting by remember { mutableStateOf(false) }
-    val modified=label!=slot.label || color!=slot.color || image!=slot.imageId
+    val modified=label!=slot.label || parsedColor!=slot.color || image!=slot.imageId
     val palette=(listOf(slot.color)+theme.colors+listOf(0xFFB93838L,0xFF267B56L,0xFF2568A7L,0xFFC28D27L,0xFF713E96L,0xFF40444BL)).distinct()
     AlertDialog(onDismissRequest=close,title={Text(if(deleting) "Eliminar casilla" else "Casilla "+(index+1))},text={
         if(deleting) Text("Se quitará la casilla de la configuración. Guarda para aplicar el cambio.")
         else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(label,{label=it.take(40)},label={Text("Nombre de la casilla")},singleLine=true,modifier=Modifier.fillMaxWidth())
             Text("Color",style=MaterialTheme.typography.labelLarge)
-            palette.chunked(3).forEach { group ->
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    group.forEach { option ->
-                        Box(Modifier.size(48.dp).background(Color(option),CircleShape)
-                            .border(if(option==color) 3.dp else 1.dp,if(option==color) StudioGold else StudioLine,CircleShape)
-                            .semantics { contentDescription="Color "+option.toString(16)+(if(option==color) ", seleccionado" else "") }
-                            .selectable(selected=option==color,role=Role.RadioButton,onClick={color=option}),contentAlignment=Alignment.Center) {
-                            if(option==color) Text("✓",color=Color(StudioContrast.ink(option)),fontWeight=FontWeight.Bold)
-                        }
-                    }
-                }
-            }
+            StudioColorEditor(hex,{hex=it},palette)
             HorizontalDivider(color=StudioLine)
             if(image!=null) AssetThumbnail(image,Modifier.fillMaxWidth().height(72.dp))
             OutlinedButton(onClick=importImage,enabled=canImport && !modified,modifier=Modifier.fillMaxWidth()){Text(if(image==null) "Añadir imagen" else "Cambiar imagen")}
@@ -513,6 +548,6 @@ private fun SlotDialog(slot:DraftSlot,theme:StageTheme,index:Int,count:Int,canIm
         }
     },confirmButton={
         if(deleting) TextButton(onClick=remove){Text("Eliminar",color=MaterialTheme.colorScheme.error)}
-        else TextButton(onClick={save(slot.copy(label=label.trim(),color=color,imageId=image))},enabled=label.isNotBlank()){Text("Aplicar")}
+        else TextButton(onClick={save(slot.copy(label=label.trim(),color=color,imageId=image))},enabled=label.isNotBlank() && parsedColor!=null){Text("Aplicar")}
     },dismissButton={TextButton(onClick={if(deleting) deleting=false else close()}){Text("Cancelar")}})
 }
