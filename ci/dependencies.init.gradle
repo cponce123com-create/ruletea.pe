@@ -1,37 +1,55 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 
-// Capture versions actually selected by Gradle, including transitives and plugin classpaths.
+// Inventory every selected component and every incoming edge of the inspected graphs.
+// Keep the flat file for OSV queries, plus a scoped graph for reproducible triage.
 gradle.projectsEvaluated {
     def root = gradle.rootProject
     root.tasks.register("writeResolvedDependencies") {
         doLast {
             def coordinates = new TreeSet<String>()
-            def inspect = { configuration ->
+            def edges = new TreeSet<String>()
+            def scopes = [
+                debugRuntimeClasspath: "runtime-debug",
+                releaseRuntimeClasspath: "runtime-release",
+                debugAndroidTestRuntimeClasspath: "android-test",
+                runtimeClasspath: "jvm-runtime",
+                testRuntimeClasspath: "jvm-test",
+                jacocoAgent: "build-tool",
+                jacocoAnt: "build-tool",
+                classpath: "build-tool"
+            ]
+            def inspect = { project, configuration ->
                 if (configuration == null || !configuration.canBeResolved) return
                 def result = configuration.incoming.resolutionResult
                 if (result.allDependencies.any { it instanceof UnresolvedDependencyResult }) {
-                    throw new GradleException("Unresolved dependencies in " + configuration.name)
+                    throw new GradleException("Unresolved dependencies in " + project.path + ":" + configuration.name)
                 }
+                def coordinate = { id -> id.group + "\t" + id.module + "\t" + id.version }
                 result.allComponents.each { component ->
-                    def id = component.id
-                    if (id instanceof ModuleComponentIdentifier) {
-                        coordinates.add(id.group + "\t" + id.module + "\t" + id.version)
+                    if (component.id instanceof ModuleComponentIdentifier) coordinates.add(coordinate(component.id))
+                }
+                result.allDependencies.each { edge ->
+                    if (edge instanceof ResolvedDependencyResult && edge.selected.id instanceof ModuleComponentIdentifier) {
+                        def source = edge.from.id.displayName.replaceAll("[\\t\\r\\n]", " ")
+                        edges.add(coordinate(edge.selected.id) + "\t" + scopes[configuration.name] +
+                            "\t" + project.path + "\t" + configuration.name + "\t" + source)
                     }
                 }
             }
             root.allprojects.each { project ->
-                ["debugRuntimeClasspath","releaseRuntimeClasspath","debugAndroidTestRuntimeClasspath",
-                 "runtimeClasspath","testRuntimeClasspath","jacocoAgent","jacocoAnt"].each { name ->
-                    inspect(project.configurations.findByName(name))
+                scopes.keySet().findAll { it != "classpath" }.each { name ->
+                    inspect(project,project.configurations.findByName(name))
                 }
-                inspect(project.buildscript.configurations.findByName("classpath"))
+                inspect(project,project.buildscript.configurations.findByName("classpath"))
             }
-            if (coordinates.isEmpty()) throw new GradleException("Empty dependency inventory")
-            def output = new File(root.rootDir, "build/security/resolved-dependencies.tsv")
-            output.parentFile.mkdirs()
-            output.setText(coordinates.join("\n") + "\n", "UTF-8")
-            println("Resolved dependency coordinates: " + coordinates.size())
+            if (coordinates.isEmpty() || edges.isEmpty()) throw new GradleException("Empty dependency inventory")
+            def directory = new File(root.rootDir, "build/security")
+            directory.mkdirs()
+            new File(directory,"resolved-dependencies.tsv").setText(coordinates.join("\n") + "\n", "UTF-8")
+            new File(directory,"resolved-dependency-scopes.tsv").setText(edges.join("\n") + "\n", "UTF-8")
+            println("Resolved dependency coordinates: " + coordinates.size() + "; scoped edges: " + edges.size())
         }
     }
 }

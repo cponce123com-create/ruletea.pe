@@ -7,7 +7,7 @@
 
 Estudio Android offline para demostraciones de ruleta y sorteos gratuitos. Sin pagos ni apuestas.
 
-## v0.9.0
+## v0.10.0
 Interfaz Studio (Inicio, Ruleta, Ajustes, Historial), biblioteca de hasta 20 eventos, 2–60 casillas, imágenes, temas, cámaras y materiales, audio, seis fases, salida Android Presentation, CSV e historial recuperable. PIN administrativo cifrado con Keystore; migración de credenciales anteriores sin pedir un PIN nuevo. El acceso se bloquea si no puede autenticarse el almacenamiento.
 
 ## Arquitectura
@@ -17,7 +17,7 @@ Interfaz Studio (Inicio, Ruleta, Ajustes, Historial), biblioteca de hasta 20 eve
 [Arquitectura y ADR](docs/ARCHITECTURE.md).
 
 ## Compilar y verificar
-Java 17, Android SDK 35, build-tools 35.0.0. Gradle Wrapper 8.9 versionado con checksum oficial.
+Java 17, Android SDK 35, build-tools 36.0.0. Gradle Wrapper 9.4.1 versionado con checksum oficial.
 ```bash
 ./gradlew :core:engine:test :app:lintDebug :app:assembleDebug
 ./gradlew :core:engine:jacocoTestReport :core:engine:jacocoTestCoverageVerification
@@ -28,6 +28,8 @@ Java 17, Android SDK 35, build-tools 35.0.0. Gradle Wrapper 8.9 versionado con c
 En Windows usa `gradlew.bat`. Los informes JaCoCo HTML/XML quedan en `core/engine/build/reports/jacoco/test/`. El badge de cobertura indica el umbral exigido (70% de líneas del dominio), no un porcentaje medido. CI muestra la medición y conserva los informes.
 
 ## Seguridad y CI
+Remediación en curso: [línea base y plan](docs/REMEDIATION.md). El inventario incluye ámbitos y dependientes directos; el escaneo no omite hallazgos.
+
 ```bash
 python3 -m unittest discover -s ci -p 'test_*.py'
 python3 -m pip install semgrep==1.189.0

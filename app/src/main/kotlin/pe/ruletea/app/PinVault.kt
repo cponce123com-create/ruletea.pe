@@ -18,6 +18,8 @@ internal data class PinCredential(val salt: ByteArray,val hash: ByteArray,val at
 
 internal class PinVault(private val alias: String) {
     private val aad="pe.ruletea.pin.v1".toByteArray(Charsets.UTF_8)
+    fun hasKey(): Boolean=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(alias)
+
     private fun key(create: Boolean): SecretKey {
         val keys=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val current=keys.getKey(alias,null)
