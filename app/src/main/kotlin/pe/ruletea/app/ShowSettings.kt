@@ -1,15 +1,9 @@
 package pe.ruletea.app
 
-import android.content.SharedPreferences
-import org.json.JSONArray
-import org.json.JSONObject
 import pe.ruletea.engine.Segment
-import pe.ruletea.engine.AssetRules
 import pe.ruletea.engine.WheelConfig
 import pe.ruletea.engine.RoundRecord
-import pe.ruletea.engine.RoundStatus
-import pe.ruletea.engine.RoundLedger
-import java.util.UUID
+import pe.ruletea.engine.EventLimits
 
 enum class StageTheme(val display: String, val dark: Long, val light: Long, val accent: Long, val colors: List<Long>) {
     CHRISTMAS("Navidad",0xFF071D16,0xFF245D40,0xFFFFD480,listOf(0xFF236446,0xFFB52D40,0xFF855029,0xFF315D85,0xFF744A8C,0xFFAC812F)),
@@ -40,99 +34,8 @@ enum class WheelFinish(val display: String,val rim: List<Long>,val sideDark: Lon
 data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme=StageTheme.CHRISTMAS, val sound: Boolean=true, val effects: Boolean=true, val id: String="legacy", val revealStyle: RevealStyle=RevealStyle.CLASSIC, val reducedMotion: Boolean=false, val volume: Int=60, val externalDisplay: Boolean=false, val cameraView: CameraView=CameraView.FRONT, val graphics: GraphicsProfile=GraphicsProfile.STANDARD, val finish: WheelFinish=WheelFinish.GOLD)
 typealias ResultEntry = RoundRecord
 data class EventLibrary(val events: List<ShowSettings>, val activeId: String) {
+    init { EventLimits.requireValid(events.map { it.id },activeId) }
     val active: ShowSettings get() = events.firstOrNull { it.id==activeId } ?: events.first()
     fun referencedImages(): Set<String> = events.flatMap { event -> event.wheel.segments.mapNotNull { it.imageId } }.toSet()
 }
 
-class ShowStore(private val prefs: SharedPreferences) {
-    companion object {
-        const val MAX_EVENTS=20
-        fun newEvent(title: String="Nuevo evento"): ShowSettings = ShowSettings(WheelConfig(title,List(12) { i ->
-            Segment("Casilla "+(i+1),StageTheme.CHRISTMAS.colors[i%6])
-        },45),id=UUID.randomUUID().toString())
-    }
-    private val defaults=ShowSettings(WheelConfig("Chocolatada solidaria",List(24) { i ->
-        Segment(listOf("Estrella","Regalo","Chocolate","Nieve","Sorpresa","Campana")[i%6],StageTheme.CHRISTMAS.colors[i%6])
-    },45))
-    private fun decode(obj: JSONObject): ShowSettings {
-        val a=obj.getJSONArray("segments")
-        val wheel=WheelConfig(obj.getString("title"),List(a.length()) { i ->
-            val item=a.getJSONObject(i)
-            Segment(item.getString("label"),item.getLong("color"),item.optString("image","").takeIf(AssetRules::validId))
-        },obj.getInt("seconds"))
-        val theme=StageTheme.entries.firstOrNull { it.name==obj.optString("theme") } ?: StageTheme.CHRISTMAS
-        return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"),RevealStyle.entries.firstOrNull { it.name==obj.optString("revealStyle") } ?: RevealStyle.CLASSIC,obj.optBoolean("reducedMotion",false),obj.optInt("volume",60).coerceIn(0,100),obj.optBoolean("externalDisplay",false),CameraView.entries.firstOrNull { it.name==obj.optString("cameraView") } ?: CameraView.FRONT,GraphicsProfile.entries.firstOrNull { it.name==obj.optString("graphics") } ?: GraphicsProfile.STANDARD,WheelFinish.entries.firstOrNull { it.name==obj.optString("finish") } ?: WheelFinish.GOLD)
-    }
-    private fun encode(s: ShowSettings): JSONObject {
-        val a=JSONArray()
-        s.wheel.segments.forEach { a.put(JSONObject().put("label",it.label).put("color",it.color).put("image",it.imageId)) }
-        return JSONObject().put("id",s.id).put("title",s.wheel.title).put("seconds",s.wheel.durationSeconds)
-            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects).put("revealStyle",s.revealStyle.name).put("reducedMotion",s.reducedMotion).put("volume",s.volume).put("externalDisplay",s.externalDisplay).put("cameraView",s.cameraView.name).put("graphics",s.graphics.name).put("finish",s.finish.name)
-    }
-    fun library(): EventLibrary {
-        val existing=runCatching {
-            val a=JSONArray(prefs.getString("events","[]") ?: "[]")
-            List(a.length().coerceAtMost(MAX_EVENTS)) { decode(a.getJSONObject(it)) }.distinctBy { it.id }
-        }.getOrDefault(emptyList())
-        if(existing.isNotEmpty()) {
-            val saved=prefs.getString("activeId",existing.first().id)
-            return EventLibrary(existing,existing.firstOrNull { it.id==saved }?.id ?: existing.first().id)
-        }
-        val migrated=runCatching { decode(JSONObject(prefs.getString("config","") ?: "")) }.getOrDefault(defaults)
-        return EventLibrary(listOf(migrated),migrated.id).also { saveLibrary(it) }
-    }
-    private fun libraryEditor(library: EventLibrary): SharedPreferences.Editor {
-        require(library.events.isNotEmpty() && library.events.size<=MAX_EVENTS && library.events.any { it.id==library.activeId })
-        val a=JSONArray()
-        library.events.forEach { a.put(encode(it)) }
-        return prefs.edit().putString("events",a.toString()).putString("activeId",library.activeId)
-    }
-    fun saveLibrary(library: EventLibrary) { libraryEditor(library).apply() }
-    /** Confirm the saved reference set on disk before deleting private thumbnails. */
-    fun confirmLibrary(library: EventLibrary): Boolean=runCatching { libraryEditor(library).commit() }.getOrDefault(false)
-    private fun decodeResult(item: JSONObject): ResultEntry=ResultEntry(
-        item.getString("event"),item.getString("label"),item.getLong("time"),item.optString("eventId","legacy"),
-        item.optString("roundId",""),RoundStatus.entries.firstOrNull { it.name==item.optString("status") } ?: RoundStatus.REVEALED
-    )
-    private fun encodeResult(item: ResultEntry): JSONObject=JSONObject().put("event",item.event).put("label",item.label)
-        .put("time",item.time).put("eventId",item.eventId).put("roundId",item.roundId).put("status",item.status.name)
-    private fun ledger(): RoundLedger {
-        val a=JSONArray(prefs.getString("history","[]") ?: "[]")
-        val history=List(a.length().coerceAtMost(RoundLedger.LIMIT)) { decodeResult(a.getJSONObject(it)) }
-        val pending=prefs.getString("pendingRound",null)?.let { raw ->
-            decodeResult(JSONObject(raw)).also { require(it.roundId.isNotBlank() && it.status==RoundStatus.PENDING) }
-        }
-        return RoundLedger(history,pending)
-    }
-    // SharedPreferences can update its in-memory value even when the disk commit fails.
-    // Refuse new rounds in this process after an unconfirmed write.
-    private var ledgerWriteFailed=false
-    private fun persistLedger(value: RoundLedger): Boolean {
-        val a=JSONArray()
-        value.history.forEach { a.put(encodeResult(it)) }
-        val edit=prefs.edit().putString("history",a.toString())
-        val pending=value.pending
-        if(pending==null) edit.remove("pendingRound")
-        else edit.putString("pendingRound",encodeResult(pending).toString())
-        val saved=edit.commit()
-        if(!saved) ledgerWriteFailed=true
-        return saved
-    }
-    @Synchronized fun history(): List<ResultEntry> = runCatching { ledger().history }.getOrDefault(emptyList())
-    @Synchronized fun beginRound(record: ResultEntry): Boolean = runCatching {
-        if(ledgerWriteFailed) return false
-        val next=ledger().begin(record) ?: return false
-        persistLedger(next)
-    }.getOrDefault(false)
-    @Synchronized fun finishRound(id: String): Boolean = runCatching {
-        if(ledgerWriteFailed) return false
-        val next=ledger().complete(id) ?: return false
-        persistLedger(next)
-    }.getOrDefault(false)
-    /** Preserve the preselected demo outcome after process interruption; never draw again. */
-    @Synchronized fun recoverPending(): Boolean = runCatching {
-        if(ledgerWriteFailed) return false
-        val current=ledger()
-        if(current.pending==null) true else persistLedger(current.recover())
-    }.getOrDefault(false)
-}

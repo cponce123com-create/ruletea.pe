@@ -13,6 +13,12 @@ data class RoundRecord(
 
 data class RoundLedger(val history: List<RoundRecord>,val pending: RoundRecord?=null) {
     companion object { const val LIMIT=100 }
+    init {
+        require(history.size<=LIMIT && history.none { it.status==RoundStatus.PENDING })
+        val ids=history.map { it.roundId }.filter { it.isNotBlank() }
+        require(ids.distinct().size==ids.size)
+        require(pending==null || (pending.status==RoundStatus.PENDING && pending.roundId.isNotBlank() && pending.roundId !in ids))
+    }
     fun begin(record: RoundRecord): RoundLedger? {
         if(pending!=null || record.roundId.isBlank() || history.any { it.roundId==record.roundId }) return null
         return copy(pending=record.copy(status=RoundStatus.PENDING))

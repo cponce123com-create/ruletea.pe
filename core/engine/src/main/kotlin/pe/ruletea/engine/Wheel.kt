@@ -10,8 +10,8 @@ data class WheelConfig(val title: String, val segments: List<Segment>, val durat
     init { require(title.isNotBlank() && title.length <= 80); require(segments.size in 2..60); require(durationSeconds in 10..90) }
 }
 
-class WheelEngine(private val random: SecureRandom = SecureRandom()) {
-    fun select(config: WheelConfig): Int = random.nextInt(config.segments.size)
+class WheelEngine(private val random: SecureRandom = SecureRandom()) : WheelSelector {
+    override fun select(config: WheelConfig): Int = random.nextInt(config.segments.size)
     companion object {
         fun targetAngle(current: Float, count: Int, selected: Int, turns: Int = 7): Float {
             require(current.isFinite() && count in 2..60 && selected in 0 until count && turns in 1..20)
