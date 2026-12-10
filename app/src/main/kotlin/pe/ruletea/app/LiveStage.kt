@@ -59,6 +59,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     val latestFinish by rememberUpdatedState(finish)
     val latestForeground by rememberUpdatedState(foreground)
     val prepare=remember { PrepareRound() }
+    val controls=remember(settings.id) { RemoteSessionGate { SystemClock.elapsedRealtime() } }
+    DisposableEffect(controls) { onDispose { controls.hostReset() } }
     val timeline=remember(config.durationSeconds) { PresentationTimeline(ShowTiming.of(config.durationSeconds)) }
     var audio by remember { mutableStateOf<StageAudio?>(null) }
     LaunchedEffect(settings.sound,settings.mix.music,context) {
@@ -133,77 +135,81 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     }
     LaunchedEffect(round) {
         if(round==0) return@LaunchedEffect
-        val id=UUID.randomUUID().toString()
-        val prepared=prepare.execute(config,settings.id,id,System.currentTimeMillis())
-        val selected=prepared.selectedIndex
-        storageError=null
-        selectedIndex=null
-        countdown=0
-        phase=ShowPhase.INTRO
-        if(!latestBegin(prepared.record)) {
-            storageError="No se pudo guardar la ronda. Vuelve al administrador."
-            phase=ShowPhase.COMPLETE
-            running=false
-            return@LaunchedEffect
-        }
-        phaseProgress=0f
-        if(focused && latestForeground()) narrator?.announce(ShowPhase.INTRO,settings.mix.narrationVolume)
-        val initial=angle
-        val target=WheelEngine.targetAngle(initial,config.segments.size,selected)
-        var start=SystemClock.elapsedRealtime()
-        var revealed=false
-        var lastStep=-1
-        var lastSound=0L
-        while(true) {
-            withFrameNanos { }
-            val now=SystemClock.elapsedRealtime()
-            val frame=timeline.frame(now-start)
-            val inSpin=frame.phase==ShowPhase.LAUNCH || frame.phase==ShowPhase.CRUISE || frame.phase==ShowPhase.BRAKE
-            if(revealed || frame.phase.ordinal<ShowPhase.REVEAL.ordinal) {
-                phase=frame.phase
-                countdown=frame.introSecondsLeft
-                phaseProgress=frame.phaseProgress
+        try {
+            val id=UUID.randomUUID().toString()
+            val prepared=prepare.execute(config,settings.id,id,System.currentTimeMillis())
+            val selected=prepared.selectedIndex
+            storageError=null
+            selectedIndex=null
+            countdown=0
+            phase=ShowPhase.INTRO
+            if(!latestBegin(prepared.record)) {
+                storageError="No se pudo guardar la ronda. Vuelve al administrador."
+                phase=ShowPhase.COMPLETE
+                running=false
+                return@LaunchedEffect
             }
-            if(inSpin && !settings.reducedMotion) {
-                val timing=timeline.timing
-                val fraction=SpinMotion.distance(frame.spinProgress,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
-                angle=initial+(target-initial)*fraction
-                val tick=floor(angle/(360f/config.segments.size)).toInt()
-                if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground() && focused && settings.sound) {
-                    audio?.tick(settings.volume/100f)
-                    lastSound=now
+            phaseProgress=0f
+            if(focused && latestForeground()) narrator?.announce(ShowPhase.INTRO,settings.mix.narrationVolume)
+            val initial=angle
+            val target=WheelEngine.targetAngle(initial,config.segments.size,selected)
+            var start=SystemClock.elapsedRealtime()
+            var revealed=false
+            var lastStep=-1
+            var lastSound=0L
+            while(true) {
+                withFrameNanos { }
+                val now=SystemClock.elapsedRealtime()
+                val frame=timeline.frame(now-start)
+                val inSpin=frame.phase==ShowPhase.LAUNCH || frame.phase==ShowPhase.CRUISE || frame.phase==ShowPhase.BRAKE
+                if(revealed || frame.phase.ordinal<ShowPhase.REVEAL.ordinal) {
+                    phase=frame.phase
+                    countdown=frame.introSecondsLeft
+                    phaseProgress=frame.phaseProgress
                 }
-                lastStep=tick
-            }
-            if(frame.phase.ordinal>=ShowPhase.REVEAL.ordinal && !revealed) {
-                confirming=true
-                val persisted=latestFinish(id)
-                confirming=false
-                if(!persisted) {
-                    storageError="No se pudo confirmar el cierre de la ronda. Vuelve al administrador."
-                    angle=initial%360f
-                    phase=ShowPhase.COMPLETE
+                if(inSpin && !settings.reducedMotion) {
+                    val timing=timeline.timing
+                    val fraction=SpinMotion.distance(frame.spinProgress,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
+                    angle=initial+(target-initial)*fraction
+                    val tick=floor(angle/(360f/config.segments.size)).toInt()
+                    if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground() && focused && settings.sound) {
+                        audio?.tick(settings.volume/100f)
+                        lastSound=now
+                    }
+                    lastStep=tick
+                }
+                if(frame.phase.ordinal>=ShowPhase.REVEAL.ordinal && !revealed) {
+                    confirming=true
+                    val persisted=latestFinish(id)
+                    confirming=false
+                    if(!persisted) {
+                        storageError="No se pudo confirmar el cierre de la ronda. Vuelve al administrador."
+                        angle=initial%360f
+                        phase=ShowPhase.COMPLETE
+                        countdown=0
+                        running=false
+                        return@LaunchedEffect
+                    }
+                    angle=target%360f
+                    selectedIndex=selected
+                    revealed=true
+                    // A slow durable write must not consume the visual result interval.
+                    start=SystemClock.elapsedRealtime()-timeline.timing.intro-timeline.timing.spin
+                    phase=ShowPhase.REVEAL
                     countdown=0
-                    running=false
-                    return@LaunchedEffect
+                    phaseProgress=0f
+                    if(latestForeground() && focused) {
+                        if(settings.sound) audio?.reveal(settings.volume/100f)
+                        narrator?.announce(ShowPhase.REVEAL,settings.mix.narrationVolume)
+                    }
+                    continue
                 }
-                angle=target%360f
-                selectedIndex=selected
-                revealed=true
-                // A slow durable write must not consume the visual result interval.
-                start=SystemClock.elapsedRealtime()-timeline.timing.intro-timeline.timing.spin
-                phase=ShowPhase.REVEAL
-                countdown=0
-                phaseProgress=0f
-                if(latestForeground() && focused) {
-                    if(settings.sound) audio?.reveal(settings.volume/100f)
-                    narrator?.announce(ShowPhase.REVEAL,settings.mix.narrationVolume)
-                }
-                continue
+                if(frame.phase==ShowPhase.COMPLETE) break
             }
-            if(frame.phase==ShowPhase.COMPLETE) break
+        } finally {
+            controls.hostRoundFinished()
+            running=false
         }
-        running=false
     }
     BackHandler(true) { if(!running) exit() }
     val phaseText=if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && result==null) "ESCENARIO LISTO" else phase.caption()
@@ -221,7 +227,12 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 StagePanel(settings,phaseText,phase,running,countdown,result,selectedIndex?.let { config.segments[it].imageId },
                     compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f},
                     storageError,wheelReady,externalConnected,narrationReady,
-                    {selectedIndex=null;phase=ShowPhase.INTRO;countdown=0;phaseProgress=0f;running=true;round++},exit,modifier,branding)
+                    {
+                        controls.hostReady(wheelReady && storageError==null && latestForeground())
+                        if(controls.hostStart()==RemoteDecision.ACCEPTED) {
+                            selectedIndex=null;phase=ShowPhase.INTRO;countdown=0;phaseProgress=0f;running=true;round++
+                        }
+                    },exit,modifier,branding)
             }
             if(wide) Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                 wheel(Modifier.weight(1.52f).fillMaxHeight())

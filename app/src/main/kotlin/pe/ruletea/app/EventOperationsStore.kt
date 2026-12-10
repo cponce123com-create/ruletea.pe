@@ -6,13 +6,24 @@ import org.json.JSONObject
 import pe.ruletea.engine.*
 
 /** Separate per-event records; never included in the portable wheel-configuration backup. */
-internal class EventOperationsStore(private val prefs: SharedPreferences) {
+internal class EventOperationsStore(private val prefs: SharedPreferences,private val vault: EventOperationsVault) {
     private var failed=false
-    private fun key(id: String)="eventOpsV1:"+id
+    private fun legacyKey(id: String)="eventOpsV1:"+id
+    private fun key(id: String)="eventOpsV2:"+id
+    private fun persist(id: String,raw: String) {
+        // A missing key must never be recreated over any existing encrypted record.
+        val create=!prefs.all.keys.any { it.startsWith("eventOpsV2:") }
+        val sealed=vault.seal(id,raw,create)
+        if(!prefs.edit().putString(key(id),sealed).remove(legacyKey(id)).commit()) {
+            failed=true;error("OPS_WRITE_UNCONFIRMED")
+        }
+    }
     @Synchronized fun read(id: String): EventOperations {
         check(!failed) { "OPS_STORAGE_UNCONFIRMED" }
-        val raw=prefs.getString(key(id),null) ?: return EventOperations(id)
-        require(raw.length<=512*1024)
+        val encrypted=prefs.getString(key(id),null)
+        val legacy=if(encrypted==null) prefs.getString(legacyKey(id),null) else null
+        val raw=encrypted?.let { vault.open(id,it) } ?: legacy ?: return EventOperations(id)
+        require(raw.length<=EventOperationsVault.MAX_CHARS)
         val o=JSONObject(raw)
         require(o.getInt("version")==1 && o.getString("eventId")==id)
         fun <T> list(name:String,limit:Int,decode:(JSONObject)->T): List<T> {
@@ -21,12 +32,15 @@ internal class EventOperationsStore(private val prefs: SharedPreferences) {
             return List(a.length()){decode(a.getJSONObject(it))}
         }
         val b=o.getJSONObject("branding")
-        return EventOperations(id,
+        val value=EventOperations(id,
             list("gifts",EventOperations.GIFT_LIMIT){EventGift(it.getString("id"),it.getString("label"),it.getInt("quantity"),it.optString("image","").takeIf(String::isNotEmpty))},
             list("participants",EventOperations.PARTICIPANT_LIMIT){FreeParticipant(it.getString("id"),it.getString("alias"))},
             list("deliveries",EventOperations.DELIVERY_LIMIT){GiftDelivery(it.getString("round"),it.getString("gift"),it.getString("participant"),it.getString("label"),it.getLong("time"))},
             EventBranding(b.getString("organizer"),b.getString("sponsor"),b.getString("welcome"),b.optString("logo","").takeIf(String::isNotEmpty)),
             if(o.isNull("closedAt")) null else o.getLong("closedAt"))
+        // Validate before migrating; retain the legacy record until the encrypted write confirms.
+        if(legacy!=null) persist(id,legacy)
+        return value
     }
     @Synchronized fun apply(id:String,command:EventCommand,history:List<RoundRecord>): OperationResult {
         val result=read(id).apply(command,history)
@@ -40,8 +54,7 @@ internal class EventOperationsStore(private val prefs: SharedPreferences) {
                 .put("branding",JSONObject().put("organizer",v.branding.organizer).put("sponsor",v.branding.sponsor).put("welcome",v.branding.welcome).put("logo",v.branding.logoId))
                 .put("closedAt",v.closedAt ?: JSONObject.NULL)
             val raw=o.toString()
-            require(raw.length<=512*1024)
-            if(!prefs.edit().putString(key(id),raw).commit()) { failed=true;error("OPS_WRITE_UNCONFIRMED") }
+            persist(id,raw)
         }
         return result
     }

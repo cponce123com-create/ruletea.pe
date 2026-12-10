@@ -25,3 +25,6 @@ El manifiesto declara visibilidad únicamente de servicios de síntesis de voz p
 
 ### v0.15 — registros de eventos
 Los participantes usan alias y códigos locales. No se proyectan alias ni se incluyen en CSV; los códigos siguen siendo potencialmente vinculables. Los registros no forman parte de los respaldos de configuración. Entregas validadas contra rondas confirmadas del mismo evento, sin duplicados ni stock negativo; cierre impide nuevas rondas y cambios de operaciones. No se añade red. La persistencia local no es cifrado de datos de gestión ni registro inviolable. El administrador debe proteger el dispositivo y los reportes. Control remoto únicamente diseñado, no habilitado.
+
+### v0.16 — cifrado de operaciones y sesiones remotas
+Los registros de gestión locales se cifran con AES-256-GCM mediante Android Keystore y contexto autenticado por ID de evento. La migración retira el JSON anterior tras escritura confirmada; no es borrado forense. No se cifran todos los datos de la app y la exportación CSV requiere protección del usuario. El núcleo de sesión remota usa credencial aleatoria temporal, comparación constante y secuencia; no tiene red ni integración activa. Nunca se debe exponer directamente la aprobación de sesiones. Transporte, emparejamiento autenticado y pruebas en dispositivos siguen pendientes.

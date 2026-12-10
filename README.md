@@ -7,7 +7,7 @@
 
 Estudio Android offline para demostraciones de ruleta y sorteos gratuitos. Sin pagos ni apuestas.
 
-## v0.15.0
+## v0.16.0
 Interfaz Studio (Inicio, Ruleta, Ajustes, Historial), biblioteca de hasta 20 eventos, 2–60 casillas, imágenes, temas, cámaras y materiales, audio, seis fases, salida Android Presentation, CSV e historial recuperable. PIN administrativo cifrado con Keystore; migración de credenciales anteriores sin pedir un PIN nuevo. El acceso se bloquea si no puede autenticarse el almacenamiento.
 
 Borrador recuperable y respaldo JSON de configuración (no fotos, historial ni PIN). Recursos gráficos/audio preparados de forma asíncrona y caché LRU acotada. [Pruebas de rendimiento](docs/PERFORMANCE-QA.md).
@@ -19,6 +19,8 @@ Editor avanzado: selección múltiple, orden por arrastre visible y destino num�
 Escenario audiovisual con panel adaptable, fondos temáticos, tarjeta de resultado, música original y narración española local opcional, con volúmenes independientes y foco de audio. [Escenario y audio](docs/STAGE-AV.md).
 
 Gestión gratuita de eventos: catálogo con fotos, participantes por alias, stock, entregas vinculadas a rondas confirmadas, cierre y reporte CSV; marca pública. [Gestión de eventos](docs/EVENT-OPERATIONS.md). No incluye control remoto de red ni pagos.
+
+v0.16: cifrado de operaciones mediante Android Keystore, pruebas de estrés del motor, umbral de cobertura de 75 % de líneas y 60 % de ramas, y SBOM Maven en CycloneDX 1.6. [Controles de calidad](docs/QUALITY-GATES.md). La reserva de inicio local está conectada; el control remoto desde otro teléfono aún no está habilitado.
 
 ## Arquitectura
 - `app`: Compose, ciclo de vida, persistencia, Keystore, recursos y presentación.
@@ -35,7 +37,7 @@ Java 17, Android SDK 35, build-tools 36.0.0. Gradle Wrapper 9.4.1 versionado con
 # Con emulador o teléfono conectado:
 ./gradlew :app:connectedDebugAndroidTest
 ```
-En Windows usa `gradlew.bat`. Los informes JaCoCo HTML/XML quedan en `core/engine/build/reports/jacoco/test/`. El badge de cobertura indica el umbral exigido (70% de líneas del dominio), no un porcentaje medido. CI muestra la medición y conserva los informes.
+En Windows usa `gradlew.bat`. Los informes JaCoCo HTML/XML quedan en `core/engine/build/reports/jacoco/test/`. El badge de cobertura indica el umbral exigido (75 % de líneas del dominio), no un porcentaje medido. CI muestra la medición y conserva los informes.
 
 ## Seguridad y CI
 Remediación: v0.10.0 redujo OSV de 61 a 10 coincidencias de compilación. v0.10.1 incorpora constraints dirigidas al classpath del build; validación del nuevo grafo pendiente.  [línea base y plan](docs/REMEDIATION.md). El inventario incluye ámbitos y dependientes directos; el escaneo no omite hallazgos.

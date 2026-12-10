@@ -43,12 +43,13 @@ internal class StudioRepository(
     private val app=context.applicationContext
     private val preferences by lazy { app.getSharedPreferences(preferenceName,Context.MODE_PRIVATE) }
     private val store by lazy { ShowStore(preferences) }
-    private val eventStore by lazy { EventOperationsStore(preferences) }
+    private val eventStore by lazy { EventOperationsStore(preferences,EventOperationsVault(pinAlias+".ops")) }
+    private val storageLock=Any()
     override val pins=PinStore(app,pinPreferenceName,pinAlias)
     private val assets by lazy { ImageAssets(app) }
 
     private suspend fun <T> io(code: String,operation: ()->T): Result<T> = withContext(Dispatchers.IO) {
-        try { Result.success(operation()) }
+        try { Result.success(synchronized(storageLock) { operation() }) }
         catch(e: CancellationException) { throw e }
         catch(e: Exception) {
             Log.w("RuleteaStudio",code)
@@ -59,9 +60,11 @@ internal class StudioRepository(
     override suspend fun initialize(): Result<StudioBoot> = io("STUDIO_OPEN_FAILED") {
         check(pins.initialize())
         val library=store.library()
+        // Eagerly migrate and authenticate every existing event before offering the administrator.
+        val activeOperations=library.events.map { eventStore.read(it.id) }.first { it.eventId==library.activeId }
         val recovered=store.recoverPending()
         val draft=runCatching { store.readDraft(library) }
-        StudioBoot(library,store.history(),recovered,draft.getOrNull(),draft.isFailure,eventStore.read(library.activeId))
+        StudioBoot(library,store.history(),recovered,draft.getOrNull(),draft.isFailure,activeOperations)
     }
     /** Explicit user saves and stage launch require confirmation on disk, not just apply(). */
     override suspend fun save(library: EventLibrary): Boolean=io("LIBRARY_SAVE_FAILED") {
