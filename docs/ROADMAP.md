@@ -1,4 +1,8 @@
 # Ruletea.pe
+## v0.12.1 — compatibilidad del tema con Android 8.0
+- Elimina el atributo de tema `windowLightNavigationBar` (API 27) del recurso base API 26; la apariencia oscura se conserva por defecto y mediante WindowCompat. Sin cambios en minSdk ni supresiones de Lint.
+- Base v0.12.0: 29 pruebas instrumentadas aprobadas; CI falló por NewApi. Validación del parche pendiente.
+
 ## v0.12.0 — Studio Pro
 - Identidad, tokens, componentes, icono adaptativo y splash; dashboard con métricas reales y asistente de tres pasos con seis plantillas reutilizables.
 - Semántica, contraste y acciones adaptadas a pantallas estrechas; cinco pruebas instrumentadas adicionales. [Diseño](DESIGN-SYSTEM.md).

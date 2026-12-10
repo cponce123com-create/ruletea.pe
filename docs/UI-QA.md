@@ -31,3 +31,7 @@ Interfaz administrativa de fondo oscuro independiente de la temática del escena
 - Comprobar que los contadores corresponden a las rondas retenidas y distinguen confirmadas/recuperadas; sin datos ficticios.
 - Verificar TalkBack en pestañas, títulos, colores e interruptores; tamaños de fuente 1.0, 1.5 y 2.0; dock accesible y etiquetas sin recorte.
 - Ejecutar `./gradlew :app:connectedDebugAndroidTest`. Inspección visual en equipos físicos pendiente. Consultar [sistema de diseño](DESIGN-SYSTEM.md).
+
+## Compatibilidad v0.12.1
+- API 26 y 27: arranque con tema oscuro, navegación visible/legible, PIN y regreso del escenario; API 31+ mantiene splash nativo. Verificar en dispositivos o emuladores de esas versiones; CI habitual usa API 35.
+- Lint sin errores NewApi, sin elevar minSdk ni suprimir el chequeo.

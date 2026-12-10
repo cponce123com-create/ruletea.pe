@@ -6,7 +6,7 @@
         <item name="android:statusBarColor">@color/studio_background</item>
         <item name="android:navigationBarColor">@color/studio_background</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <!-- Dark navigation appearance is the platform default and MainActivity sets it via WindowCompat. -->
     </style>
     <style name="Theme.Ruletea" parent="Theme.Ruletea.Base"/>
 </resources>
