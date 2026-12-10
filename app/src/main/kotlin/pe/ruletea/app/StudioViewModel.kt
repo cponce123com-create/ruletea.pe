@@ -289,9 +289,9 @@ internal class StudioViewModel(
         val library=current.library
         if(library==null || !operationsReady(current) || current.journalStatus.isNotEmpty() ||
             !BackupEnvelope.validPassword(password)) {
-            password.fill('\\u0000');return false
+            password.fill(0.toChar());return false
         }
-        secureTarget?.password?.fill('\\u0000')
+        secureTarget?.password?.fill(0.toChar())
         secureTarget=SecureTarget(library,restore,password)
         mutable.update { it.copy(backupBusy=true,backupStatus="") }
         return true
@@ -300,7 +300,7 @@ internal class StudioViewModel(
         val target=secureTarget
         secureTarget=null
         if(target==null || uri==null) {
-            target?.password?.fill('\\u0000')
+            target?.password?.fill(0.toChar())
             mutable.update { it.copy(backupBusy=false,backupStatus="Operación cancelada") }
             return
         }
@@ -312,7 +312,8 @@ internal class StudioViewModel(
                         result.fold({ restored -> previous.copy(library=restored.library,history=restored.history,
                             operations=restored.operations,backupBusy=false,backupStatus="Evento restaurado con sus registros y fotos",
                             draft=null,draftStatus="",page=StudioPage.HOME) }, { error ->
-                            previous.copy(backupBusy=false,backupStatus=when(error) {
+                            previous.copy(library=if(error is BackupWriteUnconfirmed) null else previous.library,
+                                startupFailed=error is BackupWriteUnconfirmed,backupBusy=false,backupStatus=when(error) {
                                 is BackupConflict -> "No se importó: evento duplicado o límite de eventos/rondas alcanzado."
                                 is BackupWriteUnconfirmed -> "No se confirmó la escritura. Reinicia la aplicación antes de continuar."
                                 else -> "No se pudo restaurar. Revisa la contraseña, archivo y espacio disponible."
@@ -323,12 +324,12 @@ internal class StudioViewModel(
                     val ok=draftMutex.withLock { repository.exportSecureEvent(uri,target.library,target.password) }
                     mutable.update { it.copy(backupBusy=false,backupStatus=if(ok) "Respaldo cifrado exportado" else "No se pudo exportar. Comprueba las fotos y el espacio disponible.") }
                 }
-            } finally { target.password.fill('\\u0000') }
+            } finally { target.password.fill(0.toChar()) }
         }
-        job.invokeOnCompletion { target.password.fill('\\u0000') }
+        job.invokeOnCompletion { target.password.fill(0.toChar()) }
     }
     override fun onCleared() {
-        secureTarget?.password?.fill('\\u0000')
+        secureTarget?.password?.fill(0.toChar())
         secureTarget=null
         super.onCleared()
     }

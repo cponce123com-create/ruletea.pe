@@ -79,7 +79,7 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
             val occupied=(existing.map { it.roundId }.filter { it.isNotBlank() }+currentOps.flatMap { value -> value.deliveries.map { it.roundId } }).toSet()
             if(importedIds.any { it in occupied }) throw BackupConflict()
             val next=EventLibrary((if(pristine) emptyList() else expected.events)+event,event.id)
-            val merged=(existing+history).sortedByDescending { it.time }
+            val merged=history+existing
             RoundLedger(merged)
             // The encrypted archive is authenticated in full. Files are content-addressed and never overwrite.
             assets.restoreImages(ids.zip(frames.drop(1)).toMap())
