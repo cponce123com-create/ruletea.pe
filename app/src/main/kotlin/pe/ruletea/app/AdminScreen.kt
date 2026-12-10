@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -81,7 +82,10 @@ internal fun AdminScreen(
         cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;status=""
     }
     val filtered=slots.withIndex().filter { (i,s) -> query.isBlank() || s.label.contains(query.trim(),ignoreCase=true) || (i+1).toString()==query.trim() }
+    val homeScroll=rememberLazyListState()
     val editorScroll=rememberLazyListState()
+    val settingsScroll=rememberLazyListState()
+    val historyScroll=rememberLazyListState()
     BackHandler(page!=StudioPage.HOME || dirty) { if(page!=StudioPage.HOME) navigate(StudioPage.HOME) else lockDialog=true }
 
     Surface(Modifier.fillMaxSize(),color=StudioBackground) {
@@ -96,8 +100,8 @@ internal fun AdminScreen(
             }
             HorizontalDivider(color=StudioLine)
             LazyColumn(
-                modifier=Modifier.weight(1f).fillMaxWidth(),
-                state=if(page==StudioPage.WHEEL) editorScroll else rememberLazyListState(),
+                modifier=Modifier.weight(1f).widthIn(max=760.dp).fillMaxWidth().align(Alignment.CenterHorizontally),
+                state=when(page) { StudioPage.HOME -> homeScroll;StudioPage.WHEEL -> editorScroll;StudioPage.SETTINGS -> settingsScroll;StudioPage.HISTORY -> historyScroll },
                 contentPadding=PaddingValues(horizontal=16.dp,vertical=16.dp),
                 verticalArrangement=Arrangement.spacedBy(12.dp)
             ) {
@@ -179,7 +183,7 @@ internal fun AdminScreen(
                                     },enabled=slots.size<60) { Text("+ Añadir") }
                                 }
                                 if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(210.dp))
-                                OutlinedTextField(query,{query=it.take(40)},modifier=Modifier.fillMaxWidth(),label={Text("Buscar por nombre o número")},singleLine=true,trailingIcon={if(query.isNotEmpty()) TextButton(onClick={query=""}){Text("×")}})
+                                OutlinedTextField(query,{query=it.take(40)},modifier=Modifier.fillMaxWidth().testTag("studio-search"),label={Text("Buscar por nombre o número")},singleLine=true,trailingIcon={if(query.isNotEmpty()) TextButton(onClick={query=""}){Text("×")}})
                                 Text(filtered.size.toString()+" de "+slots.size+" casillas · toca para editar",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                                 if(imageStatus.isNotEmpty()) Text(imageStatus,style=MaterialTheme.typography.bodySmall,color=StudioTeal)
                             }
@@ -190,7 +194,7 @@ internal fun AdminScreen(
                         items(filtered,key={it.value.key}) { (index,slot) ->
                             Surface(
                                 onClick={editKey=slot.key},
-                                modifier=Modifier.fillMaxWidth(),
+                                modifier=Modifier.fillMaxWidth().testTag("slot-row-"+index),
                                 shape=RoundedCornerShape(14.dp),
                                 color=StudioPanel,
                                 border=androidx.compose.foundation.BorderStroke(1.dp,StudioLine)
@@ -300,8 +304,8 @@ internal fun AdminScreen(
                         }
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick={save(persist());status="Configuración guardada"},enabled=valid && dirty,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) { Text("Guardar") }
-                        Button(onClick={save(persist());open()},enabled=valid && journalStatus.isBlank(),modifier=Modifier.weight(1.5f).heightIn(min=48.dp),shape=RoundedCornerShape(12.dp)) { Text("▶  Abrir escenario",maxLines=1) }
+                        OutlinedButton(onClick={save(persist());status="Configuración guardada"},enabled=valid && dirty,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("studio-save"),shape=RoundedCornerShape(12.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Guardar",fontSize=13.sp) }
+                        Button(onClick={save(persist());open()},enabled=valid && journalStatus.isBlank(),modifier=Modifier.weight(1.5f).heightIn(min=48.dp).testTag("studio-launch"),shape=RoundedCornerShape(12.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Abrir escenario",fontSize=13.sp,maxLines=1) }
                     }
                 }
             }
@@ -426,10 +430,10 @@ private fun SlotDialog(slot:DraftSlot,theme:StageTheme,index:Int,count:Int,canIm
         else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(label,{label=it.take(40)},label={Text("Nombre de la casilla")},singleLine=true,modifier=Modifier.fillMaxWidth())
             Text("Color",style=MaterialTheme.typography.labelLarge)
-            palette.chunked(5).forEach { group ->
+            palette.chunked(4).forEach { group ->
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     group.forEach { option ->
-                        Box(Modifier.size(40.dp).background(Color(option),CircleShape)
+                        Box(Modifier.size(44.dp).background(Color(option),CircleShape)
                             .border(if(option==color) 3.dp else 1.dp,if(option==color) StudioGold else StudioLine,CircleShape)
                             .semantics { contentDescription="Color "+option.toString(16)+(if(option==color) ", seleccionado" else "") }
                             .clickable(role=Role.RadioButton){color=option},contentAlignment=Alignment.Center) {

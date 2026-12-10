@@ -35,7 +35,7 @@ internal fun PinScreen(store: PinStore, unlock: ()->Unit) {
     LaunchedEffect(Unit) { while(true) { remaining=store.remainingSeconds(); delay(500) } }
     Surface(Modifier.fillMaxSize(),color=StudioBackground) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(StudioRaised,StudioBackground))).safeDrawingPadding().imePadding(),contentAlignment=Alignment.Center) {
-            Column(Modifier.fillMaxWidth().widthIn(max=460.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+            Column(Modifier.widthIn(max=460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 StudioMark(Modifier.size(82.dp))
                 Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
