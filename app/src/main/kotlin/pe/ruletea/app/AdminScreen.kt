@@ -61,6 +61,8 @@ internal fun AdminScreen(
     var seconds by remember(settings) { mutableFloatStateOf(initialValue.wheel.durationSeconds.toFloat()) }
     var slots by remember(settings) { mutableStateOf(initialValue.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) }) }
     var theme by remember(settings) { mutableStateOf(initialValue.theme) }
+    var backdrop by remember(settings) { mutableStateOf(initialValue.backdrop) }
+    var mix by remember(settings) { mutableStateOf(initialValue.mix) }
     var sound by remember(settings) { mutableStateOf(initialValue.sound) }
     var effects by remember(settings) { mutableStateOf(initialValue.effects) }
     var revealStyle by remember(settings) { mutableStateOf(initialValue.revealStyle) }
@@ -92,7 +94,7 @@ internal fun AdminScreen(
     val activity=remember(history,settings.id) { StudioActivitySummary.from(history,settings.id) }
     val valid=title.isNotBlank() && title.trim().length<=80 && slots.size in 2..60 && slots.all { it.label.isNotBlank() && it.label.trim().length<=40 }
     fun draft()=ShowSettings(WheelConfig(title.trim().ifBlank { settings.wheel.title },slots.map { Segment(it.label.trim(),it.color,it.imageId) },seconds.roundToInt()),
-        theme,sound,effects,settings.id,revealStyle,reducedMotion,volume,externalDisplay,cameraView,graphics,finish)
+        theme,sound,effects,settings.id,revealStyle,reducedMotion,volume,externalDisplay,cameraView,graphics,finish,backdrop,mix)
     val dirty=!valid || title!=settings.wheel.title || draft()!=settings
     fun notifyDraft() {
         status=""
@@ -105,7 +107,7 @@ internal fun AdminScreen(
         slots=settings.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) }
         theme=settings.theme;sound=settings.sound;effects=settings.effects;revealStyle=settings.revealStyle
         reducedMotion=settings.reducedMotion;volume=settings.volume;externalDisplay=settings.externalDisplay
-        cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;status="";bulkMode=false;selectedKeys=emptySet();onDraftChange(settings,null)
+        cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;backdrop=settings.backdrop;mix=settings.mix;status="";bulkMode=false;selectedKeys=emptySet();onDraftChange(settings,null)
     }
     val filtered=remember(slots,query) { slots.withIndex().filter { (i,s) -> query.isBlank() || s.label.contains(query.trim(),ignoreCase=true) || (i+1).toString()==query.trim() } }
     val selectedCount=slots.count { it.key in selectedKeys }
@@ -303,6 +305,7 @@ internal fun AdminScreen(
                                     theme.colors.forEach { color -> Box(Modifier.weight(1f).height(20.dp).background(Color(color),RoundedCornerShape(5.dp))) }
                                 }
                                 OutlinedButton(onClick={slots=slots.mapIndexed { i,s -> s.copy(color=theme.colors[i%theme.colors.size]) };notifyDraft()},modifier=Modifier.fillMaxWidth()) { Text("Aplicar paleta a casillas") }
+                                StudioChoice("Fondo del escenario",backdrop,StageBackground.entries.toList(),{it.display},{backdrop=it;notifyDraft()})
                                 StudioChoice("Ángulo de cámara",cameraView,CameraView.entries.toList(),{it.display},{cameraView=it;notifyDraft()})
                                 StudioChoice("Acabado",finish,WheelFinish.entries.toList(),{it.display},{finish=it;notifyDraft()})
                                 StudioChoice("Calidad gráfica",graphics,GraphicsProfile.entries.toList(),{it.display},{graphics=it;notifyDraft()})
@@ -313,8 +316,18 @@ internal fun AdminScreen(
                             StudioCard("Audio y efectos") {
                                 StudioSwitch("Sonidos del escenario",sound,{sound=it;notifyDraft()})
                                 if(sound) {
-                                    Text("Volumen · "+volume+"%",style=MaterialTheme.typography.labelLarge,color=StudioGold)
+                                    Text("Volumen de efectos · "+volume+"%",style=MaterialTheme.typography.labelLarge,color=StudioGold)
                                     Slider(volume.toFloat(),{volume=it.roundToInt();notifyDraft()},valueRange=0f..100f)
+                                }
+                                StudioSwitch("Música ambiental",mix.music,{mix=mix.copy(music=it);notifyDraft()},"Melodía ambiental original, solo durante la demostración.")
+                                if(mix.music) {
+                                    Text("Volumen de música · "+mix.musicVolume+"%",color=StudioGold,style=MaterialTheme.typography.labelLarge)
+                                    Slider(mix.musicVolume.toFloat(),{mix=mix.copy(musicVolume=it.roundToInt());notifyDraft()},valueRange=0f..100f)
+                                }
+                                StudioSwitch("Narración en español",mix.narration,{mix=mix.copy(narration=it);notifyDraft()},"Requiere una voz española local instalada. No se envían nombres, etiquetas ni historial al motor de voz.")
+                                if(mix.narration) {
+                                    Text("Volumen de voz · "+mix.narrationVolume+"%",color=StudioGold,style=MaterialTheme.typography.labelLarge)
+                                    Slider(mix.narrationVolume.toFloat(),{mix=mix.copy(narrationVolume=it.roundToInt());notifyDraft()},valueRange=0f..100f)
                                 }
                                 HorizontalDivider(color=StudioLine)
                                 StudioSwitch("Iluminación y confeti",effects,{effects=it;notifyDraft()})
@@ -339,7 +352,7 @@ internal fun AdminScreen(
                         item("security-local") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.13.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.14.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }

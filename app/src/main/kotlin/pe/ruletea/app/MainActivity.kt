@@ -25,6 +25,10 @@ import androidx.compose.ui.unit.dp
 class MainActivity : ComponentActivity() {
     private val studio: StudioViewModel by viewModels()
     private var unlocked by mutableStateOf(false)
+    private var stageForeground by mutableStateOf(false)
+
+    override fun onResume() { super.onResume();stageForeground=true }
+    override fun onPause() { stageForeground=false;super.onPause() }
 
     override fun onStop() {
         super.onStop()
@@ -86,7 +90,7 @@ class MainActivity : ComponentActivity() {
                 val theme=settings.theme
                 MaterialTheme(colorScheme=if(stage) darkColorScheme(primary=Color(theme.accent),background=Color(theme.dark),surface=Color(theme.light),onPrimary=Color(0xFF30200C)) else StudioColors,typography=if(stage) Typography() else StudioTokens.typography,shapes=if(stage) Shapes() else StudioTokens.shapes) {
                     BackHandler(stage) { }
-                    if(stage) LiveStage(settings,{lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)},studio::beginRound,studio::finishRound,{
+                    if(stage) LiveStage(settings,{stageForeground},studio::beginRound,studio::finishRound,{
                         unlocked=false;stage=false;studio.recoverJournal()
                     })
                     else if(state.imageBusy || state.backupBusy) Surface(Modifier.fillMaxSize()) {

@@ -26,13 +26,13 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
             Segment(item.getString("label"),item.getLong("color"),item.optString("image","").takeIf(AssetRules::validId))
         },obj.getInt("seconds"))
         val theme=StageTheme.entries.firstOrNull { it.name==obj.optString("theme") } ?: StageTheme.CHRISTMAS
-        return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"),RevealStyle.entries.firstOrNull { it.name==obj.optString("revealStyle") } ?: RevealStyle.CLASSIC,obj.optBoolean("reducedMotion",false),obj.optInt("volume",60).coerceIn(0,100),obj.optBoolean("externalDisplay",false),CameraView.entries.firstOrNull { it.name==obj.optString("cameraView") } ?: CameraView.FRONT,GraphicsProfile.entries.firstOrNull { it.name==obj.optString("graphics") } ?: GraphicsProfile.STANDARD,WheelFinish.entries.firstOrNull { it.name==obj.optString("finish") } ?: WheelFinish.GOLD)
+        return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"),RevealStyle.entries.firstOrNull { it.name==obj.optString("revealStyle") } ?: RevealStyle.CLASSIC,obj.optBoolean("reducedMotion",false),obj.optInt("volume",60).coerceIn(0,100),obj.optBoolean("externalDisplay",false),CameraView.entries.firstOrNull { it.name==obj.optString("cameraView") } ?: CameraView.FRONT,GraphicsProfile.entries.firstOrNull { it.name==obj.optString("graphics") } ?: GraphicsProfile.STANDARD,WheelFinish.entries.firstOrNull { it.name==obj.optString("finish") } ?: WheelFinish.GOLD,StageBackground.entries.firstOrNull { it.name==obj.optString("backdrop") } ?: StageBackground.THEMED,StageMix(obj.optBoolean("music",false),obj.optInt("musicVolume",25).coerceIn(0,100),obj.optBoolean("narration",false),obj.optInt("narrationVolume",65).coerceIn(0,100)))
     }
     private fun encode(s: ShowSettings): JSONObject {
         val a=JSONArray()
         s.wheel.segments.forEach { a.put(JSONObject().put("label",it.label).put("color",it.color).put("image",it.imageId)) }
         return JSONObject().put("id",s.id).put("title",s.wheel.title).put("seconds",s.wheel.durationSeconds)
-            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects).put("revealStyle",s.revealStyle.name).put("reducedMotion",s.reducedMotion).put("volume",s.volume).put("externalDisplay",s.externalDisplay).put("cameraView",s.cameraView.name).put("graphics",s.graphics.name).put("finish",s.finish.name)
+            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects).put("revealStyle",s.revealStyle.name).put("reducedMotion",s.reducedMotion).put("volume",s.volume).put("externalDisplay",s.externalDisplay).put("cameraView",s.cameraView.name).put("graphics",s.graphics.name).put("finish",s.finish.name).put("backdrop",s.backdrop.name).put("music",s.mix.music).put("musicVolume",s.mix.musicVolume).put("narration",s.mix.narration).put("narrationVolume",s.mix.narrationVolume)
     }
     fun library(): EventLibrary {
         // Do not silently replace an existing malformed library with demo defaults.

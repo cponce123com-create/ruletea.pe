@@ -49,8 +49,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     val prepare=remember { PrepareRound() }
     val timeline=remember(config.durationSeconds) { PresentationTimeline(ShowTiming.of(config.durationSeconds)) }
     var audio by remember { mutableStateOf<StageAudio?>(null) }
-    LaunchedEffect(settings.sound,context) {
-        if(!settings.sound) return@LaunchedEffect
+    LaunchedEffect(settings.sound,settings.mix.music,context) {
+        if(!settings.sound && !settings.mix.music) return@LaunchedEffect
         var created: StageAudio?=null
         try {
             withContext(Dispatchers.IO) { created=StageAudio.create(context.applicationContext) }
@@ -71,6 +71,29 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     var phase by remember { mutableStateOf(ShowPhase.COMPLETE) }
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
     var storageError by remember { mutableStateOf<String?>(null) }
+    val inForeground=foreground()
+    var focused by remember { mutableStateOf(false) }
+    var narrator by remember { mutableStateOf<StageNarrator?>(null) }
+    var narrationReady by remember { mutableStateOf(false) }
+    DisposableEffect(settings.mix.narration,context) {
+        narrationReady=false
+        val created=if(settings.mix.narration) StageNarrator(context){ narrationReady=it } else null
+        narrator=created
+        onDispose { created?.close();narrator=null }
+    }
+    DisposableEffect(inForeground,running,settings.sound,settings.mix.music,settings.mix.narration,context) {
+        val active=inForeground && running && (settings.sound || settings.mix.music || settings.mix.narration)
+        val focus=if(active) StageFocus(context){ allowed ->
+            focused=allowed
+            if(!allowed) { audio?.stop();narrator?.stop() }
+        } else null
+        if(!active) { focused=false;audio?.stop();narrator?.stop() }
+        onDispose { focus?.close();audio?.stop();narrator?.stop() }
+    }
+    LaunchedEffect(audio,focused,running,inForeground,settings.mix) {
+        val level=if(focused && running && inForeground && settings.mix.music) settings.mix.musicVolume/100f else 0f
+        audio?.music(level)
+    }
     val result=selectedIndex?.let { config.segments[it].label }
     val spinning=phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE
     var external by remember { mutableStateOf<ExternalStageController?>(null) }
@@ -102,6 +125,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
             return@LaunchedEffect
         }
         phaseProgress=0f
+        if(focused && latestForeground()) narrator?.announce(ShowPhase.INTRO,settings.mix.narrationVolume)
         val initial=angle
         val target=WheelEngine.targetAngle(initial,config.segments.size,selected)
         var start=SystemClock.elapsedRealtime()
@@ -123,7 +147,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 val fraction=SpinMotion.distance(frame.spinProgress,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
                 angle=initial+(target-initial)*fraction
                 val tick=floor(angle/(360f/config.segments.size)).toInt()
-                if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground()) {
+                if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground() && focused && settings.sound) {
                     audio?.tick(settings.volume/100f)
                     lastSound=now
                 }
@@ -149,7 +173,10 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 phase=ShowPhase.REVEAL
                 countdown=0
                 phaseProgress=0f
-                if(latestForeground()) audio?.reveal(settings.volume/100f)
+                if(latestForeground() && focused) {
+                    if(settings.sound) audio?.reveal(settings.volume/100f)
+                    narrator?.announce(ShowPhase.REVEAL,settings.mix.narrationVolume)
+                }
                 continue
             }
             if(frame.phase==ShowPhase.COMPLETE) break
