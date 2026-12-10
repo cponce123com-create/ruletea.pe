@@ -22,7 +22,9 @@ class SecurityToolsTest(unittest.TestCase):
             path.write_text("example\tlib\t1\tbuild-tool\t:\tclasspath\tplugin\n"
                             "example\tlib\t1\truntime-release\t:app\treleaseRuntimeClasspath\tparent\n")
             scopes=read_scopes(path,[item])
-            result=classify([(*item,"GHSA-test")],scopes)
+            result=classify([(*item,"GHSA-test")],scopes,{"GHSA-test":{"severity":"HIGH","cvss":[],"metadata_available":True}})
+            self.assertEqual(result[0]["severity"],"HIGH")
+            self.assertEqual(classify([(*item,"GHSA-other")],scopes)[0]["severity"],"UNKNOWN")
             self.assertEqual(result[0]["scopes"],["build-tool","runtime-release"])
             self.assertEqual(len(result[0]["origins"]),2)
             with self.assertRaises(ValueError):

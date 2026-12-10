@@ -16,3 +16,6 @@ Si el mantenedor aún no ha habilitado los informes privados, abre una incidenci
 - Logs con códigos constantes, nunca PIN, sal, hash, ciphertext ni datos de eventos.
 - CI: reglas Semgrep locales, manifiesto fuente y combinado de release, JaCoCo y consulta OSV de coordenadas Maven resueltas. Una indisponibilidad del escaneo no equivale a aprobación.
 - Claves y firmas de release: nunca versionar keystores ni contraseñas. Los APK actuales son debug.
+
+### v0.10
+Si existe una clave de Keystore pero falta el ciphertext, el acceso también se bloquea; no se trata como primer inicio. Los informes OSV contienen ámbitos y dependientes directos, severidad publicada y vectores si están disponibles. Una severidad desconocida no elimina ni permite ignorar el hallazgo.

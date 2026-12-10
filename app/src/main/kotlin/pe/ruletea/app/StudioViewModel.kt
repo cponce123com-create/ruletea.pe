@@ -28,7 +28,7 @@ internal data class StudioState(
  */
 internal class StudioViewModel(
     application: Application,
-    private val repository: StudioRepository
+    private val repository: StudioDataSource
 ): AndroidViewModel(application) {
     constructor(application: Application): this(application,StudioRepository(application))
     private val mutable=MutableStateFlow(StudioState())

@@ -14,16 +14,29 @@ internal data class StudioBoot(val library: EventLibrary,val history: List<Resul
 internal data class JournalUpdate(val ok: Boolean,val history: List<ResultEntry>)
 internal data class ImageTarget(val eventId: String,val index: Int,val previous: Segment)
 
+/** Narrow port for the saved Studio state; allows deterministic failure tests. */
+internal interface StudioDataSource {
+    val pins: PinStore
+    suspend fun initialize(): Result<StudioBoot>
+    suspend fun save(library: EventLibrary): Boolean
+    suspend fun begin(record: ResultEntry): Boolean
+    suspend fun finish(id: String): JournalUpdate
+    suspend fun recover(): JournalUpdate
+    suspend fun importImage(uri: Uri,target: ImageTarget,library: EventLibrary): Result<EventLibrary>
+    suspend fun cleanup(library: EventLibrary): Result<ImageAssets.Cleanup>
+    suspend fun export(uri: Uri,data: List<ResultEntry>): Boolean
+}
+
 /** IO boundary for the Studio. No Activity, Compose state or user-facing exception messages. */
 internal class StudioRepository(
     context: Context,
     preferenceName: String="wheel",
     pinPreferenceName: String="admin_access",
     pinAlias: String="pe.ruletea.admin.pin.v1"
-) {
+): StudioDataSource {
     private val app=context.applicationContext
     private val store by lazy { ShowStore(app.getSharedPreferences(preferenceName,Context.MODE_PRIVATE)) }
-    val pins=PinStore(app,pinPreferenceName,pinAlias)
+    override val pins=PinStore(app,pinPreferenceName,pinAlias)
     private val assets by lazy { ImageAssets(app) }
 
     private suspend fun <T> io(code: String,operation: ()->T): Result<T> = withContext(Dispatchers.IO) {
@@ -35,33 +48,33 @@ internal class StudioRepository(
         }
     }
 
-    suspend fun initialize(): Result<StudioBoot> = io("STUDIO_OPEN_FAILED") {
+    override suspend fun initialize(): Result<StudioBoot> = io("STUDIO_OPEN_FAILED") {
         check(pins.initialize())
         val library=store.library()
         val recovered=store.recoverPending()
         StudioBoot(library,store.history(),recovered)
     }
     /** Explicit user saves and stage launch require confirmation on disk, not just apply(). */
-    suspend fun save(library: EventLibrary): Boolean=io("LIBRARY_SAVE_FAILED") {
+    override suspend fun save(library: EventLibrary): Boolean=io("LIBRARY_SAVE_FAILED") {
         check(store.confirmLibrary(library))
         true
     }.getOrDefault(false)
 
-    suspend fun begin(record: ResultEntry): Boolean=io("ROUND_BEGIN_FAILED") {
+    override suspend fun begin(record: ResultEntry): Boolean=io("ROUND_BEGIN_FAILED") {
         store.beginRound(record)
     }.getOrDefault(false)
 
-    suspend fun finish(id: String): JournalUpdate=io("ROUND_FINISH_FAILED") {
+    override suspend fun finish(id: String): JournalUpdate=io("ROUND_FINISH_FAILED") {
         val ok=store.finishRound(id)
         JournalUpdate(ok,store.history())
     }.getOrDefault(JournalUpdate(false,emptyList()))
 
-    suspend fun recover(): JournalUpdate=io("ROUND_RECOVER_FAILED") {
+    override suspend fun recover(): JournalUpdate=io("ROUND_RECOVER_FAILED") {
         val ok=store.recoverPending()
         JournalUpdate(ok,store.history())
     }.getOrDefault(JournalUpdate(false,emptyList()))
 
-    suspend fun importImage(uri: Uri,target: ImageTarget,library: EventLibrary): Result<EventLibrary> = io("IMAGE_IMPORT_FAILED") {
+    override suspend fun importImage(uri: Uri,target: ImageTarget,library: EventLibrary): Result<EventLibrary> = io("IMAGE_IMPORT_FAILED") {
         val event=library.events.firstOrNull { it.id==target.eventId } ?: error("EVENT_CHANGED")
         check(event.wheel.segments.getOrNull(target.index)==target.previous)
         val id=assets.importImage(uri)
@@ -73,12 +86,12 @@ internal class StudioRepository(
         next
     }
 
-    suspend fun cleanup(library: EventLibrary): Result<ImageAssets.Cleanup> = io("IMAGE_CLEANUP_FAILED") {
+    override suspend fun cleanup(library: EventLibrary): Result<ImageAssets.Cleanup> = io("IMAGE_CLEANUP_FAILED") {
         check(store.confirmLibrary(library))
         assets.cleanup(library.referencedImages())
     }
 
-    suspend fun export(uri: Uri,data: List<ResultEntry>): Boolean=io("HISTORY_EXPORT_FAILED") {
+    override suspend fun export(uri: Uri,data: List<ResultEntry>): Boolean=io("HISTORY_EXPORT_FAILED") {
         app.contentResolver.openOutputStream(uri,"wt")?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
             writer.write("\uFEFF")
             writer.write(Csv.row(listOf("Evento","Resultado","Fecha UTC de inicio","ID evento","ID ronda","Estado"))+"\r\n")

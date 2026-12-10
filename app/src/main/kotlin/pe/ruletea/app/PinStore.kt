@@ -36,6 +36,9 @@ class PinStore(
                 val hash=Base64.decode(checkNotNull(prefs.getString("hash",null)),Base64.NO_WRAP)
                 val attempts=PinAttemptState(prefs.getInt("failures",0),prefs.getLong("blockedUntil",0))
                 check(persist(PinCredential(salt,hash,attempts),true))
+            } else {
+                // An orphaned key indicates interrupted creation or missing credential data, not first use.
+                check(!vault.hasKey()) { "PIN_CIPHERTEXT_UNAVAILABLE" }
             }
             initialized=true
             true

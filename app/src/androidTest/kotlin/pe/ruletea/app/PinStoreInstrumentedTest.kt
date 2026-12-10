@@ -68,6 +68,18 @@ class PinStoreInstrumentedTest {
         assertTrue(prefs.contains("pin_ciphertext_v1"))
     }
 
+    @Test fun missingCiphertextWithExistingKeyDoesNotPermitReset() {
+        val store=store()
+        assertTrue(store.initialize())
+        assertTrue(store.create("123456"))
+        assertTrue(prefs.edit().remove("pin_ciphertext_v1").commit())
+        val reopened=store()
+        assertFalse(reopened.initialize())
+        assertTrue(reopened.configured())
+        assertFalse(reopened.create("654321"))
+        assertFalse(reopened.verify("123456"))
+    }
+
     @Test fun tamperedCiphertextFailsClosed() {
         val store=store()
         assertTrue(store.initialize())

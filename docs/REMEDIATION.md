@@ -29,3 +29,5 @@ Origen: https://github.com/cponce123com-create/ruletea.pe/actions/runs/486486904
 - MainActivity: sesión de acceso, resultado de selectores y ventana. No mantiene la biblioteca en remember ni serializa JSON.
 - Guardar/abrir escenario: confirmación durable en IO; error conserva borrador mientras la pantalla permanece abierta. No publicar un ganador como confirmado si falla el registro final.
 - Prueba instrumentada de adaptador y recuperación. Los borradores ante proceso muerto y ViewModels por sección siguen pendientes; no se afirma finalizada la fase 2 hasta validar el nuevo CI.
+
+- Regresión adicional: clave Keystore huérfana no permite reiniciar PIN; port StudioDataSource y prueba de lanzamiento únicamente tras guardado confirmado. Clasificación OSV enriquecida con severidad publicada (UNKNOWN si no se puede obtener), sin cambiar el gate.
