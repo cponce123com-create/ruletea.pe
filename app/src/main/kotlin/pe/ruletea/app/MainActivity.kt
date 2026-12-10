@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity() {
                 },{
                     unlocked=false;stage=false
                     val ok=store.recoverPending();history=store.history()
-                    journalStatus=if(ok) "" else "No se pudo recuperar el registro pendiente."
+                    journalStatus=if(ok) "" else "No se pudo recuperar el registro pendiente. Reinicia la app después de revisar el almacenamiento."
                 })
                 else if(imageBusy) Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
@@ -129,11 +129,15 @@ class MainActivity : ComponentActivity() {
                     }
                 },imageStatus,{
                     if(!imageBusy) {
-                        val referenced=library.referencedImages()
+                        val savedLibrary=library
+                        val referenced=savedLibrary.referencedImages()
                         imageBusy=true;imageStatus=""
                         scope.launch {
-                            val result=withContext(Dispatchers.IO) { runCatching { assets.cleanup(referenced) } }
-                            imageStatus=result.fold({ "Imágenes eliminadas: "+it.deleted+" · "+it.bytes/1024+" KB liberados"+if(it.failed>0) " · "+it.failed+" sin eliminar" else "" },{ "No se pudo liberar espacio" })
+                            val result=withContext(Dispatchers.IO) { runCatching {
+                                check(store.confirmLibrary(savedLibrary)) { "No se pudieron guardar las referencias" }
+                                assets.cleanup(referenced)
+                            } }
+                            imageStatus=result.fold({ "Imágenes eliminadas: "+it.deleted+" · "+it.bytes/1024+" KB liberados"+(if(it.failed>0) " · "+it.failed+" sin eliminar" else "") },{ "No se pudo liberar espacio" })
                             imageBusy=false
                         }
                     }

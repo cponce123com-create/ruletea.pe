@@ -81,12 +81,15 @@ class ShowStore(private val prefs: SharedPreferences) {
         val migrated=runCatching { decode(JSONObject(prefs.getString("config","") ?: "")) }.getOrDefault(defaults)
         return EventLibrary(listOf(migrated),migrated.id).also { saveLibrary(it) }
     }
-    fun saveLibrary(library: EventLibrary) {
+    private fun libraryEditor(library: EventLibrary): SharedPreferences.Editor {
         require(library.events.isNotEmpty() && library.events.size<=MAX_EVENTS && library.events.any { it.id==library.activeId })
         val a=JSONArray()
         library.events.forEach { a.put(encode(it)) }
-        prefs.edit().putString("events",a.toString()).putString("activeId",library.activeId).apply()
+        return prefs.edit().putString("events",a.toString()).putString("activeId",library.activeId)
     }
+    fun saveLibrary(library: EventLibrary) { libraryEditor(library).apply() }
+    /** Confirm the saved reference set on disk before deleting private thumbnails. */
+    fun confirmLibrary(library: EventLibrary): Boolean=runCatching { libraryEditor(library).commit() }.getOrDefault(false)
     private fun decodeResult(item: JSONObject): ResultEntry=ResultEntry(
         item.getString("event"),item.getString("label"),item.getLong("time"),item.optString("eventId","legacy"),
         item.optString("roundId",""),RoundStatus.entries.firstOrNull { it.name==item.optString("status") } ?: RoundStatus.REVEALED
@@ -101,25 +104,34 @@ class ShowStore(private val prefs: SharedPreferences) {
         }
         return RoundLedger(history,pending)
     }
+    // SharedPreferences can update its in-memory value even when the disk commit fails.
+    // Refuse new rounds in this process after an unconfirmed write.
+    private var ledgerWriteFailed=false
     private fun persistLedger(value: RoundLedger): Boolean {
         val a=JSONArray()
         value.history.forEach { a.put(encodeResult(it)) }
         val edit=prefs.edit().putString("history",a.toString())
-        if(value.pending==null) edit.remove("pendingRound")
-        else edit.putString("pendingRound",encodeResult(value.pending).toString())
-        return edit.commit()
+        val pending=value.pending
+        if(pending==null) edit.remove("pendingRound")
+        else edit.putString("pendingRound",encodeResult(pending).toString())
+        val saved=edit.commit()
+        if(!saved) ledgerWriteFailed=true
+        return saved
     }
     @Synchronized fun history(): List<ResultEntry> = runCatching { ledger().history }.getOrDefault(emptyList())
     @Synchronized fun beginRound(record: ResultEntry): Boolean = runCatching {
+        if(ledgerWriteFailed) return false
         val next=ledger().begin(record) ?: return false
         persistLedger(next)
     }.getOrDefault(false)
     @Synchronized fun finishRound(id: String): Boolean = runCatching {
+        if(ledgerWriteFailed) return false
         val next=ledger().complete(id) ?: return false
         persistLedger(next)
     }.getOrDefault(false)
     /** Preserve the preselected demo outcome after process interruption; never draw again. */
     @Synchronized fun recoverPending(): Boolean = runCatching {
+        if(ledgerWriteFailed) return false
         val current=ledger()
         if(current.pending==null) true else persistLedger(current.recover())
     }.getOrDefault(false)
