@@ -5,46 +5,72 @@ import org.json.JSONArray
 import org.json.JSONObject
 import pe.ruletea.engine.Segment
 import pe.ruletea.engine.WheelConfig
+import java.util.UUID
 
 enum class StageTheme(val display: String, val dark: Long, val light: Long, val accent: Long, val colors: List<Long>) {
     CHRISTMAS("Navidad",0xFF071D16,0xFF245D40,0xFFFFD480,listOf(0xFF236446,0xFFB52D40,0xFF855029,0xFF315D85,0xFF744A8C,0xFFAC812F)),
     FOREST("Selva",0xFF0C211A,0xFF396B40,0xFFFFD99B,listOf(0xFF386C36,0xFF94602E,0xFF236B61,0xFFBB7137,0xFF5E7842,0xFF724D38)),
-    GOLD("Gala",0xFF13131F,0xFF3B344A,0xFFFFD480,listOf(0xFF363952,0xFF805A2F,0xFF474265,0xFF6D374E,0xFF376472,0xFF9B762E))
+    GOLD("Gala",0xFF13131F,0xFF3B344A,0xFFFFD480,listOf(0xFF363952,0xFF805A2F,0xFF474265,0xFF6D374E,0xFF376472,0xFF9B762E)),
+    OCEAN("Océano",0xFF081C30,0xFF155C79,0xFF8CE8FF,listOf(0xFF175B88,0xFF177A82,0xFF624989,0xFFB25141,0xFF386F75,0xFF3564AE)),
+    FESTIVAL("Festival",0xFF251338,0xFF58346F,0xFFFFD989,listOf(0xFF943F89,0xFFBD5F30,0xFF347E89,0xFF6348A8,0xFFAB465B,0xFF52733E))
 }
 
-data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme = StageTheme.CHRISTMAS, val sound: Boolean = true, val effects: Boolean = true)
-data class ResultEntry(val event: String, val label: String, val time: Long)
+data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme=StageTheme.CHRISTMAS, val sound: Boolean=true, val effects: Boolean=true, val id: String="legacy")
+data class ResultEntry(val event: String, val label: String, val time: Long, val eventId: String="legacy")
+data class EventLibrary(val events: List<ShowSettings>, val activeId: String) {
+    val active: ShowSettings get() = events.firstOrNull { it.id==activeId } ?: events.first()
+}
 
 class ShowStore(private val prefs: SharedPreferences) {
-    private val defaults = ShowSettings(WheelConfig("Chocolatada solidaria", List(24) { i ->
+    companion object {
+        const val MAX_EVENTS=20
+        fun newEvent(title: String="Nuevo evento"): ShowSettings = ShowSettings(WheelConfig(title,List(12) { i ->
+            Segment("Casilla "+(i+1),StageTheme.CHRISTMAS.colors[i%6])
+        },45),id=UUID.randomUUID().toString())
+    }
+    private val defaults=ShowSettings(WheelConfig("Chocolatada solidaria",List(24) { i ->
         Segment(listOf("Estrella","Regalo","Chocolate","Nieve","Sorpresa","Campana")[i%6],StageTheme.CHRISTMAS.colors[i%6])
     },45))
-    fun load(): ShowSettings = runCatching {
-        val obj=JSONObject(prefs.getString("config","") ?: "")
+    private fun decode(obj: JSONObject): ShowSettings {
         val a=obj.getJSONArray("segments")
         val wheel=WheelConfig(obj.getString("title"),List(a.length()) { i ->
             val item=a.getJSONObject(i)
             Segment(item.getString("label"),item.getLong("color"))
         },obj.getInt("seconds"))
         val theme=StageTheme.entries.firstOrNull { it.name==obj.optString("theme") } ?: StageTheme.CHRISTMAS
-        ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true))
-    }.getOrDefault(defaults)
-    fun save(s: ShowSettings) {
+        return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"))
+    }
+    private fun encode(s: ShowSettings): JSONObject {
         val a=JSONArray()
         s.wheel.segments.forEach { a.put(JSONObject().put("label",it.label).put("color",it.color)) }
-        prefs.edit().putString("config",JSONObject().put("title",s.wheel.title).put("seconds",s.wheel.durationSeconds)
-            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects).toString()).apply()
+        return JSONObject().put("id",s.id).put("title",s.wheel.title).put("seconds",s.wheel.durationSeconds)
+            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects)
+    }
+    fun library(): EventLibrary {
+        val existing=runCatching {
+            val a=JSONArray(prefs.getString("events","[]") ?: "[]")
+            List(a.length().coerceAtMost(MAX_EVENTS)) { decode(a.getJSONObject(it)) }.distinctBy { it.id }
+        }.getOrDefault(emptyList())
+        if(existing.isNotEmpty()) return EventLibrary(existing,prefs.getString("activeId",existing.first().id) ?: existing.first().id)
+        val migrated=runCatching { decode(JSONObject(prefs.getString("config","") ?: "")) }.getOrDefault(defaults)
+        return EventLibrary(listOf(migrated),migrated.id).also { saveLibrary(it) }
+    }
+    fun saveLibrary(library: EventLibrary) {
+        require(library.events.isNotEmpty() && library.events.size<=MAX_EVENTS && library.events.any { it.id==library.activeId })
+        val a=JSONArray()
+        library.events.forEach { a.put(encode(it)) }
+        prefs.edit().putString("events",a.toString()).putString("activeId",library.activeId).apply()
     }
     fun history(): List<ResultEntry> = runCatching {
         val a=JSONArray(prefs.getString("history","[]") ?: "[]")
         List(a.length().coerceAtMost(100)) { i ->
             val item=a.getJSONObject(i)
-            ResultEntry(item.getString("event"),item.getString("label"),item.getLong("time"))
+            ResultEntry(item.getString("event"),item.getString("label"),item.getLong("time"),item.optString("eventId","legacy"))
         }
     }.getOrDefault(emptyList())
     fun append(entry: ResultEntry) {
         val a=JSONArray()
-        (listOf(entry)+history()).take(100).forEach { a.put(JSONObject().put("event",it.event).put("label",it.label).put("time",it.time)) }
+        (listOf(entry)+history()).take(100).forEach { a.put(JSONObject().put("event",it.event).put("label",it.label).put("time",it.time).put("eventId",it.eventId)) }
         prefs.edit().putString("history",a.toString()).apply()
     }
 }
