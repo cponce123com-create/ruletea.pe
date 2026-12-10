@@ -31,6 +31,8 @@ internal interface StudioDataSource {
     suspend fun eventCommand(eventId: String,command: EventCommand): Result<OperationResult>
     suspend fun eventPhoto(eventId: String,giftId: String?,uri: Uri): Result<OperationResult>
     suspend fun eventReport(uri: Uri,eventId: String): Boolean
+    suspend fun exportSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Boolean
+    suspend fun restoreSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Result<RestoredEvent>
 }
 
 /** IO boundary for the Studio. No Activity, Compose state or user-facing exception messages. */
@@ -47,9 +49,11 @@ internal class StudioRepository(
     private val storageLock=Any()
     override val pins=PinStore(app,pinPreferenceName,pinAlias)
     private val assets by lazy { ImageAssets(app) }
+    private val portableBackup by lazy { EventBackup(store,eventStore,assets) }
+    private var storageUnconfirmed=false
 
     private suspend fun <T> io(code: String,operation: ()->T): Result<T> = withContext(Dispatchers.IO) {
-        try { Result.success(synchronized(storageLock) { operation() }) }
+        try { Result.success(synchronized(storageLock) { check(!storageUnconfirmed);operation() }) }
         catch(e: CancellationException) { throw e }
         catch(e: Exception) {
             Log.w("RuleteaStudio",code)
@@ -183,4 +187,21 @@ internal class StudioRepository(
         } ?: error("OUTPUT_UNAVAILABLE")
         true
     }.getOrDefault(false)
+    override suspend fun exportSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Boolean=io("SECURE_EXPORT_FAILED") {
+        require(uri.scheme=="content")
+        check(store.library()==library && store.readDraft(library)==null)
+        app.contentResolver.openOutputStream(uri,"wt")?.use { portableBackup.write(it,library,password) } ?: error("OUTPUT_UNAVAILABLE")
+        true
+    }.getOrDefault(false)
+
+    override suspend fun restoreSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Result<RestoredEvent> = io("SECURE_RESTORE_FAILED") {
+        require(uri.scheme=="content")
+        check(store.library()==library && store.readDraft(library)==null)
+        try {
+            app.contentResolver.openInputStream(uri)?.use { portableBackup.restore(it,library,password) } ?: error("INPUT_UNAVAILABLE")
+        } catch(e: BackupWriteUnconfirmed) {
+            storageUnconfirmed=true
+            throw e
+        }
+    }
 }

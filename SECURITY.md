@@ -31,3 +31,6 @@ Los registros de gestión locales se cifran con AES-256-GCM mediante Android Key
 
 ### v0.17 — distribución
 No introducir keystores ni contraseñas en el repositorio. CI genera un candidato sin firma; Signed Android Release requiere ambos workflows exitosos para la revisión exacta de main, entorno release-signing protegido y huella SHA-256 esperada. La clave se materializa temporalmente y se elimina al terminar; no se incluye en artefactos. La clave efímera del smoke test nunca se distribuye. El propietario configura protecciones y firma; no hay publicación automática. Cifrado local y controles no equivalen a pentest independiente.
+
+### v0.18 — respaldo portable
+Archivo .rtb por evento: PBKDF2-HMAC-SHA256 600000 iteraciones, sal nueva, AES-256-GCM por registro con nonce único y header/índice/longitud autenticados. No guarda contraseña, PIN ni clave Keystore en el archivo. El importador verifica límites, autenticidad, hashes y referencias, no sobrescribe eventos reales y vuelve a cifrar operaciones con Keystore local. La contraseña se mantiene temporalmente en memoria y no se garantiza borrado completo de copias internas. La autenticidad del archivo no certifica identidad ni resultados; solo restaurar archivos confiables. Ver docs/ENCRYPTED-BACKUP.md.

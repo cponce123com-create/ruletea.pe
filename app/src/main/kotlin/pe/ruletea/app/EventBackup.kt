@@ -1,0 +1,91 @@
+package pe.ruletea.app
+
+import org.json.JSONArray
+import org.json.JSONObject
+import pe.ruletea.engine.*
+import java.io.InputStream
+import java.io.OutputStream
+
+internal data class RestoredEvent(val library: EventLibrary,val history: List<ResultEntry>,val operations: EventOperations)
+internal class BackupConflict: IllegalArgumentException("BACKUP_CONFLICT")
+internal class BackupWriteUnconfirmed: IllegalStateException("BACKUP_WRITE_UNCONFIRMED")
+
+/** Portable single-event snapshot. Validate authenticated records before changing any live data. */
+internal class EventBackup(private val show: ShowStore,private val ops: EventOperationsStore,private val assets: ImageAssets) {
+    private fun references(event: ShowSettings,value: EventOperations)=
+        (event.wheel.segments.mapNotNull { it.imageId }+value.referencedImages()).toSortedSet()
+
+    private fun validId(value: String)=value.length in 1..128 && value.none { it.isWhitespace() || it.isISOControl() }
+
+    private fun validate(event: ShowSettings,value: EventOperations,history: List<ResultEntry>) {
+        require(validId(event.id) && event.id==value.eventId)
+        RoundLedger(history)
+        require(history.all { it.eventId==event.id && it.time>=0 && it.event.length in 1..80 &&
+            it.label.length in 1..40 && (it.roundId.isEmpty() || validId(it.roundId)) })
+        val rounds=history.filter { it.roundId.isNotEmpty() }.associateBy { it.roundId }
+        value.deliveries.forEach { delivery ->
+            rounds[delivery.roundId]?.let { require(it.status==RoundStatus.REVEALED && it.label==delivery.resultLabel) }
+        }
+    }
+
+    fun write(output: OutputStream,expected: EventLibrary,password: CharArray) {
+        check(show.library()==expected)
+        val event=expected.active
+        val value=ops.read(event.id)
+        val history=show.backupHistory().filter { it.eventId==event.id }
+        validate(event,value,history)
+        val ids=references(event,value)
+        val rows=JSONArray().apply { history.forEach { put(show.encodeResult(it)) } }
+        val metadata=JSONObject().put("format","ruletea-event-backup").put("version",1)
+            .put("event",show.encode(event)).put("operations",JSONObject(ops.encode(value)))
+            .put("history",rows).put("images",JSONArray(ids.toList())).toString().toByteArray(Charsets.UTF_8)
+        val frames=mutableListOf(metadata)
+        try {
+            require(metadata.size in 1..BackupEnvelope.MAX_FRAME)
+            var total=metadata.size.toLong()
+            ids.forEach { id ->
+                val bytes=assets.backupImage(id)
+                frames.add(bytes);total+=bytes.size
+                require(total<=BackupEnvelope.MAX_TOTAL)
+            }
+            BackupEnvelope.write(output,password,frames)
+        } finally { frames.forEach { it.fill(0) } }
+    }
+
+    fun restore(input: InputStream,expected: EventLibrary,password: CharArray): RestoredEvent {
+        check(show.library()==expected)
+        val frames=BackupEnvelope.read(input,password)
+        try {
+            val root=JSONObject(String(frames.first(),Charsets.UTF_8))
+            require(root.getString("format")=="ruletea-event-backup" && root.getInt("version")==1)
+            val event=show.decode(root.getJSONObject("event"))
+            val operations=ops.decode(event.id,root.getJSONObject("operations").toString())
+            val rows=root.getJSONArray("history")
+            require(rows.length()<=RoundLedger.LIMIT)
+            val history=List(rows.length()) { show.decodeResult(rows.getJSONObject(it)) }
+            validate(event,operations,history)
+            val idsJson=root.getJSONArray("images")
+            require(idsJson.length()==frames.size-1)
+            val ids=List(idsJson.length()) { idsJson.getString(it) }
+            require(ids.all(AssetRules::validId) && ids==references(event,operations).toList())
+            val existing=show.backupHistory()
+            val currentOps=expected.events.map { ops.read(it.id) }
+            val pristine=show.pristine(expected) && currentOps.none { it.hasData }
+            // Preserve IDs to make a repeat import detectable. No replacement of an actual event.
+            if(!pristine && (expected.events.any { it.id==event.id } || existing.any { it.eventId==event.id })) throw BackupConflict()
+            if(!pristine && expected.events.size>=EventLimits.MAX_EVENTS) throw BackupConflict()
+            if(existing.size+history.size>RoundLedger.LIMIT) throw BackupConflict()
+            val importedIds=(history.map { it.roundId }.filter { it.isNotBlank() }+operations.deliveries.map { it.roundId }).toSet()
+            val occupied=(existing.map { it.roundId }.filter { it.isNotBlank() }+currentOps.flatMap { value -> value.deliveries.map { it.roundId } }).toSet()
+            if(importedIds.any { it in occupied }) throw BackupConflict()
+            val next=EventLibrary((if(pristine) emptyList() else expected.events)+event,event.id)
+            val merged=history+existing
+            RoundLedger(merged)
+            // The encrypted archive is authenticated in full. Files are content-addressed and never overwrite.
+            assets.restoreImages(ids.zip(frames.drop(1)).toMap())
+            val saved=show.restoreEvent(expected,next,merged) { editor -> ops.stageRestored(editor,operations,pristine) }
+            if(!saved) { ops.markUnconfirmed();throw BackupWriteUnconfirmed() }
+            return RestoredEvent(next,merged,operations)
+        } finally { frames.forEach { it.fill(0) } }
+    }
+}

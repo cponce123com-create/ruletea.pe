@@ -97,3 +97,6 @@ v0.15 validada: [main CI](https://github.com/cponce123com-create/ruletea.pe/acti
 
 ## v0.17 — distribución y auditoría
 Base v0.16 validada, PR #27 fusionado. CI main 48667820569: 44 tests JVM, 98,4 % líneas/73,0 % ramas, 234 coordenadas/0 coincidencias OSV y 85 runtime; instrumentación 48667664598: 43 tests. Se corrigen mutaciones de eventos cerrados y snapshots obsoletos; se prepara el candidato sin firma, lint release, smoke en emulador, validación de identidad y firma manual con certificado esperado. Ver RELEASE.md y RELEASE-AUDIT.md. No se declara aprobado CI nuevo ni firmado un release de producción. No hay transporte remoto, respaldo integral ni QA física cerrados.
+
+## v0.18 — respaldo cifrado
+Base v0.17 validada en main: [CI](https://github.com/cponce123com-create/ruletea.pe/actions/runs/48670005197), [instrumentación y smoke release](https://github.com/cponce123com-create/ruletea.pe/actions/runs/48670005365). 44 JVM, 43 instrumentadas, 98,4 % líneas/73,0 % ramas, 234 coordenadas/0 OSV. Se implementa respaldo por evento con AES-GCM y PBKDF2, IDs preservados, operaciones re-cifradas en destino, miniaturas verificadas y restauración no destructiva. Pruebas nuevas y CI v0.18 pendientes. Ver ENCRYPTED-BACKUP.md. No se afirma transporte remoto ni firma definitiva ni respaldo de todo el dispositivo.

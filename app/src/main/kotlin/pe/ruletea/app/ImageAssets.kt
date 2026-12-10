@@ -11,9 +11,9 @@ import pe.ruletea.engine.AssetRules
 import kotlin.math.roundToInt
 
 /** Imports bounded local thumbnails, never stores the original provider URI. */
-internal class ImageAssets(context: Context) {
+internal class ImageAssets(context: Context,private val directoryOverride: File?=null) {
     private val app=context.applicationContext
-    private val directory=File(app.filesDir,"wheel-assets")
+    private val directory=directoryOverride ?: File(app.filesDir,"wheel-assets")
     private val quota=32L*1024*1024
     @Synchronized fun importImage(uri: Uri): String {
         require(uri.scheme=="content") { "Origen de imagen no compatible" }
@@ -86,5 +86,43 @@ internal class ImageAssets(context: Context) {
             if(!file.isFile || file.length()>2*1024*1024) null
             else BitmapFactory.decodeFile(file.absolutePath,BitmapFactory.Options().apply { inSampleSize=if(small) 4 else 1 })
         }.getOrNull()
+    }
+    private fun validateBackupImage(id: String,bytes: ByteArray) {
+        require(AssetRules.validId(id) && bytes.size in 1..(2*1024*1024))
+        val actual=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        require(actual==id)
+        val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+        BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+        require(bounds.outMimeType=="image/png" && bounds.outWidth in 1..AssetRules.MAX_EDGE && bounds.outHeight in 1..AssetRules.MAX_EDGE)
+        val decoded=BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: error("IMAGE_INVALID")
+        decoded.recycle()
+    }
+    @Synchronized fun backupImage(id: String): ByteArray {
+        require(AssetRules.validId(id))
+        val file=File(directory,id+".png")
+        require(file.isFile && file.length() in 1L..(2L*1024*1024))
+        return file.readBytes().also { validateBackupImage(id,it) }
+    }
+    /** Validate all assets and quota before writing; never overwrite existing files. */
+    @Synchronized fun restoreImages(images: Map<String,ByteArray>) {
+        images.forEach { (id,bytes)->validateBackupImage(id,bytes) }
+        check(directory.isDirectory || directory.mkdirs())
+        val files=directory.listFiles() ?: error("IMAGE_STORAGE_UNAVAILABLE")
+        val missing=images.filter { (id,bytes)->
+            val file=File(directory,id+".png")
+            if(!file.exists()) true else {
+                check(file.isFile && file.length()==bytes.size.toLong() && file.readBytes().contentEquals(bytes))
+                false
+            }
+        }
+        require(files.filter { it.isFile }.sumOf { it.length() }+missing.values.sumOf { it.size.toLong() }<=quota)
+        missing.forEach { (id,bytes)->
+            val tmp=File.createTempFile("asset-",".tmp",directory)
+            try {
+                java.io.FileOutputStream(tmp).use { out->out.write(bytes);out.fd.sync() }
+                check(tmp.renameTo(File(directory,id+".png")))
+            } finally { tmp.delete() }
+        }
+        if(missing.isNotEmpty()) StageAssets.clear()
     }
 }

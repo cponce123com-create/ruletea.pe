@@ -71,6 +71,8 @@ class MainActivity : ComponentActivity() {
             val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveImage(it) }
             val backupWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { studio.receiveBackup(it) }
             val backupReader=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveBackup(it) }
+            val secureWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { studio.receiveSecureBackup(it) }
+            val secureReader=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveSecureBackup(it) }
             val eventPhoto=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveEventPhoto(it) }
             val eventReport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveEventReport(it) }
             LaunchedEffect(state.openRequested) {
@@ -131,7 +133,16 @@ class MainActivity : ComponentActivity() {
                                     else backupWriter.launch("ruletea-eventos.json")
                                 } catch(_: Exception) { studio.cancelBackup() }
                             }
-                        },manage={managing=true},eventClosed=state.operations?.closed==true,operationsExist=state.operations?.hasData==true)
+                        },manage={managing=true},eventClosed=state.operations?.closed==true,operationsExist=state.operations?.hasData==true,
+                        secureBackup={restore,password ->
+                            if(studio.prepareSecureBackup(restore,password)) {
+                                unlocked=false
+                                try {
+                                    if(restore) secureReader.launch("*/*")
+                                    else secureWriter.launch("ruletea-evento.rtb")
+                                } catch(_: Exception) { studio.receiveSecureBackup(null) }
+                            }
+                        })
                 }
             }
         }

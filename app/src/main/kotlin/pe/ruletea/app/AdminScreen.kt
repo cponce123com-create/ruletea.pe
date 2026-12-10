@@ -52,7 +52,8 @@ internal fun AdminScreen(
     pickImage: (Int)->Unit, imageStatus: String, cleanupImages: ()->Unit, journalStatus: String,
     page: StudioPage, navigate: (StudioPage)->Unit, saveBusy: Boolean=false, saveStatus: String="",
     restoredDraft: EditorDraft?=null, draftStatus: String="", onDraftChange: (ShowSettings,EditorDraft?)->Unit={_,_->},
-    backupStatus: String="", backup: (Boolean)->Unit={}, manage: ()->Unit={}, eventClosed: Boolean=false, operationsExist: Boolean=false
+    backupStatus: String="", backup: (Boolean)->Unit={}, manage: ()->Unit={}, eventClosed: Boolean=false, operationsExist: Boolean=false,
+    secureBackup: (Boolean,CharArray)->Unit={_,secret->secret.fill(0.toChar())}
 ) {
     val settings=library.active
     val initial=remember(settings) { restoredDraft?.takeIf { it.isFor(settings) } }
@@ -74,6 +75,7 @@ internal fun AdminScreen(
     var finish by remember(settings) { mutableStateOf(initialValue.finish) }
     var wizard by remember { mutableStateOf(false) }
     var restoreDialog by remember { mutableStateOf(false) }
+    var secureDialog by remember { mutableStateOf<Boolean?>(null) }
     var deleteDialog by remember { mutableStateOf(false) }
     var cleanupDialog by remember { mutableStateOf(false) }
     var discardDialog by remember { mutableStateOf(false) }
@@ -211,6 +213,13 @@ internal fun AdminScreen(
                                 StudioShortcut(StudioPage.SETTINGS,"Temas, sonido y presentación"){navigate(StudioPage.SETTINGS)}
                                 HorizontalDivider(color=StudioLine)
                                 StudioShortcut(StudioPage.HISTORY,"Resultados y exportación CSV"){navigate(StudioPage.HISTORY)}
+                            }
+                        }
+                        item("secure-backup") {
+                            StudioCard("Respaldo cifrado","Protege el evento completo y llévalo a otro teléfono.") {
+                                OutlinedButton(onClick={secureDialog=false},enabled=!dirty && !saveBusy && journalStatus.isBlank(),modifier=Modifier.fillMaxWidth().testTag("secure-backup-export")) { Text("Exportar evento cifrado") }
+                                OutlinedButton(onClick={secureDialog=true},enabled=!dirty && !saveBusy && journalStatus.isBlank(),modifier=Modifier.fillMaxWidth().testTag("secure-backup-import")) { Text("Restaurar evento cifrado") }
+                                if(backupStatus.isNotBlank()) Text(backupStatus,style=MaterialTheme.typography.bodySmall,color=StudioTeal)
                             }
                         }
                         item("last") {
@@ -373,7 +382,7 @@ internal fun AdminScreen(
                         item("security-local") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.17.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.18.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }
@@ -468,6 +477,7 @@ internal fun AdminScreen(
     if(discardDialog) ConfirmStudio("Descartar cambios","Se restaurará la última configuración guardada.","Descartar",{discardDialog=false},{reset();discardDialog=false})
     if(lockDialog) ConfirmStudio("Bloquear administrador","Los cambios se conservan como borrador local si su guardado se confirma.","Bloquear",{lockDialog=false},{lockDialog=false;lock()})
     if(cleanupDialog) ConfirmStudio("Liberar espacio","Solo se eliminarán miniaturas internas sin referencias. Las fotografías originales no se modifican.","Liberar",{cleanupDialog=false},{cleanupDialog=false;cleanupImages()})
+    secureDialog?.let { restore -> SecureBackupDialog(restore,{secureDialog=null}) { password -> secureDialog=null;secureBackup(restore,password) } }
     if(restoreDialog) ConfirmStudio("Importar eventos","Se añadirán copias de las configuraciones sin fotografías. No se modificará el historial ni el PIN. El límite total es de 20 eventos.","Importar",{restoreDialog=false},{restoreDialog=false;backup(true)})
     if(deleteDialog) ConfirmStudio("Eliminar evento","Se eliminará la configuración del evento. El historial se conservará.","Eliminar",{deleteDialog=false},{
         val remaining=library.events.filter { it.id!=settings.id }
