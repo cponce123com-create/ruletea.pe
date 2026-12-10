@@ -6,11 +6,10 @@ import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import pe.ruletea.engine.Csv
-import pe.ruletea.engine.Segment
+import pe.ruletea.engine.*
 import java.time.Instant
 
-internal data class StudioBoot(val library: EventLibrary,val history: List<ResultEntry>,val recovered: Boolean,val draft: EditorDraft?=null,val draftWarning: Boolean=false)
+internal data class StudioBoot(val library: EventLibrary,val history: List<ResultEntry>,val recovered: Boolean,val draft: EditorDraft?=null,val draftWarning: Boolean=false,val operations: EventOperations=EventOperations(library.activeId))
 internal data class JournalUpdate(val ok: Boolean,val history: List<ResultEntry>)
 internal data class ImageTarget(val eventId: String,val index: Int,val previous: Segment)
 
@@ -28,6 +27,10 @@ internal interface StudioDataSource {
     suspend fun writeDraft(baseline: ShowSettings,draft: EditorDraft?): Boolean
     suspend fun exportConfiguration(uri: Uri,library: EventLibrary): Boolean
     suspend fun importConfiguration(uri: Uri,library: EventLibrary): Result<EventLibrary>
+    suspend fun operations(eventId: String): Result<EventOperations>
+    suspend fun eventCommand(eventId: String,command: EventCommand): Result<OperationResult>
+    suspend fun eventPhoto(eventId: String,giftId: String?,uri: Uri): Result<OperationResult>
+    suspend fun eventReport(uri: Uri,eventId: String): Boolean
 }
 
 /** IO boundary for the Studio. No Activity, Compose state or user-facing exception messages. */
@@ -38,7 +41,9 @@ internal class StudioRepository(
     pinAlias: String="pe.ruletea.admin.pin.v1"
 ): StudioDataSource {
     private val app=context.applicationContext
-    private val store by lazy { ShowStore(app.getSharedPreferences(preferenceName,Context.MODE_PRIVATE)) }
+    private val preferences by lazy { app.getSharedPreferences(preferenceName,Context.MODE_PRIVATE) }
+    private val store by lazy { ShowStore(preferences) }
+    private val eventStore by lazy { EventOperationsStore(preferences) }
     override val pins=PinStore(app,pinPreferenceName,pinAlias)
     private val assets by lazy { ImageAssets(app) }
 
@@ -56,16 +61,18 @@ internal class StudioRepository(
         val library=store.library()
         val recovered=store.recoverPending()
         val draft=runCatching { store.readDraft(library) }
-        StudioBoot(library,store.history(),recovered,draft.getOrNull(),draft.isFailure)
+        StudioBoot(library,store.history(),recovered,draft.getOrNull(),draft.isFailure,eventStore.read(library.activeId))
     }
     /** Explicit user saves and stage launch require confirmation on disk, not just apply(). */
     override suspend fun save(library: EventLibrary): Boolean=io("LIBRARY_SAVE_FAILED") {
+        val previous=store.library()
+        check(previous.events.filter { old -> library.events.none { it.id==old.id } }.none { eventStore.read(it.id).hasData })
         check(store.confirmEditorSave(library))
         true
     }.getOrDefault(false)
 
     override suspend fun begin(record: ResultEntry): Boolean=io("ROUND_BEGIN_FAILED") {
-        store.beginRound(record)
+        if(eventStore.read(record.eventId).closed) false else store.beginRound(record)
     }.getOrDefault(false)
 
     override suspend fun finish(id: String): JournalUpdate=io("ROUND_FINISH_FAILED") {
@@ -92,7 +99,7 @@ internal class StudioRepository(
 
     override suspend fun cleanup(library: EventLibrary): Result<ImageAssets.Cleanup> = io("IMAGE_CLEANUP_FAILED") {
         check(store.confirmLibrary(library))
-        assets.cleanup(library.referencedImages())
+        assets.cleanup(library.referencedImages()+library.events.flatMap { eventStore.read(it.id).referencedImages() })
     }
 
     override suspend fun export(uri: Uri,data: List<ResultEntry>): Boolean=io("HISTORY_EXPORT_FAILED") {
@@ -135,4 +142,31 @@ internal class StudioRepository(
         check(store.confirmEditorSave(updated))
         updated
     }
+
+    override suspend fun operations(eventId: String): Result<EventOperations> = io("OPS_READ_FAILED") { eventStore.read(eventId) }
+
+    override suspend fun eventCommand(eventId: String,command: EventCommand): Result<OperationResult> = io("OPS_WRITE_FAILED") {
+        check(store.library().activeId==eventId)
+        if(command is EventCommand.Close) check(store.recoverPending())
+        eventStore.apply(eventId,command,store.history())
+    }
+
+    override suspend fun eventPhoto(eventId: String,giftId: String?,uri: Uri): Result<OperationResult> = io("OPS_PHOTO_FAILED") {
+        check(store.library().activeId==eventId)
+        val current=eventStore.read(eventId)
+        check(!current.closed && (giftId==null || current.gifts.any { it.id==giftId }))
+        val id=assets.importImage(uri)
+        val command=if(giftId==null) EventCommand.Branding(current.branding.copy(logoId=id)) else EventCommand.SetPhoto(giftId,id)
+        eventStore.apply(eventId,command,store.history())
+    }
+
+    override suspend fun eventReport(uri: Uri,eventId: String): Boolean=io("OPS_REPORT_FAILED") {
+        val event=store.library().events.first { it.id==eventId }
+        val rows=eventStore.read(eventId).report(event.wheel.title)
+        app.contentResolver.openOutputStream(uri,"wt")?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+            writer.write("\uFEFF")
+            rows.forEach { writer.write(Csv.row(it)+"\r\n") }
+        } ?: error("OUTPUT_UNAVAILABLE")
+        true
+    }.getOrDefault(false)
 }
