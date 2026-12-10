@@ -19,5 +19,5 @@ internal fun AssetThumbnail(id: String?, modifier: Modifier, small: Boolean=fals
             value=withContext(Dispatchers.IO) { assets.load(id,small)?.asImageBitmap() }
         }
     }
-    if(bitmap!=null) Image(bitmap,contentDescription="Imagen de la casilla",modifier=modifier,contentScale=ContentScale.Fit)
+    bitmap?.let { Image(it,contentDescription="Imagen de la casilla",modifier=modifier,contentScale=ContentScale.Fit) }
 }
