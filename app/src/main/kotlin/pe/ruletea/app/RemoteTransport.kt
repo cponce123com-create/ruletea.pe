@@ -2,6 +2,7 @@ package pe.ruletea.app
 
 import android.content.Context
 import android.os.SystemClock
+import android.os.Looper
 import java.io.Closeable
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -10,6 +11,9 @@ import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.selects.onTimeout
+import kotlin.coroutines.EmptyCoroutineContext
 import pe.ruletea.engine.*
 
 /** Closing the lease interrupts blocked accept/read and handles cancellation during setup. */
@@ -31,7 +35,8 @@ internal open class RemoteLease: Closeable {
             resources.toList().also { resources.clear() }
         }
         // Raw sockets are registered before their TLS wrappers.
-        closing.forEach { runCatching { it.close() } }
+        val cleanup=Runnable { closing.forEach { runCatching { it.close() } } }
+        if(Looper.myLooper()==Looper.getMainLooper()) Dispatchers.IO.dispatch(EmptyCoroutineContext,cleanup) else cleanup.run()
     }
 }
 
@@ -107,6 +112,7 @@ internal class RemoteClientTransport: RemoteLease() {
     private val actions=Channel<RemoteAction>(capacity=1)
     fun send(action: RemoteAction): Boolean = !closed && action!=RemoteAction.STATUS && actions.trySend(action).isSuccess
     override fun close() { actions.close();super.close() }
+    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun run(context: Context,invitation: LanInvitation,onWaiting: ()->Unit,onConnected: ()->Unit,
         onStatus: (LanRequest,LanStatus)->Unit) = withContext(Dispatchers.IO) {
         coroutineScope {
@@ -138,7 +144,11 @@ internal class RemoteClientTransport: RemoteLease() {
                 while(!closed) {
                     currentCoroutineContext().ensureActive()
                     check(link.current())
-                    val action=withTimeoutOrNull(1000) { actions.receiveCatching().getOrNull() } ?: RemoteAction.STATUS
+                    // Atomic select avoids dropping a button press at the heartbeat timeout boundary.
+                    val action=select<RemoteAction> {
+                        actions.onReceiveCatching { it.getOrNull() ?: RemoteAction.STATUS }
+                        onTimeout(1000) { RemoteAction.STATUS }
+                    }
                     if(closed) break
                     val request=LanRequest(++sequence,action)
                     LanWire.writeRequest(socket.outputStream,request)
