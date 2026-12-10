@@ -1,6 +1,9 @@
 package pe.ruletea.app
 
 import android.os.SystemClock
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -97,7 +100,17 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
             if(!allowed) { audio?.stop();narrator?.stop() }
         } else null
         if(!active) { focused=false;audio?.stop();narrator?.stop() }
-        onDispose { focus?.close();audio?.stop();narrator?.stop() }
+        val lifecycle=(context as? LifecycleOwner)?.lifecycle
+        val observer=LifecycleEventObserver { _,event ->
+            if(event==Lifecycle.Event.ON_PAUSE || event==Lifecycle.Event.ON_STOP) {
+                focus?.close();audio?.stop();narrator?.stop();focused=false
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycle?.removeObserver(observer)
+            focus?.close();audio?.stop();narrator?.stop()
+        }
     }
     LaunchedEffect(audio,focused,running,inForeground,settings.mix) {
         val level=if(focused && running && inForeground && settings.mix.music) settings.mix.musicVolume/100f else 0f
@@ -208,7 +221,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 StagePanel(settings,phaseText,phase,running,countdown,result,selectedIndex?.let { config.segments[it].imageId },
                     compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f},
                     storageError,wheelReady,externalConnected,narrationReady,
-                    {running=true;round++},exit,modifier)
+                    {selectedIndex=null;phase=ShowPhase.INTRO;countdown=0;phaseProgress=0f;running=true;round++},exit,modifier)
             }
             if(wide) Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                 wheel(Modifier.weight(1.52f).fillMaxHeight())

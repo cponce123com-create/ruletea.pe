@@ -8,16 +8,12 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.RectF
-import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.PI
 
 /** Static cached geometry shared by the Compose and external Canvas presentations. */
 internal class StageBackdropRenderer(private val settings: ShowSettings,private val w: Float,private val h: Float) {

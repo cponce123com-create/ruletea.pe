@@ -19,3 +19,6 @@ Si el mantenedor aún no ha habilitado los informes privados, abre una incidenci
 
 ### v0.10
 Si existe una clave de Keystore pero falta el ciphertext, el acceso también se bloquea; no se trata como primer inicio. Los informes OSV contienen ámbitos y dependientes directos, severidad publicada y vectores si están disponibles. Una severidad desconocida no elimina ni permite ignorar el hallazgo.
+
+### v0.14 — voz local y audio
+El manifiesto declara visibilidad únicamente de servicios de síntesis de voz para Android 11+. No agrega INTERNET ni otros permisos. La narración usa voces españolas que el motor declara instaladas y sin red y solo frases fijas, sin datos de eventos o credenciales; el motor instalado no es auditado por Ruletea.pe. Música original generada localmente; audio limitado a ronda en primer plano y foco concedido.

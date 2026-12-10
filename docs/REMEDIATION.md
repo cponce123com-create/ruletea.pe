@@ -82,3 +82,6 @@ PR #22 fusionado. El workflow instrumentado aprobó 29/29 pruebas (https://githu
 
 ## v0.13.0 — editor y gráficos (31–40)
 Base v0.12.1: PR #23 fusionado, build/lint/SAST/OSV en verde ([CI main](https://github.com/cponce123com-create/ruletea.pe/actions/runs/48659033957)), instrumentación aprobada ([Android](https://github.com/cponce123com-create/ruletea.pe/actions/runs/48658932700)). Implementadas edición múltiple, ordenación, selector HEX/RGB, distribución y vista ampliada; refinamiento del cilindro, acabados, puntero y luz estática. OpenGL evaluado y diferido sin datos de FPS. Ver [EDITOR-GRAPHICS](EDITOR-GRAPHICS.md). No se declara aprobada v0.13.0 antes de CI ni se completan mediciones físicas pendientes.
+
+## v0.14.0 — escenario y audio (41–50)
+PR #24 fusionado; CI falló por `Long` asignado a `Paint.color` (https://github.com/cponce123com-create/ruletea.pe/actions/runs/48660540017/job/149559944404). Primer commit del nuevo PR convierte el literal ARGB a Int sin alterar bits. Se incorporan composición adaptable, fondos configurables, transición de resultado, salida externa, muestras originales, mezclador y narración española local; controles de foco y ciclo de vida. Ver [STAGE-AV](STAGE-AV.md). Nuevos tests JVM y Android. No se declara la validación del lote 4/5 ni de rendimiento físico antes del CI del nuevo commit y QA correspondiente.

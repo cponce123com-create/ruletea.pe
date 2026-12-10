@@ -6,7 +6,6 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import pe.ruletea.engine.ShowPhase
-import java.util.Locale
 
 /** Only fixed Spanish UI phrases are passed to the system engine. No event data or credentials. */
 internal class StageNarrator(context: Context,private val availability: (Boolean)->Unit) {

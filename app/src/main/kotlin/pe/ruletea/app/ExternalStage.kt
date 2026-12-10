@@ -112,7 +112,10 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         work=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
-        if(width>0 && height>0) prepareWheel()
+        if(width>0 && height>0) {
+            backdrop=StageBackdropRenderer(settings,width.toFloat(),height.toFloat())
+            prepareWheel()
+        }
         loadPhoto(photoId)
     }
     override fun onSizeChanged(w: Int,h: Int,oldw: Int,oldh: Int) {

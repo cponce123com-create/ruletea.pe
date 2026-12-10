@@ -35,3 +35,8 @@ Interfaz administrativa de fondo oscuro independiente de la temática del escena
 ## Compatibilidad v0.12.1
 - API 26 y 27: arranque con tema oscuro, navegación visible/legible, PIN y regreso del escenario; API 31+ mantiene splash nativo. Verificar en dispositivos o emuladores de esas versiones; CI habitual usa API 35.
 - Lint sin errores NewApi, sin elevar minSdk ni suprimir el chequeo.
+
+## Escenario v0.14
+- Probar relación de aspecto 16:9, 4:3 y ventanas estrechas, texto ampliado y notch. Comprobar acciones y panel desplazable, temas, reducción de movimiento, lectura del resultado y conexión/desconexión externa.
+- Música y narración apagadas de forma predeterminada. Probar cada volumen, voz local instalada y ausente, bloqueo de pantalla y pérdida/recuperación de foco de audio. No debe haber audio fuera de una ronda en primer plano ni resultados no confirmados.
+- Ver [STAGE-AV.md](STAGE-AV.md) y PERFORMANCE-QA.md para pruebas físicas pendientes.

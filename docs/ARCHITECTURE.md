@@ -57,3 +57,6 @@ StudioTokens/StudioTheme y componentes comunes separan identidad del administrad
 
 ### ADR-11: edición masiva y render incremental (v0.13)
 WheelEditing y SegmentEdit son funciones puras de core/engine, sin acceso a persistencia ni selección aleatoria. El editor Compose usa IDs de borrador, aplica cambios al flujo existente y no modifica resultados ya registrados. La lista de reordenamiento es provisional hasta confirmar. El render mantiene proyección Canvas y cachés de v0.11; geometría y shaders se crean por renderer, no por frame. OpenGL ES queda sujeto a profiling físico y comparación de costo/beneficio.
+
+### ADR-12: composición y audio del escenario (v0.14)
+StageLayout es una función geométrica pura usada por la pantalla externa. StageBackdropRenderer comparte arte estático entre Compose y Android Presentation. StagePanel consume estado confirmado, sin selección ni persistencia. StageMix y StageBackground son campos compatibles hacia atrás en JSON de eventos. StageAudio reproduce muestras originales locales y StageNarrator solo frases genéricas mediante voz española instalada; ambos se subordinan al foco de audio y al ciclo de vida. No hay nueva dependencia de runtime ni permiso de red. La pantalla externa no tiene control ni audio duplicado. Ver STAGE-AV.md.
