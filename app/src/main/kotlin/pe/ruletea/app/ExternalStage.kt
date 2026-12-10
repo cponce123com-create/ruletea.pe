@@ -106,6 +106,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     private var photo: Bitmap?=null
     private var logo: Bitmap?=null
     private val logoRect=RectF()
+    private val brandLine=listOf(branding.organizer,branding.sponsor.takeIf { it.isNotBlank() }?.let { "Patrocina: "+it }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
     private var photoId: String?=null
     private var backdrop: StageBackdropRenderer?=null
     private val panelRect=RectF()
@@ -214,7 +215,6 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
             paint.color=android.graphics.Color.WHITE;canvas.drawBitmap(bitmap,null,logoRect,paint)
         }
         label(canvas,"RULETEA.PE / EN VIVO",panelX,panelY-panelHeight*0.37f,titleSize*.75f,accent)
-        val brandLine=listOf(branding.organizer,branding.sponsor.takeIf { it.isNotBlank() }?.let { "Patrocina: "+it }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
         if(brandLine.isNotEmpty()) label(canvas,brandLine,panelX,panelY-panelHeight*.30f,titleSize*.55f,android.graphics.Color.WHITE)
         if(frame.phaseIndex<0 && branding.welcome.isNotBlank()) label(canvas,branding.welcome,panelX,panelY+panelHeight*.22f,titleSize*.70f,android.graphics.Color.WHITE)
         label(canvas,settings.wheel.title,panelX,panelY-panelHeight*0.23f,titleSize*0.95f,android.graphics.Color.WHITE)

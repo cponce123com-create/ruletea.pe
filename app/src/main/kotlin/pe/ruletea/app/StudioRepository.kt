@@ -72,7 +72,9 @@ internal class StudioRepository(
     }.getOrDefault(false)
 
     override suspend fun begin(record: ResultEntry): Boolean=io("ROUND_BEGIN_FAILED") {
-        if(eventStore.read(record.eventId).closed) false else store.beginRound(record)
+        val event=store.library().active
+        if(event.id!=record.eventId || eventStore.read(record.eventId).closed || event.wheel.segments.none { it.label==record.label }) false
+        else store.beginRound(record)
     }.getOrDefault(false)
 
     override suspend fun finish(id: String): JournalUpdate=io("ROUND_FINISH_FAILED") {

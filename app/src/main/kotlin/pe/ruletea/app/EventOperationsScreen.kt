@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,6 +31,8 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
     var brandDialog by remember { mutableStateOf(false) }
     var closeDialog by remember { mutableStateOf(false) }
     var query by remember(tab) { mutableStateOf("") }
+    val listState=rememberLazyListState()
+    LaunchedEffect(tab) { listState.scrollToItem(0) }
     val editable=!busy && !ops.closed
     val candidates=remember(history,ops) { history.filter { round ->
         round.eventId==ops.eventId && round.status==RoundStatus.REVEALED && round.roundId.isNotBlank() &&
@@ -46,11 +49,6 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                 Text("Gestión de evento",style=MaterialTheme.typography.headlineSmall)
                 Text(settings.wheel.title,style=MaterialTheme.typography.titleMedium,color=StudioMuted)
                 StudioStatus(if(ops.closed) "EVENTO CERRADO" else "EVENTO GRATUITO",warning=ops.closed)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    StudioMetric(ops.gifts.sumOf { ops.available(it) }.toString(),"Disponibles",Modifier.weight(1f))
-                    StudioMetric(ops.participants.size.toString(),"Participantes",Modifier.weight(1f))
-                    StudioMetric(ops.deliveries.size.toString(),"Entregas",Modifier.weight(1f))
-                }
                 Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     OpsTab.entries.chunked(2).forEach { group ->
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -63,8 +61,17 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                 if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(status.isNotBlank()) Text(status,style=MaterialTheme.typography.bodySmall,color=StudioGold,modifier=Modifier.testTag("ops-status"))
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(16.dp),
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("ops-list"),state=listState,contentPadding=PaddingValues(16.dp),
                 verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                item("metrics") {
+                    StudioCard("Resumen del evento") {
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            StudioMetric(ops.gifts.sumOf { ops.available(it) }.toString(),"Disponibles",Modifier.weight(1f))
+                            StudioMetric(ops.participants.size.toString(),"Participantes",Modifier.weight(1f))
+                        }
+                        StudioMetric(ops.deliveries.size.toString(),"Entregas",Modifier.fillMaxWidth())
+                    }
+                }
                 when(tab) {
                     OpsTab.GIFTS -> {
                         item("add") {
@@ -178,13 +185,15 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
 
 @Composable
 private fun GiftEditor(settings: ShowSettings,ops: EventOperations,close: ()->Unit,save: (EventGift)->Unit) {
-    val labels=settings.wheel.segments.map { it.label }.distinct().filter { label -> ops.gifts.none { it.label==label } }
+    val labels=settings.wheel.segments.map { it.label }.distinct().filter { label ->
+        label==label.trim() && label.none { it.isISOControl() } && ops.gifts.none { it.label==label }
+    }
     var label by remember { mutableStateOf(labels.firstOrNull().orEmpty()) }
     var quantity by remember { mutableStateOf("1") }
     val count=quantity.toIntOrNull()
     AlertDialog(onDismissRequest=close,title={Text("Nuevo obsequio")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            if(labels.isEmpty()) Text("Todas las etiquetas actuales ya tienen un obsequio.")
+            if(labels.isEmpty()) Text("No hay etiquetas válidas sin un obsequio registrado.")
             else StudioChoice("Etiqueta de la rueda",label,labels,{it},{label=it})
             OutlinedTextField(quantity,{quantity=it.filter(Char::isDigit).take(5)},label={Text("Cantidad total")},
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth().testTag("ops-gift-quantity"))

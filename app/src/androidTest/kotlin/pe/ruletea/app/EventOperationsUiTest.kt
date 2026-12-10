@@ -18,12 +18,16 @@ class EventOperationsUiTest {
             EventOperationsScreen(settings,EventOperations(settings.id,closedAt=1),emptyList(),false,"",
                 {command.set(it)},{},{},{})
         } }
-        compose.onNodeWithTag("ops-add-gift").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("ops-list").performScrollToNode(hasTestTag("ops-add-gift"))
+        compose.onNodeWithTag("ops-add-gift").assertIsNotEnabled()
         compose.onNodeWithTag("ops-PEOPLE").performClick()
-        compose.onNodeWithTag("ops-add-person").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("ops-list").performScrollToNode(hasTestTag("ops-add-person"))
+        compose.onNodeWithTag("ops-add-person").assertIsNotEnabled()
         compose.onNodeWithTag("ops-BRAND").performClick()
-        compose.onNodeWithTag("ops-report").performScrollTo().assertIsEnabled()
-        compose.onNodeWithTag("ops-close").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("ops-list").performScrollToNode(hasTestTag("ops-report"))
+        compose.onNodeWithTag("ops-report").assertIsEnabled()
+        compose.onNodeWithTag("ops-list").performScrollToNode(hasTestTag("ops-close"))
+        compose.onNodeWithTag("ops-close").assertIsNotEnabled()
         compose.runOnIdle { assertNull(command.get()) }
     }
 }
