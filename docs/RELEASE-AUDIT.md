@@ -1,0 +1,37 @@
+# Auditoría de preparación de release — v0.17.0
+
+Alcance: revisión incremental de código y registros de CI de la base v0.16.0, y cambios propuestos en v0.17.0. No es auditoría externa, pentest ni certificación. Las puntuaciones son estimaciones de madurez, no resultados medidos, y no sustituyen controles obligatorios.
+
+## Evidencia comprobada en main v0.16.0 (8af4fc03a1424da0ff9ea7e50cb712358ead4b3f)
+- Android CI: https://github.com/cponce123com-create/ruletea.pe/actions/runs/48667820569 (44/44 JVM, 98,4 % líneas y 73,0 % ramas core; SBOM 234 total / 85 runtime; build, SAST y OSV aprobados; 0 coincidencias de 234 coordenadas).
+- Instrumentación PR #27: https://github.com/cponce123com-create/ruletea.pe/actions/runs/48667664598 (43/43 en API 35).
+- No extrapolar estos datos a cobertura de UI, rendimiento, vulnerabilidades desconocidas o resultado del PR v0.17.
+
+| Área | Madurez estimada de base | Evidencia / pendiente |
+|---|---:|---|
+| Motor JVM | 9.5/10 | Selección local uniforme, casos límite y estrés; no certificación estadística independiente |
+| Registro de rondas | 9/10 | Escritura durable, recuperación, límite y no duplicidad; registro local no inviolable |
+| Arquitectura | 8.8/10 | Dominio JVM y repositorio; app concentrada en AdminScreen/ViewModel, JSON acotado |
+| Seguridad local | 9/10 | Keystore PIN/operaciones, permisos mínimos; pérdida de clave, reloj local, sin pentest |
+| Gestión de eventos | 8.5/10 | Inventario, entregas, alias, cierre; defecto de configuración mutable tras cierre abordado en v0.17 |
+| Interfaz y accesibilidad | 8/10 | Studio Pro y pruebas Compose; faltan inspección física, TalkBack y escalas de fuente |
+| Geometría y render | 8.5/10 | Canvas, pruebas de proyección/ángulos, caché; no medición de FPS en hardware |
+| Audio y escenario | 8/10 | Foco de audio y TTS opcional; falta sincronía y pantallas físicas |
+| Persistencia y respaldo | 8/10 | Migración cifrada y borradores; respaldo parcial, falta recuperación integral |
+| Testing y DevSecOps | 9/10 | JaCoCo, SAST, OSV, SBOM, firma debug; nuevo gate de release pendiente |
+| Distribución | 6.5/10 | Debug verificado; candidato y firma manual implementados en v0.17, falta clave del propietario y ejecución |
+| Control remoto | 4/10 | Núcleo de autorización probado, sin transporte ni segundo teléfono |
+
+## Hallazgos atendidos en v0.17 (validación pendiente)
+- Cierre de evento: el repositorio ya impedía nuevas rondas y operaciones, pero permitía guardar una nueva configuración del mismo evento. Se bloquean modificaciones y borradores de eventos cerrados, también en importación de imagen; se mantiene la consulta, exportación, selección y duplicación como nuevo evento. Se amplía test de repositorio.
+- Mutaciones con biblioteca obsoleta: importación de fotos, restauración y limpieza ahora verifican que el snapshot siga siendo el guardado; el ViewModel impide más operaciones concurrentes con gestión. El cierre refresca historial si recuperó ronda pendiente.
+- Distribución: CI antes generaba únicamente debug. Ahora compila y aplica lint de release, valida identidad/no-debuggable/checksum del candidato, y prueba arranque release en emulador con firma efímera. El workflow de firma exige checks de main exacto y huella esperada, con secretos separados.
+- Documentación: badge de umbrales, evidencia actual y límites actualizados.
+
+## Gates que siguen abiertos
+P0 antes de APK definitivo: CI del PR y de main aprobado, firma del dueño configurada, validar huella/instalación/actualización con versión anterior. No se crea una clave definitiva sin el dueño.
+P1 antes de uso en eventos: QA física con PIN y ciclo de vida, 2/24/60 casillas, 10/45/90 segundos, modos de reducción de movimiento, importación de fotos, cierre y reportes, errores de almacenamiento, TalkBack, fuentes ampliadas, orientación, audio/foco y pantalla externa. Medir FPS y memoria en hardware siguiendo PERFORMANCE-QA.md. Verificar restauración de datos: el respaldo integral no está implementado; no borrar instalaciones con datos.
+P2 posteriores: implementar transporte remoto autenticado con pruebas en dos teléfonos, respaldo cifrado integral, evaluar Room y GPU solo con evidencia. La app se mantiene offline y gratuita; no se añaden pagos, apuestas ni red.
+
+## Criterio de salida
+No declarar 100 % completado ni nota 9.5 global hasta cerrar gates aplicables. El PR v0.17 no equivale a una publicación lista. Ver RELEASE.md y UI-QA.md. Revisión de todos los archivos/módulos sin ejecución física no demuestra ausencia de fallos.

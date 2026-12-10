@@ -40,3 +40,7 @@ Interfaz administrativa de fondo oscuro independiente de la temática del escena
 - Probar relación de aspecto 16:9, 4:3 y ventanas estrechas, texto ampliado y notch. Comprobar acciones y panel desplazable, temas, reducción de movimiento, lectura del resultado y conexión/desconexión externa.
 - Música y narración apagadas de forma predeterminada. Probar cada volumen, voz local instalada y ausente, bloqueo de pantalla y pérdida/recuperación de foco de audio. No debe haber audio fuera de una ronda en primer plano ni resultados no confirmados.
 - Ver [STAGE-AV.md](STAGE-AV.md) y PERFORMANCE-QA.md para pruebas físicas pendientes.
+
+## Cierre de evento y actualización v0.17
+- Cerrar un evento gratuito con entregas; comprobar Inicio, Ruleta y Ajustes en modo consulta, que no permite guardar ni abrir escenario, pero permite exportar y duplicar como evento nuevo. El duplicado no hereda operaciones. Cambiar de evento y regresar mantiene los registros cerrados.
+- Probar upgrade con certificado compatible y datos de prueba; no borrar datos de usuarios para forzar instalación. Probar lanzamiento release y volver al administrador, pantalla externa, fuente ampliada, TalkBack y ciclo de vida. La prueba smoke API 35 no sustituye estas comprobaciones físicas.

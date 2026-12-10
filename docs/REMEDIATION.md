@@ -94,3 +94,6 @@ Base: último commit validado del PR #25, Android CI y OSV aprobados (234 coorde
 
 ## v0.16 — seguridad, estrés y DevSecOps
 v0.15 validada: [main CI](https://github.com/cponce123com-create/ruletea.pe/actions/runs/48665915484), [instrumentación 40/40](https://github.com/cponce123com-create/ruletea.pe/actions/runs/48665694956); 234 coordenadas OSV sin coincidencias. Se implementa cifrado Keystore para operaciones, núcleo de sesiones remotas no conectado, pruebas de estrés, cobertura líneas/ramas y SBOM separado por ámbito. Ver [QUALITY-GATES](QUALITY-GATES.md), [REMOTE-CONTROL](REMOTE-CONTROL.md). Resultados de v0.16 pendientes de CI, transporte y pruebas físicas pendientes.
+
+## v0.17 — distribución y auditoría
+Base v0.16 validada, PR #27 fusionado. CI main 48667820569: 44 tests JVM, 98,4 % líneas/73,0 % ramas, 234 coordenadas/0 coincidencias OSV y 85 runtime; instrumentación 48667664598: 43 tests. Se corrigen mutaciones de eventos cerrados y snapshots obsoletos; se prepara el candidato sin firma, lint release, smoke en emulador, validación de identidad y firma manual con certificado esperado. Ver RELEASE.md y RELEASE-AUDIT.md. No se declara aprobado CI nuevo ni firmado un release de producción. No hay transporte remoto, respaldo integral ni QA física cerrados.

@@ -114,7 +114,7 @@ internal class StudioViewModel(
         val current=mutable.value
         val event=current.library?.active ?: return false
         val slot=event.wheel.segments.getOrNull(index) ?: return false
-        if(current.imageBusy || current.saveBusy || current.backupBusy || current.operationsBusy || current.draft!=null) return false
+        if(current.imageBusy || current.saveBusy || current.backupBusy || current.operationsBusy || current.draft!=null || current.operations?.closed!=false) return false
         imageTarget=ImageTarget(event.id,index,slot)
         mutable.update { it.copy(imageBusy=true,imageStatus="") }
         return true
@@ -139,7 +139,7 @@ internal class StudioViewModel(
     fun cleanupImages() {
         val current=mutable.value
         val library=current.library ?: return
-        if(current.imageBusy || current.saveBusy || current.backupBusy || current.draft!=null) return
+        if(current.imageBusy || current.saveBusy || current.backupBusy || current.operationsBusy || current.draft!=null) return
         mutable.update { it.copy(imageBusy=true,imageStatus="") }
         viewModelScope.launch {
             val result=repository.cleanup(library)
@@ -170,7 +170,7 @@ internal class StudioViewModel(
     /** Keep the most recent edit in memory immediately; serialize disk writes and explicit saves. */
     fun updateDraft(baseline: ShowSettings,draft: EditorDraft?) {
         val current=mutable.value
-        if(current.saveBusy || current.backupBusy || current.library?.active!=baseline || current.draft==draft) return
+        if(current.saveBusy || current.backupBusy || current.imageBusy || current.operationsBusy || current.library?.active!=baseline || current.draft==draft || (draft!=null && current.operations?.closed==true)) return
         val revision=++draftRevision
         mutable.update { it.copy(draft=draft,draftStatus="Guardando borrador…") }
         viewModelScope.launch {
@@ -224,7 +224,14 @@ internal class StudioViewModel(
         if(!operationsReady(current) || current.operations?.closed!=false) return
         val id=checkNotNull(current.operations).eventId
         mutable.update { it.copy(operationsBusy=true,operationsStatus="") }
-        viewModelScope.launch { finishOperation(draftMutex.withLock { repository.eventCommand(id,command) }) }
+        viewModelScope.launch {
+            val result=draftMutex.withLock { repository.eventCommand(id,command) }
+            if(command is EventCommand.Close && result.getOrNull() is OperationResult.Saved) {
+                val journal=repository.recover()
+                mutable.update { it.copy(history=if(journal.ok) journal.history else it.history,journalStatus=if(journal.ok) "" else RECOVERY_ERROR) }
+            }
+            finishOperation(result)
+        }
     }
     private fun finishOperation(result: Result<OperationResult>) {
         mutable.update { state ->

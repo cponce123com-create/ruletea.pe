@@ -66,3 +66,6 @@ EventOperations/commands en JVM no seleccionan resultados. EventOperationsStore 
 
 ### ADR-14: cifrado y verificación (v0.16)
 EventOperationsVault separa la clave de gestión de la del PIN y usa AES-GCM con AAD por evento. EventOperationsStore conserva esquema JSON interno v1 dentro de sobre v2, migra en IO y no vuelve a plaintext ante corrupción; el repositorio serializa operaciones por instancia. RemoteSessionGate es dominio sin transporte; solo se conecta la reserva de inicio local al escenario, sin aprobación de sesiones ni red. La evidencia de CI separa inventario total de Maven y release-runtime con SBOM CycloneDX 1.6, y JaCoCo mide líneas y ramas. Ver QUALITY-GATES.md y REMOTE-CONTROL.md.
+
+### ADR-15: eventos cerrados y distribución (v0.17)
+El repositorio compara eventos cerrados contra el snapshot guardado y bloquea cambios y borradores. La UI de configuración ofrece consulta y acciones globales; duplicar genera otro ID. Las mutaciones basadas en bibliotecas capturadas comprueban el estado persistido. CI construye APK release sin firma, y un flujo manual separado firma exclusivamente el candidato de main con checks exitosos; la clave de distribución pertenece al propietario. Ver RELEASE.md.
