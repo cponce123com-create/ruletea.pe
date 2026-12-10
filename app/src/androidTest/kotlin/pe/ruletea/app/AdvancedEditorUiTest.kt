@@ -27,7 +27,8 @@ class AdvancedEditorUiTest {
         compose.onNodeWithTag("bulk-recolor").performScrollTo().performClick()
         compose.onNodeWithTag("bulk-hex").performScrollTo().performTextReplacement("#AABBCCDD")
         compose.onNodeWithTag("bulk-apply").assertIsNotEnabled()
-        compose.onNodeWithTag("bulk-hex").performTextReplacement("#12AB34").performImeAction()
+        compose.onNodeWithTag("bulk-hex").performTextReplacement("#12AB34")
+        compose.onNodeWithTag("bulk-hex").performImeAction()
         compose.onNodeWithTag("bulk-apply").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(SegmentEdit(color=0xFF12AB34),edit.get()) }
     }
@@ -41,7 +42,8 @@ class AdvancedEditorUiTest {
                 if(open) SlotOrderDialog(original,{open=false}) { result.set(it);open=false }
             }
         } }
-        compose.onNodeWithTag("order-destination").performTextReplacement("3").performImeAction()
+        compose.onNodeWithTag("order-destination").performTextReplacement("3")
+        compose.onNodeWithTag("order-destination").performImeAction()
         compose.onNodeWithTag("order-move").performClick()
         compose.runOnIdle { assertNull(result.get()) }
         compose.onNodeWithTag("order-apply").performClick()
