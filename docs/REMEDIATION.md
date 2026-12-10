@@ -64,3 +64,8 @@ Validación: `./gradlew buildEnvironment`, `./gradlew :core:engine:test :app:lin
 - Guardado explícito confirma biblioteca y elimina borrador en la misma transacción. Un borrador solo se restaura si su base coincide con el evento activo.
 - Respaldo JSON v1 de configuración, máximo 512 KiB y 20 eventos. Excluye credenciales, historial, fotos y referencias a fotos. Restauración aditiva con IDs nuevos, sin sobrescribir eventos. Usar selector de Android; no permisos adicionales.
 - Pruebas instrumentadas de restauración, borrador y límites. Pendiente primera ejecución.
+
+## Rendimiento (16–20)
+- Caché acotada StageAssets, texturas/miniaturas preparadas fuera de main para ambos escenarios. No se reciclan bitmaps compartidos.
+- Audio asíncrono con liberación ante cancelación. Botón de inicio espera textura; revelación conserva duración después de confirmar la escritura final.
+- Filtros memorizados y clave de textura independiente de opciones no visuales. Pruebas de caché y protocolo [PERFORMANCE-QA](PERFORMANCE-QA.md). Mediciones físicas de FPS, memoria, CPU y arranque pendientes.

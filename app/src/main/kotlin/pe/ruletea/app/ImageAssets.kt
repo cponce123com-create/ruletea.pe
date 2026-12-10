@@ -57,6 +57,7 @@ internal class ImageAssets(context: Context) {
             temporary.writeBytes(normalized)
             check(temporary.renameTo(destination)) { "No se pudo guardar la imagen" }
         } finally { temporary.delete() }
+        StageAssets.clear()
         return id
     }
     data class Cleanup(val deleted: Int,val bytes: Long,val failed: Int)
@@ -75,6 +76,7 @@ internal class ImageAssets(context: Context) {
                 if(file.delete()) { count++;bytes+=length } else failed++
             }
         }
+        if(count>0) StageAssets.clear()
         return Cleanup(count,bytes,failed)
     }
     fun load(id: String?, small: Boolean=false): Bitmap? {

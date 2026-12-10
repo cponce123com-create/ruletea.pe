@@ -8,6 +8,7 @@ import java.io.File
 
 internal class StageAudio private constructor(private val pool: SoundPool, private val files: List<File>) {
     private val ready=mutableSetOf<Int>()
+    private var closed=false
     private val click: Int
     private val chime: Int
     init {
@@ -15,12 +16,15 @@ internal class StageAudio private constructor(private val pool: SoundPool, priva
         click=pool.load(files[0].absolutePath,1)
         chime=pool.load(files[1].absolutePath,1)
     }
-    private fun play(id: Int, volume: Float) {
+    @Synchronized private fun play(id: Int, volume: Float) {
+        if(closed) return
         if(volume>0f && id!=0 && synchronized(ready) { id in ready }) runCatching { pool.play(id,volume,volume,1,0,1f) }
     }
     fun tick(volume: Float) = play(click,volume*0.48f)
     fun reveal(volume: Float) = play(chime,volume*0.65f)
-    fun close() {
+    @Synchronized fun close() {
+        if(closed) return
+        closed=true
         pool.setOnLoadCompleteListener(null)
         pool.release()
         files.forEach { it.delete() }

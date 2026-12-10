@@ -16,6 +16,7 @@ import android.view.Display
 import android.view.View
 import android.view.WindowManager
 import kotlin.math.min
+import kotlinx.coroutines.*
 
 /** Read-only snapshot. The presentation cannot start or select a round. */
 internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false)
@@ -90,6 +91,10 @@ private class PublicPresentation(context: Context,display: Display,private val s
 private class PublicStageView(context: Context,private val settings: ShowSettings): View(context) {
     private val assets=ImageAssets(context)
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val bold=Typeface.create("sans-serif",Typeface.BOLD)
+    private var work: CoroutineScope?=null
+    private var textureJob: Job?=null
+    private var photoJob: Job?=null
     private var frame=ExternalFrame()
     private var renderer: WheelRenderer?=null
     private var photo: Bitmap?=null
@@ -101,6 +106,12 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     private var panelY=0f
     private var panelWidth=0f
     private var panelHeight=0f
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        work=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+        if(width>0 && height>0) prepareWheel()
+        loadPhoto(photoId)
+    }
     override fun onSizeChanged(w: Int,h: Int,oldw: Int,oldh: Int) {
         super.onSizeChanged(w,h,oldw,oldh)
         val wide=w>=h
@@ -112,23 +123,46 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         panelY=if(wide) h*0.5f else h*0.78f
         panelWidth=if(wide) w*0.35f else w*0.9f
         panelHeight=if(wide) h*0.94f else h*0.36f
-        val bitmap=createWheelBitmap(settings,diameter.toInt().coerceIn(1,settings.graphics.textureLimit),assets)
-        renderer=WheelRenderer(settings,bitmap,centerX,centerY,diameter/2f)
+        prepareWheel()
+    }
+    private fun prepareWheel() {
+        textureJob?.cancel()
+        renderer=null
+        if(diameter<=0f) return
+        val key=StageAssets.wheelKey(settings,diameter.toInt())
+        val x=centerX; val y=centerY; val radius=diameter/2f
+        textureJob=work?.launch {
+            val bitmap=withContext(Dispatchers.IO) {
+                try { StageAssets.wheel(context.applicationContext,settings,key) }
+                catch(e: CancellationException) { throw e }
+                catch(_: Exception) { null }
+            }
+            if(bitmap!=null) renderer=WheelRenderer(settings,bitmap,x,y,radius)
+            invalidate()
+        }
+    }
+    private fun loadPhoto(id: String?) {
+        photoJob?.cancel()
+        photo=null
+        if(id==null) return
+        photoJob=work?.launch {
+            val loaded=withContext(Dispatchers.IO) { StageAssets.photo(assets,id) }
+            if(photoId==id) { photo=loaded;invalidate() }
+        }
     }
     fun update(value: ExternalFrame) {
         frame=value
         val next=value.selected?.let { settings.wheel.segments.getOrNull(it)?.imageId }
         if(next!=photoId) {
-            photo=null
             photoId=next
-            photo=assets.load(next)
+            loadPhoto(next)
         }
         postInvalidateOnAnimation()
     }
     private fun label(canvas: Canvas,value: String,x: Float,y: Float,nominal: Float,color: Int) {
         paint.style=Paint.Style.FILL
         paint.color=color
-        paint.typeface=Typeface.create("sans-serif",Typeface.BOLD)
+        paint.typeface=bold
         paint.textAlign=Paint.Align.CENTER
         paint.textSize=nominal.coerceAtLeast(8f)
         val length=paint.measureText(value)
@@ -138,9 +172,8 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawColor(settings.theme.dark.toInt())
-        val view=renderer ?: return
         val accent=settings.theme.accent.toInt()
-        view.draw(canvas,frame.angle,frame.selected,frame.moving)
+        renderer?.draw(canvas,frame.angle,frame.selected,frame.moving)
         val titleSize=panelHeight*0.073f
         label(canvas,"RULETEA.PE",panelX,panelY-panelHeight*0.37f,titleSize,accent)
         label(canvas,settings.wheel.title,panelX,panelY-panelHeight*0.23f,titleSize*0.95f,android.graphics.Color.WHITE)
@@ -161,8 +194,9 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         }
     }
     override fun onDetachedFromWindow() {
+        work?.cancel();work=null
         renderer=null
-        photo=null;photoId=null
+        photo=null
         super.onDetachedFromWindow()
     }
 }

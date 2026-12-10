@@ -8,8 +8,14 @@ import android.graphics.SweepGradient
 import android.graphics.Shader
 import android.graphics.RectF
 import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -21,17 +27,44 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.*
 
-/** The static wheel surface is rasterized only when its size or configuration changes. */
+/** Cache key contains only texture inputs; wheel position is read by the draw phase. */
 @Composable
-internal fun WheelArtwork(settings: ShowSettings, angle: ()->Float, moving: ()->Boolean, modifier: Modifier, selected: ()->Int?={null}) {
-    val context=LocalContext.current
-    val assets=remember(context) { ImageAssets(context) }
-    Box(modifier.drawWithCache {
-        val diameter=(min(size.width,size.height)*0.80f).roundToInt().coerceAtLeast(1)
-        val bitmap=createWheelBitmap(settings,diameter.coerceAtMost(settings.graphics.textureLimit),assets)
-        val renderer=WheelRenderer(settings,bitmap,size.width/2,size.height/2,diameter/2f)
-        onDrawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas,angle(),selected(),moving()) } }
-    })
+internal fun WheelArtwork(
+    settings: ShowSettings, angle: ()->Float, moving: ()->Boolean, modifier: Modifier,
+    selected: ()->Int?={null}, onReady: (Boolean)->Unit={}
+) {
+    val context=LocalContext.current.applicationContext
+    var dimensions by remember { mutableStateOf(IntSize.Zero) }
+    val diameter=(min(dimensions.width,dimensions.height)*0.80f).roundToInt().coerceAtLeast(1)
+    val textureKey=remember(settings.wheel.segments,settings.theme,settings.finish,settings.graphics,diameter) {
+        StageAssets.wheelKey(settings,diameter)
+    }
+    val prepared by key(textureKey,dimensions==IntSize.Zero) {
+        produceState<Result<Bitmap>?>(null) {
+            if(dimensions.width>0 && dimensions.height>0) {
+                value=withContext(Dispatchers.IO) {
+                    try { Result.success(StageAssets.wheel(context,settings,textureKey)) }
+                    catch(e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch(e: Exception) { Result.failure(e) }
+                }
+            }
+        }
+    }
+    val bitmap=prepared?.getOrNull()
+    val callback by rememberUpdatedState(onReady)
+    LaunchedEffect(bitmap) { callback(bitmap!=null) }
+    Box(modifier.onSizeChanged { dimensions=it },contentAlignment=Alignment.Center) {
+        if(bitmap==null) {
+            if(prepared?.isFailure==true) Text("No se pudo preparar la ruleta")
+            else CircularProgressIndicator()
+        } else {
+            Box(Modifier.fillMaxSize().drawWithCache {
+                val actualDiameter=(min(size.width,size.height)*0.80f).coerceAtLeast(1f)
+                val renderer=WheelRenderer(settings,bitmap,size.width/2,size.height/2,actualDiameter/2f)
+                onDrawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas,angle(),selected(),moving()) } }
+            })
+        }
+    }
 }
 
 internal fun createWheelBitmap(settings: ShowSettings, diameter: Int, assets: ImageAssets): Bitmap {
@@ -61,7 +94,7 @@ internal fun createWheelBitmap(settings: ShowSettings, diameter: Int, assets: Im
         paint.textAlign=Paint.Align.RIGHT
         paint.isFakeBoldText=true
         paint.textSize=min(r*0.115f,r*0.49f*step*PI.toFloat()/180f)
-        val thumbnail=if(step>=10f) assets.load(segment.imageId,small=true) else null
+        val thumbnail=if(step>=10f) StageAssets.photo(assets,segment.imageId,small=true) else null
         val available=if(thumbnail!=null) r*0.30f else r*0.57f
         if(paint.measureText(segment.label)>available) paint.textSize*=available/paint.measureText(segment.label)
         paint.setShadowLayer(1.5f,0f,1f,android.graphics.Color.BLACK)
@@ -74,7 +107,6 @@ internal fun createWheelBitmap(settings: ShowSettings, diameter: Int, assets: Im
             val width=thumbnail.width*ratio; val height=thumbnail.height*ratio
             paint.isFilterBitmap=true
             canvas.drawBitmap(thumbnail,null,RectF(x-width/2,c-height/2,x+width/2,c+height/2),paint)
-            thumbnail.recycle()
         }
         canvas.restore()
     }

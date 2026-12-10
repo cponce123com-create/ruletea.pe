@@ -45,3 +45,9 @@ AGP 9.2.1 con Kotlin integrado y KGP 2.4.21; Gradle 9.4.1, JDK 17. Inventario de
 
 ### ADR-07: Studio state and explicit saves (v0.10)
 StudioViewModel owns the saved event library, navigation, history and operation state as StateFlow. StudioRepository centralizes IO, PIN adapter, export, images and round persistence. MainActivity handles authentication session, launchers and window policy; it no longer serializes or opens files. The editable draft remains local to AdminScreen for now (process-death draft restoration is task 12). Explicit saves are durable commits on IO because a confirmation must reflect disk persistence; a stage opens only after success. Storage errors are mapped to fixed user messages without leaking exception contents. A failed final journal write does not publish a confirmed winner or allow another round. More granular ViewModels are deferred until the state of each section actually requires independent lifetimes.
+
+### ADR-08: borrador y respaldo (v0.11)
+El borrador de edición del evento activo incluye la base y valor editado; se guarda en segundo plano mediante la revisión monotónica y Mutex del ViewModel. El guardado explícito confirma biblioteca y elimina el borrador en una sola escritura. La pérdida del proceso antes de la última confirmación puede perder esa edición. Los respaldos JSON v1 son portables de configuración, no restauran imágenes, historial ni credenciales; límite 512 KiB/20 eventos e importación aditiva con IDs nuevos.
+
+### ADR-09: recursos de presentación
+StageAssets concentra texturas y fotos en LRU de 24 + 8 MiB; preparación en IO y uso de referencias no recicladas por renderers. La UI muestra preparación y deshabilita el inicio hasta cargar textura. Audio con vida útil de coroutine y liberación no cancelable. El presupuesto de caché no equivale al total de memoria del proceso. Ver PERFORMANCE-QA.md.

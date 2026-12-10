@@ -72,7 +72,7 @@ internal fun AdminScreen(
     var status by remember(settings.id) { mutableStateOf("") }
     var query by remember(settings.id) { mutableStateOf("") }
     var onlyCurrent by remember { mutableStateOf(true) }
-    val currentHistory=history.filter { it.eventId==settings.id }
+    val currentHistory=remember(history,settings.id) { history.filter { it.eventId==settings.id } }
     val visibleHistory=if(onlyCurrent) currentHistory else history
     val valid=title.isNotBlank() && title.trim().length<=80 && slots.size in 2..60 && slots.all { it.label.isNotBlank() && it.label.trim().length<=40 }
     fun draft()=ShowSettings(WheelConfig(title.trim().ifBlank { settings.wheel.title },slots.map { Segment(it.label.trim(),it.color,it.imageId) },seconds.roundToInt()),
@@ -91,7 +91,7 @@ internal fun AdminScreen(
         reducedMotion=settings.reducedMotion;volume=settings.volume;externalDisplay=settings.externalDisplay
         cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;status="";onDraftChange(settings,null)
     }
-    val filtered=slots.withIndex().filter { (i,s) -> query.isBlank() || s.label.contains(query.trim(),ignoreCase=true) || (i+1).toString()==query.trim() }
+    val filtered=remember(slots,query) { slots.withIndex().filter { (i,s) -> query.isBlank() || s.label.contains(query.trim(),ignoreCase=true) || (i+1).toString()==query.trim() } }
     val homeScroll=rememberLazyListState()
     val editorScroll=rememberLazyListState()
     val settingsScroll=rememberLazyListState()
