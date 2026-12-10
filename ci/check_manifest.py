@@ -20,9 +20,16 @@ def validate(path):
         raise ValueError("Missing data extraction rules")
     allowed_permission=PACKAGE+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
     allowed_permissions={allowed_permission,"android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE"}
+    seen_permissions=set()
     for node in root:
-        if node.tag.startswith("uses-permission") and attr(node,"name") not in allowed_permissions:
-            raise ValueError("Unexpected permission: "+str(attr(node,"name")))
+        if not node.tag.startswith("uses-permission"):
+            continue
+        name=attr(node,"name")
+        if name not in allowed_permissions or name in seen_permissions:
+            raise ValueError("Unexpected or duplicate permission: "+str(name))
+        seen_permissions.add(name)
+    if not {"android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE"}<=seen_permissions:
+        raise ValueError("Missing required local control permissions")
     signature=root.findall("permission")
     if any(attr(node,"name")!=allowed_permission or attr(node,"protectionLevel")!="signature" for node in signature):
         raise ValueError("Unexpected declared permission")
