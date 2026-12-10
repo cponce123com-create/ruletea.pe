@@ -39,10 +39,10 @@ private data class DraftSlot(val label:String,val color:Long,val key:String=UUID
 @Composable
 internal fun AdminScreen(
     library: EventLibrary, history: List<ResultEntry>, pins: PinStore,
-    save: (EventLibrary)->Unit, open: ()->Unit, lock: ()->Unit,
+    save: (EventLibrary)->Unit, open: (EventLibrary)->Unit, lock: ()->Unit,
     export: (List<ResultEntry>)->Unit, exportStatus: String,
     pickImage: (Int)->Unit, imageStatus: String, cleanupImages: ()->Unit, journalStatus: String,
-    page: StudioPage, navigate: (StudioPage)->Unit
+    page: StudioPage, navigate: (StudioPage)->Unit, saveBusy: Boolean=false, saveStatus: String=""
 ) {
     val settings=library.active
     var title by remember(settings.id) { mutableStateOf(settings.wheel.title) }
@@ -269,7 +269,7 @@ internal fun AdminScreen(
                         item("security") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.9.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.10.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }
@@ -294,18 +294,19 @@ internal fun AdminScreen(
                     }
                 }
             }
+            if(saveStatus.startsWith("No se pudo")) Text(saveStatus,Modifier.fillMaxWidth().padding(horizontal=16.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error)
             Surface(color=StudioPanel) {
                 Column(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                    if(dirty || status.isNotEmpty()) {
+                    if(dirty || status.isNotEmpty() || saveStatus.isNotEmpty()) {
                         Row(verticalAlignment=Alignment.CenterVertically) {
-                            Text(if(!valid) "Completa la configuración" else if(dirty) "Cambios sin guardar" else status,
+                            Text(if(!valid) "Completa la configuración" else if(dirty) "Cambios sin guardar" else if(saveStatus.isNotEmpty()) saveStatus else status,
                                 Modifier.weight(1f),style=MaterialTheme.typography.labelMedium,color=if(!valid) MaterialTheme.colorScheme.error else if(dirty) StudioGold else StudioTeal)
                             if(dirty) TextButton(onClick={discardDialog=true},contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)) { Text("Descartar") }
                         }
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick={save(persist());status="Configuración guardada"},enabled=valid && dirty,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("studio-save"),shape=RoundedCornerShape(12.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Guardar",fontSize=13.sp) }
-                        Button(onClick={save(persist());open()},enabled=valid && journalStatus.isBlank(),modifier=Modifier.weight(1.5f).heightIn(min=48.dp).testTag("studio-launch"),shape=RoundedCornerShape(12.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Abrir escenario",fontSize=13.sp,maxLines=1) }
+                        OutlinedButton(onClick={save(persist())},enabled=valid && dirty,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("studio-save"),shape=RoundedCornerShape(12.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Guardar",fontSize=13.sp) }
+                        Button(onClick={open(persist())},enabled=valid && journalStatus.isBlank(),modifier=Modifier.weight(1.5f).heightIn(min=48.dp).testTag("studio-launch"),shape=RoundedCornerShape(12.dp),contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Abrir escenario",fontSize=13.sp,maxLines=1) }
                     }
                 }
             }
@@ -318,6 +319,7 @@ internal fun AdminScreen(
             }
         }
     }
+    if(saveBusy) AlertDialog(onDismissRequest={},properties=androidx.compose.ui.window.DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false),title={Text("Guardando configuración")},text={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){CircularProgressIndicator(Modifier.size(28.dp));Text("Confirmando almacenamiento local…")}},confirmButton={})
     if(discardDialog) ConfirmStudio("Descartar cambios","Se restaurará la última configuración guardada.","Descartar",{discardDialog=false},{reset();discardDialog=false})
     if(lockDialog) ConfirmStudio("Bloquear administrador","Los cambios sin guardar se perderán.","Bloquear",{lockDialog=false},{lockDialog=false;lock()})
     if(cleanupDialog) ConfirmStudio("Liberar espacio","Solo se eliminarán miniaturas internas sin referencias. Las fotografías originales no se modifican.","Liberar",{cleanupDialog=false},{cleanupDialog=false;cleanupImages()})

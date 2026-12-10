@@ -1,4 +1,9 @@
 # Ruletea.pe
+## v0.10.0 — remediación (en validación)
+- [Plan de remediación](REMEDIATION.md): inventario OSV con orígenes, actualización coordinada de herramientas y arquitectura StudioRepository/StudioViewModel.
+- Guardado explícito y lanzamiento confirmados fuera del hilo principal; no presentar un resultado confirmado si el registro falla.
+- Pendiente nueva resolución de dependencias, CI y pruebas de emulador.
+
 ## v0.9.0 — seguridad y calidad
 - Migración compatible del PIN a AES-GCM/Android Keystore y bloqueo ante corrupción.
 - Límites de dominio y puerto de repositorio, preparación independiente de rondas.

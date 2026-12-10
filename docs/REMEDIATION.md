@@ -22,3 +22,10 @@ Origen: https://github.com/cponce123com-create/ruletea.pe/actions/runs/486486904
 `./gradlew -I ci/dependencies.init.gradle writeResolvedDependencies`
 `python3 ci/scan_dependencies.py build/security/resolved-dependencies.tsv`
 `./gradlew :app:connectedDebugAndroidTest`
+
+## Tareas 06–10: arquitectura incremental
+- StudioRepository: unifica acceso a archivos/preferencias, operaciones IO y mensajes técnicos constantes.
+- StudioViewModel + StateFlow: biblioteca persistida, historial, navegación, guardado, importación, limpieza y exportación; una sola fuente de estado para el administrador.
+- MainActivity: sesión de acceso, resultado de selectores y ventana. No mantiene la biblioteca en remember ni serializa JSON.
+- Guardar/abrir escenario: confirmación durable en IO; error conserva borrador mientras la pantalla permanece abierta. No publicar un ganador como confirmado si falla el registro final.
+- Prueba instrumentada de adaptador y recuperación. Los borradores ante proceso muerto y ViewModels por sección siguen pendientes; no se afirma finalizada la fase 2 hasta validar el nuevo CI.

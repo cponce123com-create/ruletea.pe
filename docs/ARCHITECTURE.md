@@ -42,3 +42,6 @@ Sin pagos, cuentas, red de aplicación ni auditoría certificada. El historial l
 
 ## Actualización v0.10
 AGP 9.2.1 con Kotlin integrado y KGP 2.4.21; Gradle 9.4.1, JDK 17. Inventario de componentes con procedencia por configuración. Véase [remediación](REMEDIATION.md).
+
+### ADR-07: Studio state and explicit saves (v0.10)
+StudioViewModel owns the saved event library, navigation, history and operation state as StateFlow. StudioRepository centralizes IO, PIN adapter, export, images and round persistence. MainActivity handles authentication session, launchers and window policy; it no longer serializes or opens files. The editable draft remains local to AdminScreen for now (process-death draft restoration is task 12). Explicit saves are durable commits on IO because a confirmation must reflect disk persistence; a stage opens only after success. Storage errors are mapped to fixed user messages without leaking exception contents. A failed final journal write does not publish a confirmed winner or allow another round. More granular ViewModels are deferred until the state of each section actually requires independent lifetimes.

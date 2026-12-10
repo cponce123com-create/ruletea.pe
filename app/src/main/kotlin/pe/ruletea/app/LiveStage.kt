@@ -70,7 +70,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     LaunchedEffect(external) {
         val controller=external ?: return@LaunchedEffect
         snapshotFlow {
-            ExternalFrame(angle,if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,spinning)
+            ExternalFrame(angle,if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,spinning)
         }.collect { controller.update(it) }
     }
     LaunchedEffect(round) {
@@ -115,9 +115,16 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 lastStep=tick
             }
             if(frame.phase.ordinal>=ShowPhase.REVEAL.ordinal && !revealed) {
-                angle=target%360f
                 val persisted=latestFinish(id)
-                if(!persisted) storageError="No se pudo confirmar el cierre de la ronda. Vuelve al administrador."
+                if(!persisted) {
+                    storageError="No se pudo confirmar el cierre de la ronda. Vuelve al administrador."
+                    angle=initial%360f
+                    phase=ShowPhase.COMPLETE
+                    countdown=0
+                    running=false
+                    return@LaunchedEffect
+                }
+                angle=target%360f
                 selectedIndex=selected
                 revealed=true
                 if(frame.phase==ShowPhase.REVEAL && latestForeground()) audio?.reveal(settings.volume/100f)
@@ -138,7 +145,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                     Text(config.title,style=if(compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
                     Text("DEMOSTRACIÓN GRATUITA",style=MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.height(6.dp))
-                    Text(if(!running && result==null) "ESCENARIO LISTO" else phase.caption(),style=MaterialTheme.typography.labelLarge,color=Color(theme.accent),textAlign=TextAlign.Center)
+                    Text(if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(!running && result==null) "ESCENARIO LISTO" else phase.caption(),style=MaterialTheme.typography.labelLarge,color=Color(theme.accent),textAlign=TextAlign.Center)
                     if(countdown>0) Text(countdown.toString().padStart(2,'0'),style=if(compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,color=Color(theme.accent))
                     if(result!=null) ResultPresentation(settings,result,selectedIndex?.let { config.segments[it].imageId },compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f})
                     if(!running) {
