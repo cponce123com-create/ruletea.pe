@@ -1,4 +1,11 @@
 # Ruletea.pe
+## v0.9.0 — seguridad y calidad
+- Migración compatible del PIN a AES-GCM/Android Keystore y bloqueo ante corrupción.
+- Límites de dominio y puerto de repositorio, preparación independiente de rondas.
+- Gradle Wrapper verificado, JaCoCo, SAST, OSV, validación de manifiesto y workflow instrumentado.
+- [Arquitectura y decisiones](ARCHITECTURE.md) y [política de seguridad](../SECURITY.md).
+- Pendiente confirmar primera ejecución de los nuevos controles y QA física.
+
 ## v0.8.0 — Studio UI
 - Administrador rediseñado con Inicio, Ruleta, Ajustes e Historial; acciones persistentes, buscador y editor contextual, navegación, tarjetas uniformes, PIN renovado e icono de aplicación.
 - Paleta administrativa independiente del tema del escenario; mantiene todas las funciones anteriores.

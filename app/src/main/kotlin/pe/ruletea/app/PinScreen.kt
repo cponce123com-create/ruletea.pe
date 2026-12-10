@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -73,7 +74,7 @@ internal fun PinScreen(store: PinStore, unlock: ()->Unit) {
 @Composable
 internal fun PinField(value: String, change: (String)->Unit, label: String, enabled: Boolean=true) {
     OutlinedTextField(value,{ change(it.filter { c -> c in '0'..'9' }.take(10)) },label={Text(label)},enabled=enabled,
-        modifier=Modifier.fillMaxWidth(),singleLine=true,visualTransformation=PasswordVisualTransformation(),
+        modifier=Modifier.fillMaxWidth().testTag("pin-field-"+label),singleLine=true,visualTransformation=PasswordVisualTransformation(),
         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.NumberPassword))
 }
 

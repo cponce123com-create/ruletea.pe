@@ -1,0 +1,37 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
+// Capture versions actually selected by Gradle, including transitives and plugin classpaths.
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    root.tasks.register("writeResolvedDependencies") {
+        doLast {
+            def coordinates = new TreeSet<String>()
+            def inspect = { configuration ->
+                if (configuration == null || !configuration.canBeResolved) return
+                def result = configuration.incoming.resolutionResult
+                if (result.allDependencies.any { it instanceof UnresolvedDependencyResult }) {
+                    throw new GradleException("Unresolved dependencies in " + configuration.name)
+                }
+                result.allComponents.each { component ->
+                    def id = component.id
+                    if (id instanceof ModuleComponentIdentifier) {
+                        coordinates.add(id.group + "\t" + id.module + "\t" + id.version)
+                    }
+                }
+            }
+            root.allprojects.each { project ->
+                ["debugRuntimeClasspath","releaseRuntimeClasspath","debugAndroidTestRuntimeClasspath",
+                 "runtimeClasspath","testRuntimeClasspath","jacocoAgent","jacocoAnt"].each { name ->
+                    inspect(project.configurations.findByName(name))
+                }
+                inspect(project.buildscript.configurations.findByName("classpath"))
+            }
+            if (coordinates.isEmpty()) throw new GradleException("Empty dependency inventory")
+            def output = new File(root.rootDir, "build/security/resolved-dependencies.tsv")
+            output.parentFile.mkdirs()
+            output.setText(coordinates.join("\n") + "\n", "UTF-8")
+            println("Resolved dependency coordinates: " + coordinates.size())
+        }
+    }
+}

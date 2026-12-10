@@ -1,16 +1,45 @@
 # Ruletea.pe
-Estudio Android para demostraciones de ruleta y sorteos gratuitos.
 
-## v0.8.0
-Interfaz Studio rediseñada: cuatro pestañas, dashboard, búsqueda y edición contextual de casillas, selectores compactos, acceso por PIN y acciones permanentes. [QA visual](docs/UI-QA.md).
+[![Android CI](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/android.yml/badge.svg)](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/android.yml)
+[![Instrumented tests](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/instrumented.yml/badge.svg)](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/instrumented.yml)
+[![Coverage gate: 70% line](https://img.shields.io/badge/coverage%20gate-70%25%20lines-blue)](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/android.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-## Funciones
-Administrador local con PIN, hasta 20 eventos, 2–60 casillas, temas, imágenes y limpieza de miniaturas. Rueda con geometría cilíndrica proyectada, perfiles gráficos, seis fases, audio y salida Android Presentation. Historial local con ID de ronda, recuperación de resultado preseleccionado tras interrupción y CSV con estado.
+Estudio Android offline para demostraciones de ruleta y sorteos gratuitos. Sin pagos ni apuestas.
+
+## v0.9.0
+Interfaz Studio (Inicio, Ruleta, Ajustes, Historial), biblioteca de hasta 20 eventos, 2–60 casillas, imágenes, temas, cámaras y materiales, audio, seis fases, salida Android Presentation, CSV e historial recuperable. PIN administrativo cifrado con Keystore; migración de credenciales anteriores sin pedir un PIN nuevo. El acceso se bloquea si no puede autenticarse el almacenamiento.
+
+## Arquitectura
+- `app`: Compose, ciclo de vida, persistencia, Keystore, recursos y presentación.
+- `core/engine`: dominio JVM, selección uniforme con SecureRandom, cronología, límites, preparación de ronda y contrato de repositorio.
+- `ci`: reglas de seguridad, inventario de dependencias, validación y ejecución reproducible.
+[Arquitectura y ADR](docs/ARCHITECTURE.md).
 
 ## Compilar y verificar
-Java 17, Gradle 8.9, Android SDK 35:
-`gradle :core:engine:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest`
-Con dispositivo o emulador conectado: `gradle :app:connectedDebugAndroidTest`.
-CI publica el APK de depuración tras las verificaciones; compilar pruebas instrumentadas no equivale a ejecutarlas.
-No incluye pagos ni apuestas. El historial no es inviolable; RECOVERED significa que se conservó el resultado de una presentación interrumpida. No hay recuperación remota del PIN.
-[Plan de trabajo](docs/ROADMAP.md)
+Java 17, Android SDK 35, build-tools 35.0.0. Gradle Wrapper 8.9 versionado con checksum oficial.
+```bash
+./gradlew :core:engine:test :app:lintDebug :app:assembleDebug
+./gradlew :core:engine:jacocoTestReport :core:engine:jacocoTestCoverageVerification
+./gradlew :app:assembleDebugAndroidTest
+# Con emulador o teléfono conectado:
+./gradlew :app:connectedDebugAndroidTest
+```
+En Windows usa `gradlew.bat`. Los informes JaCoCo HTML/XML quedan en `core/engine/build/reports/jacoco/test/`. El badge de cobertura indica el umbral exigido (70% de líneas del dominio), no un porcentaje medido. CI muestra la medición y conserva los informes.
+
+## Seguridad y CI
+```bash
+python3 -m unittest discover -s ci -p 'test_*.py'
+python3 -m pip install semgrep==1.189.0
+semgrep scan --config ci/semgrep.yml --error --strict --metrics=off app/src/main core/engine/src/main
+./gradlew -I ci/dependencies.init.gradle writeResolvedDependencies
+python3 ci/scan_dependencies.py build/security/resolved-dependencies.tsv
+```
+Android CI ejecuta tests JVM, cobertura, lint, APK debug, compilación instrumentada, validación del manifiesto de release y escaneos. El workflow instrumentado ejecuta tests en API 35 en PR y manualmente; requiere KVM. La generación del APK no implica que todos los jobs de seguridad/emulador estén aprobados. Consulta [Security](SECURITY.md).
+
+## Limitaciones
+Historial local acotado, no inviolable; RECOVERED conserva una selección de presentación interrumpida. PIN sin recuperación remota; pérdida de clave implica bloqueo. La rueda usa geometría proyectada Canvas, no motor GPU 3D. Pantallas compatibles con Android Presentation, sin Chromecast nativo. APK debug, no firmado para distribución final.
+
+[Roadmap](docs/ROADMAP.md) · [QA visual](docs/UI-QA.md) · [Contribuir](CONTRIBUTING.md) · [Licencia Apache-2.0](LICENSE)
+
+Los archivos del Gradle Wrapper conservan sus avisos originales; véase `gradle/wrapper/UPSTREAM-LICENSE.txt`.

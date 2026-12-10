@@ -18,3 +18,9 @@ Rediseño del administrador a partir de capturas reales de v0.7.0. Se mantiene e
 
 ## Decisiones
 Interfaz administrativa de fondo oscuro independiente de la temática del escenario, navegación inferior de cuatro destinos, listado diferido de casillas/resultados, edición contextual, ajustes agrupados y acciones persistentes. El estilo del escenario público conserva su configuración.
+
+## Regresión v0.9.0
+- Actualizar desde v0.8 con PIN configurado y verificar el mismo PIN. No borrar datos para hacer la prueba.
+- Bloqueo tras cinco intentos y cierre/reapertura; cambio de PIN y verificación tras reinicio.
+- Comprobar que la pantalla de carga inicial no congela el dispositivo y que no aparece un PIN nuevo si faltan las credenciales cifradas.
+- Ejecutar tests instrumentados de Keystore, navegación, buscador, migración y corrupción; revisar informes de Actions.

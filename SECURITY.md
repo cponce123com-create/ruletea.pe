@@ -1,0 +1,18 @@
+# Política de seguridad
+
+## Alcance
+Ruletea.pe es una demo gratuita y offline. No gestiona dinero, pagos, apuestas ni cuentas remotas. El PIN protege el flujo administrativo normal; no convierte un teléfono comprometido en un entorno de confianza ni el historial en una auditoría inviolable.
+
+## Reportar una vulnerabilidad
+Usa el canal privado de GitHub: https://github.com/cponce123com-create/ruletea.pe/security/advisories/new
+Si el mantenedor aún no ha habilitado los informes privados, abre una incidencia **sin detalles explotables ni datos personales** solicitando un canal privado. No publiques PIN, archivos de preferencias, claves ni registros de usuarios. Indica versión, impacto, pasos reproducibles con datos ficticios y una propuesta de mitigación si la tienes. El mantenedor debe habilitar Private Vulnerability Reporting en Settings > Security antes de depender de ese canal.
+
+## Controles
+- PIN: PBKDF2-HMAC-SHA256 (210.000 iteraciones, sal aleatoria de 16 bytes), verificador cifrado con AES-256-GCM y clave Android Keystore; IV generado por el proveedor. Sin PIN en claro.
+- Migración de v0.8 y anteriores: escritura durable del nuevo verificador y eliminación lógica de campos legados en la misma transacción. No se promete borrado forense de copias previas.
+- Cinco intentos fallidos y bloqueo de 60 segundos persistente. Reloj local, susceptible a manipulación en dispositivos comprometidos.
+- Si falta la clave o el ciphertext no autentica, no se crean nuevas credenciales. No hay recuperación remota. El borrado de datos de Android es destructivo.
+- Sin permisos de red o almacenamiento amplio en el manifiesto propio; URI concedida por el selector. Backup deshabilitado y exclusiones para transferencia/backup en Android 12+.
+- Logs con códigos constantes, nunca PIN, sal, hash, ciphertext ni datos de eventos.
+- CI: reglas Semgrep locales, manifiesto fuente y combinado de release, JaCoCo y consulta OSV de coordenadas Maven resueltas. Una indisponibilidad del escaneo no equivale a aprobación.
+- Claves y firmas de release: nunca versionar keystores ni contraseñas. Los APK actuales son debug.

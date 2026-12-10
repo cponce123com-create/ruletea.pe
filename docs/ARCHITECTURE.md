@@ -1,0 +1,41 @@
+# Arquitectura y decisiones — v0.9.0
+
+## Límites
+```
+app (Android)
+  Compose: AdminScreen, LiveStage, PinScreen
+  Coordinación: MainActivity, dispatchers y ciclo de vida
+  Adaptadores: ShowStore (JSON/SharedPreferences), PinStore + PinVault
+  Recursos: ImageAssets, StageAudio, WheelRenderer, ExternalStage
+               |
+               v
+core/engine (Kotlin/JVM, sin Android)
+  WheelConfig / Segment / EventLimits
+  WheelSelector -> WheelEngine (SecureRandom)
+  PrepareRound -> PreparedRound / RoundRecord
+  RoundRepository (puerto) / RoundLedger
+  PinAttemptState / AdminPin
+  ShowTiming / PresentationTimeline / WheelProjection / AssetRules
+```
+La UI no decide resultados. PrepareRound obtiene un índice y construye un registro; el repositorio confirma su persistencia antes de la animación. La pantalla externa consume un snapshot de solo lectura. La variante de selección se abstrae con WheelSelector; el motor por defecto sigue siendo uniforme y no existe selector configurable desde el admin. No introducir variantes que impliquen pagos/apuestas o manipulación de resultados.
+
+### ADR-01: Keystore
+AES-GCM con clave local del sistema, manteniendo PBKDF2 y migrando el formato anterior. Se evita agregar AndroidX Security Crypto y dependencias de ejecución. La clave puede estar respaldada por hardware según el dispositivo; no se garantiza. No se guarda el PIN original. Error de clave/ciphertext: bloquear, sin reset implícito.
+
+### ADR-02: preferencias y durabilidad
+apply() para cambios normales de configuración; commit() justificado exclusivamente para migración/credenciales/contador de intentos, inicialización durable, confirmación antes de borrar miniaturas y transición del registro antes de presentar una ronda. Todas esas rutas se invocan desde Dispatchers.IO en la app. Las pruebas pueden usar commit() para verificar persistencia. Un fallo de commit() puede modificar memoria aunque no disco; se cierra el acceso o se impiden nuevas rondas. Datos malformados: conservarlos y bloquear las operaciones afectadas; no sobrescribir con datos demo. El historial visible se limita a 100 resultados.
+
+### ADR-03: Room, no todavía
+Con 20 eventos, hasta 60 casillas por evento y 100 registros, JSON acotado es suficiente para la demo. Room aportaría transacciones, consultas, índices y migraciones, a cambio de esquema/KSP y dependencia. Considerarlo si se amplía el límite de historial, aparecen consultas complejas, varios escritores o inventario relacional. Migración futura: copiar en transacción, validar cantidades e IDs, conservar origen hasta confirmar. No realizarla sin pruebas de upgrade.
+
+### ADR-04: DI incremental
+Inyección manual por constructor: PinStore recibe Context/nombre de preferencias/alias para tests; ShowStore recibe SharedPreferences; PrepareRound recibe WheelSelector; RoundRepository separa contrato de implementación. No se incorpora Hilt/Koin. Próxima extracción si crecen pantallas: ViewModel/StateFlow y repositorios de eventos e imágenes con interfaces específicas. Se preserva el paquete actual para evitar un refactor masivo.
+
+### ADR-05: rendimiento
+La carga inicial, Keystore, recuperación y lecturas del historial en flujos de escritura, importación/limpieza de imágenes, exportación y miniaturas de UI se ejecutan en IO. Persistencia normal usa apply(), pero la serialización acotada de eventos aún ocurre en UI. La generación de textura de la rueda y creación de audio aún pueden hacer trabajo en main; medir con StrictMode/Perfetto y trasladar a un caché de preparación si se observa jank. Evitar liberar bitmaps mientras otra pantalla los dibuja. El renderer es Canvas con proyección, no OpenGL.
+
+### ADR-06: verificaciones
+Gradle Wrapper 8.9 oficial, SHA-256 fijado de distribución y JAR; acciones fijadas a commit. JaCoCo core/engine, 70% de líneas como umbral inicial, no cobertura UI. Semgrep con reglas locales de alcance limitado y OSV sobre coordenadas Maven efectivamente resueltas, incluidas transitivas de configuraciones seleccionadas y classpaths de buildscript que expone Gradle; no garantiza cobertura de todas las herramientas, plugins o vulnerabilidades. Sin telemetría de Semgrep; OSV recibe solo coordenadas de dependencias. Escaneo sin resultado no es aprobado. Tests instrumentados en runner API 35/KVM; si el entorno no dispone de KVM o imagen, la ejecución falla con diagnóstico, nunca se confunde con un test aprobado.
+
+## Límites operativos
+Sin pagos, cuentas, red de aplicación ni auditoría certificada. El historial local se puede alterar en un dispositivo comprometido. PIN sin recuperación remota; no se garantiza restauración tras pérdida de la clave. No hay firma de producción configurada. Pendientes: medir rendimiento, ejecutar QA en teléfonos y pantalla externa, revisar dependencias/AGP y considerar Room cuando se justifique.
