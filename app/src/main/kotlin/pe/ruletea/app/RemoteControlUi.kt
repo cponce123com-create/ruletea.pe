@@ -179,7 +179,7 @@ internal fun RemoteCommandPanel(state: HostControlState,pending: Boolean,send: (
         Text(when { state.running -> "Ronda en curso";state.paused -> "En pausa";state.ready -> "Listo para iniciar";else -> "Preparando escenario" },
             style=MaterialTheme.typography.titleLarge,color=StudioGold)
         Button(onClick={send(RemoteAction.START)},enabled=state.ready && !state.running && !state.paused && !pending,
-            modifier=Modifier.fillMaxWidth().heightIn(min=56.dp).testTag("remote-start")){Text("Iniciar demostración")}
+            modifier=Modifier.fillMaxWidth().heightIn(min=56.dp).testTag("remote-start")){Text("Girar ruleta")}
         OutlinedButton(onClick={send(if(state.paused) RemoteAction.RESUME_STARTS else RemoteAction.PAUSE_STARTS)},enabled=!pending,
             modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("remote-pause")){Text(if(state.paused) "Permitir nuevos giros" else "Pausar nuevos giros")}
         OutlinedButton(onClick={send(if(state.muted) RemoteAction.UNMUTE else RemoteAction.MUTE)},enabled=!pending,

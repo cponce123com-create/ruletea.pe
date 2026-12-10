@@ -355,7 +355,7 @@ internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhas
                 if(branding.sponsor.isNotBlank()) Text("Patrocina: "+branding.sponsor,color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
                 Text(settings.wheel.title,color=text,style=if(compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,modifier=Modifier.semantics { heading() })
-                Text("DEMOSTRACIÓN GRATUITA",color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall)
+                Text("RULETA DE PREMIOS",color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall)
                 HorizontalDivider(color=accent.copy(alpha=.20f))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                     repeat(6) { step ->
@@ -378,7 +378,7 @@ internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhas
                     if(settings.mix.narration && !narrationReady) Text("Voz local española no disponible o en preparación",
                         color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
                     Button(onClick=start,enabled=error==null && wheelReady && !startsPaused,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-start"),
-                        contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text("Iniciar demostración",textAlign=TextAlign.Center) }
+                        contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text("Girar ruleta",textAlign=TextAlign.Center) }
                     OutlinedButton(onClick=exit,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-exit"),
                         contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text("Volver al administrador",textAlign=TextAlign.Center) }
                 }

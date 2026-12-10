@@ -293,17 +293,27 @@ internal fun AdminScreen(
                                 color=if(bulkMode && slot.key in selectedKeys) StudioRaised else StudioPanel,
                                 border=androidx.compose.foundation.BorderStroke(1.dp,if(bulkMode && slot.key in selectedKeys) StudioGold else StudioLine)
                             ) {
-                                Row(Modifier.padding(horizontal=12.dp,vertical=9.dp).heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                    Box(Modifier.size(34.dp).background(Color(slot.color),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) {
-                                        if(slot.imageId!=null) AssetThumbnail(slot.imageId,Modifier.size(28.dp),small=true)
-                                        else Text((index+1).toString(),fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color(StudioContrast.ink(slot.color)))
+                                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth().heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically,
+                                        horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                        Box(Modifier.size(34.dp).background(Color(slot.color),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) {
+                                            if(slot.imageId!=null) AssetThumbnail(slot.imageId,Modifier.size(28.dp),small=true)
+                                            else Text((index+1).toString(),fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color(StudioContrast.ink(slot.color)))
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text("Casilla "+(index+1).toString().padStart(2,'0'),style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.Bold)
+                                            Text(if(slot.imageId!=null) "Con fotografía" else "Sin fotografía",style=MaterialTheme.typography.labelSmall,color=StudioMuted)
+                                        }
+                                        if(bulkMode) Checkbox(slot.key in selectedKeys,onCheckedChange=null)
+                                        else Text("Editar ›",style=MaterialTheme.typography.labelLarge,color=StudioGold)
                                     }
-                                    Column(Modifier.weight(1f)) {
-                                        Text(slot.label,style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                        Text("#"+(index+1)+if(slot.imageId!=null) " · Con imagen" else " · Sin imagen",style=MaterialTheme.typography.labelSmall,color=StudioMuted)
+                                    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(8.dp),color=StudioBackground,
+                                        border=androidx.compose.foundation.BorderStroke(1.dp,StudioLine)) {
+                                        Column(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                                            Text("Premio u opción",style=MaterialTheme.typography.labelSmall,color=StudioMuted)
+                                            Text(slot.label,style=MaterialTheme.typography.bodyLarge,fontWeight=FontWeight.Medium)
+                                        }
                                     }
-                                    if(bulkMode) Checkbox(slot.key in selectedKeys,onCheckedChange=null)
-                                    else Text("Editar ›",style=MaterialTheme.typography.labelLarge,color=StudioGold)
                                 }
                             }
                         }
@@ -350,7 +360,7 @@ internal fun AdminScreen(
                                     Text("Volumen de efectos · "+volume+"%",style=MaterialTheme.typography.labelLarge,color=StudioGold)
                                     Slider(volume.toFloat(),{volume=it.roundToInt();notifyDraft()},valueRange=0f..100f)
                                 }
-                                StudioSwitch("Música ambiental",mix.music,{mix=mix.copy(music=it);notifyDraft()},"Melodía ambiental original, solo durante la demostración.")
+                                StudioSwitch("Música ambiental",mix.music,{mix=mix.copy(music=it);notifyDraft()},"Melodía ambiental original, solo durante el giro.")
                                 if(mix.music) {
                                     Text("Volumen de música · "+mix.musicVolume+"%",color=StudioGold,style=MaterialTheme.typography.labelLarge)
                                     Slider(mix.musicVolume.toFloat(),{mix=mix.copy(musicVolume=it.roundToInt());notifyDraft()},valueRange=0f..100f)
@@ -383,7 +393,7 @@ internal fun AdminScreen(
                         item("security-local") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.19.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.19.1 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }
@@ -425,7 +435,7 @@ internal fun AdminScreen(
                     }
                     val launchAction: @Composable (Modifier)->Unit = { modifier ->
                         Button(onClick={open(persist())},enabled=valid && journalStatus.isBlank() && !eventClosed,modifier=modifier.heightIn(min=48.dp).testTag("studio-launch"),
-                            shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text(if(eventClosed) "Evento cerrado" else "Abrir escenario") }
+                            shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text(if(eventClosed) "Evento cerrado" else "Abrir ruleta") }
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         if(maxWidth<300.dp || LocalDensity.current.fontScale>=1.4f) {
@@ -577,7 +587,7 @@ private fun SlotDialog(slot:DraftSlot,theme:StageTheme,index:Int,count:Int,canIm
     AlertDialog(onDismissRequest=close,title={Text(if(deleting) "Eliminar casilla" else "Casilla "+(index+1))},text={
         if(deleting) Text("Se quitará la casilla de la configuración. Guarda para aplicar el cambio.")
         else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(label,{label=it.take(40)},label={Text("Nombre de la casilla")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(label,{label=it.take(40)},label={Text("Premio u opción")},singleLine=true,modifier=Modifier.fillMaxWidth())
             Text("Color",style=MaterialTheme.typography.labelLarge)
             StudioColorEditor(hex,{hex=it},palette)
             HorizontalDivider(color=StudioLine)

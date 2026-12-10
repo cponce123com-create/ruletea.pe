@@ -39,7 +39,7 @@ internal class StageNarrator(context: Context,private val availability: (Boolean
     fun announce(phase: ShowPhase,volume: Int) {
         if(!ready || closed || volume<=0) return
         val text=when(phase) {
-            ShowPhase.INTRO -> "Comienza la demostración."
+            ShowPhase.INTRO -> "¡Comienza la ruleta!"
             ShowPhase.REVEAL -> "Resultado confirmado."
             else -> return
         }

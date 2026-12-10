@@ -23,6 +23,9 @@ class StagePanelUiTest {
                 {running=true},{},Modifier.fillMaxSize())
         } }
         compose.onNodeWithTag("stage-start").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Girar ruleta").assertExists()
+        compose.onNodeWithText("Iniciar demostración").assertDoesNotExist()
+        compose.onNodeWithText("DEMOSTRACIÓN GRATUITA").assertDoesNotExist()
         compose.runOnIdle { ready=true }
         compose.onNodeWithTag("stage-start").assertIsEnabled().performClick()
         compose.onNodeWithTag("stage-confirmed").assertDoesNotExist()

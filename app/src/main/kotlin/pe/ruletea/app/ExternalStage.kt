@@ -218,7 +218,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         if(brandLine.isNotEmpty()) label(canvas,brandLine,panelX,panelY-panelHeight*.30f,titleSize*.55f,android.graphics.Color.WHITE)
         if(frame.phaseIndex<0 && branding.welcome.isNotBlank()) label(canvas,branding.welcome,panelX,panelY+panelHeight*.22f,titleSize*.70f,android.graphics.Color.WHITE)
         label(canvas,settings.wheel.title,panelX,panelY-panelHeight*0.23f,titleSize*0.95f,android.graphics.Color.WHITE)
-        label(canvas,"DEMOSTRACIÓN GRATUITA",panelX,panelY-panelHeight*0.12f,titleSize*0.52f,android.graphics.Color.WHITE)
+        label(canvas,"RULETA DE PREMIOS",panelX,panelY-panelHeight*0.12f,titleSize*0.52f,android.graphics.Color.WHITE)
         label(canvas,frame.phase,panelX,panelY+panelHeight*.035f,titleSize*0.82f,accent)
         if(frame.countdown>0) label(canvas,frame.countdown.toString(),panelX,panelY+panelHeight*0.20f,titleSize*1.75f,accent)
         val result=frame.selected?.let { settings.wheel.segments.getOrNull(it)?.label }

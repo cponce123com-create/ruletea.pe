@@ -15,6 +15,7 @@ class RemoteControlUiTest {
         var pending by mutableStateOf(false)
         val actions=mutableListOf<RemoteAction>()
         compose.setContent { StudioTheme { RemoteCommandPanel(state,pending){actions.add(it)} } }
+        compose.onNodeWithText("Girar ruleta").assertExists()
         compose.onNodeWithTag("remote-start").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(listOf(RemoteAction.START),actions);state=state.copy(running=true) }
         compose.onNodeWithTag("remote-start").assertIsNotEnabled()
