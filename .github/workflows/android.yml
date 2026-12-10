@@ -36,12 +36,16 @@ jobs:
         with:
           gradle-version: '8.9'
           cache-read-only: false
+          cache-cleanup: never
       - name: Test, lint and build
         shell: bash
         run: |
           set -euo pipefail
           log="$RUNNER_TEMP/ruletea-gradle.log"
+          sources=(gcs central gcs-eu)
           for attempt in 1 2 3; do
+            export RULETEA_MAVEN_SOURCE="${sources[$((attempt - 1))]}"
+            echo "Dependency source: $RULETEA_MAVEN_SOURCE"
             if gradle --no-daemon --stacktrace :core:engine:test :app:lintDebug :app:assembleDebug 2>&1 | tee "$log"; then
               exit 0
             fi
@@ -54,7 +58,7 @@ jobs:
               exit 1
             fi
             delay=$((attempt * 90))
-            echo "::warning::Transient dependency download failure; retrying in ${delay}s."
+            echo "::warning::Transient dependency download failure; retrying with an alternate Maven endpoint in ${delay}s."
             sleep "$delay"
           done
           exit 1
