@@ -1,5 +1,7 @@
 name: Android Instrumented Tests
 on:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - 'app/**'
@@ -12,7 +14,7 @@ on:
   workflow_dispatch:
 concurrency:
   group: android-instrumented-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:

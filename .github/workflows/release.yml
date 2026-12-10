@@ -1,0 +1,105 @@
+name: Signed Android Release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ruletea-release-signing
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ci_run: ${{ steps.gates.outputs.ci_run }}
+    steps:
+      - id: gates
+        name: Require successful main checks for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for workflow in android.yml instrumented.yml; do
+            result="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" -f head_sha="$GITHUB_SHA" -f branch=main -f event=push -f per_page=100)"
+            run="$(jq -ce --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push")] | sort_by(.created_at, .id) | last | select(.status == "completed" and .conclusion == "success")' <<<"$result")"
+            id="$(jq -er '.id' <<<"$run")"
+            if [ "$workflow" = android.yml ]; then
+              echo "ci_run=$id" >> "$GITHUB_OUTPUT"
+            fi
+            echo "$workflow passed for $GITHUB_SHA (run $id)"
+          done
+  sign:
+    needs: preflight
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release-signing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prepare Android build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          fi
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "build-tools;36.0.0"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+      - name: Retrieve only the verified main candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_RUN: ${{ needs.preflight.outputs.ci_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CI_RUN" =~ ^[0-9]+$ ]]
+          gh run download "$CI_RUN" --repo "$GITHUB_REPOSITORY" --name release-candidate --dir candidate
+          python3 ci/release_candidate.py check --candidate candidate --gradle app/build.gradle.kts --revision "$GITHUB_SHA" --tools "$ANDROID_HOME/build-tools/36.0.0"
+      - name: Sign and verify owner certificate
+        env:
+          RULETEA_KEYSTORE_B64: ${{ secrets.RULETEA_KEYSTORE_B64 }}
+          RULETEA_STORE_PASSWORD: ${{ secrets.RULETEA_STORE_PASSWORD }}
+          RULETEA_KEY_ALIAS: ${{ secrets.RULETEA_KEY_ALIAS }}
+          RULETEA_KEY_PASSWORD: ${{ secrets.RULETEA_KEY_PASSWORD }}
+          RULETEA_CERT_SHA256: ${{ vars.RULETEA_CERT_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${RULETEA_KEYSTORE_B64:?Configure the protected release-signing environment}"
+          : "${RULETEA_STORE_PASSWORD:?Missing signing store password}"
+          : "${RULETEA_KEY_ALIAS:?Missing signing alias}"
+          : "${RULETEA_KEY_PASSWORD:?Missing signing key password}"
+          : "${RULETEA_CERT_SHA256:?Missing expected certificate SHA-256}"
+          umask 077
+          tmp="$(mktemp -d "$RUNNER_TEMP/ruletea-sign.XXXXXXXX")"
+          trap 'rm -rf -- "$tmp"' EXIT
+          printf '%s' "$RULETEA_KEYSTORE_B64" | base64 --decode > "$tmp/owner.keystore"
+          unset RULETEA_KEYSTORE_B64
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir signed-release
+          "$tools/zipalign" -f -P 16 4 candidate/ruletea-release-unsigned.apk "$tmp/aligned.apk"
+          version="$(jq -er '.versionName | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' candidate/candidate.json)"
+          apk="signed-release/Ruletea.pe-v$version.apk"
+          "$tools/apksigner" sign --ks "$tmp/owner.keystore" --ks-key-alias "$RULETEA_KEY_ALIAS" --ks-pass env:RULETEA_STORE_PASSWORD --key-pass env:RULETEA_KEY_PASSWORD --out "$apk" "$tmp/aligned.apk"
+          unset RULETEA_STORE_PASSWORD RULETEA_KEY_PASSWORD RULETEA_KEY_ALIAS
+          python3 ci/release_candidate.py signed --candidate candidate --gradle app/build.gradle.kts --revision "$GITHUB_SHA" --tools "$tools" --apk "$apk" --certificate "$RULETEA_CERT_SHA256"
+          cp candidate/sbom-release-runtime.cdx.json candidate/quality-summary.json signed-release/
+      - name: Upload verified signed APK (not a public release)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ruletea-signed-release
+          path: |
+            signed-release/*.apk
+            signed-release/*.json
+            signed-release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30

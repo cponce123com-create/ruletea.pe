@@ -46,7 +46,7 @@ jobs:
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;36.0.0"
       - name: Test, coverage, lint, manifest and build
-        run: bash ci/run-gradle.sh :core:engine:test :core:engine:jacocoTestReport :core:engine:jacocoTestCoverageVerification :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:processReleaseManifest -I ci/dependencies.init.gradle writeResolvedDependencies
+        run: bash ci/run-gradle.sh :core:engine:test :core:engine:jacocoTestReport :core:engine:jacocoTestCoverageVerification :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:processReleaseManifest -I ci/dependencies.init.gradle writeResolvedDependencies
       - name: Validate source and merged release manifests
         shell: bash
         run: |
@@ -82,6 +82,19 @@ jobs:
             build/security/quality-summary.json
             build/security/debug-apk.sha256
           if-no-files-found: error
+      - name: Prepare unsigned release candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ci/release_candidate.py prepare --apk app/build/outputs/apk/release/app-release-unsigned.apk --gradle app/build.gradle.kts --revision "$GITHUB_SHA" --tools "$ANDROID_HOME/build-tools/36.0.0" --output build/release-candidate
+          cp build/security/sbom-release-runtime.cdx.json build/security/quality-summary.json build/release-candidate/
+      - name: Upload unsigned release candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-candidate
+          path: build/release-candidate/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload coverage and diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
