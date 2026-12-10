@@ -1,5 +1,8 @@
 # Ruletea.pe
 
-Aplicación Android para sorteos gratuitos y demostraciones de eventos solidarios. El administrador configura el evento y el escenario presenta la ruleta en pantalla completa.
+Android nativo para sorteos gratuitos y demostraciones solidarias. Administrador local y escenario inmersivo.
 
-La primera versión no procesa pagos ni apuestas.
+## Compilación
+JDK 17, Gradle 8.9, Android SDK 35. Ejecutar `gradle :core:engine:test :app:lintDebug :app:assembleDebug`. CI publica un APK de depuración cuando las pruebas pasan.
+
+Ver [plan](docs/ROADMAP.md). Sin pagos ni apuestas.
