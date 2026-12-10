@@ -4,6 +4,15 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -106,7 +115,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     LaunchedEffect(external) {
         val controller=external ?: return@LaunchedEffect
         snapshotFlow {
-            ExternalFrame(angle,if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE)
+            ExternalFrame(angle,if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE,if(running || selectedIndex!=null) phase.ordinal else -1)
         }.collect { controller.update(it) }
     }
     LaunchedEffect(round) {
@@ -184,28 +193,29 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
         running=false
     }
     BackHandler(true) { if(!running) exit() }
-    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(theme.light),Color(theme.dark))))) {
-        if(settings.effects) StageLights(theme)
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+    val phaseText=if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && result==null) "ESCENARIO LISTO" else phase.caption()
+    Box(Modifier.fillMaxSize()) {
+        StageBackdrop(settings)
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)) {
+            val wide=maxWidth.value/maxHeight.value.coerceAtLeast(1f)>=1.15f
             val compact=maxHeight<340.dp
-            Row(Modifier.fillMaxSize().padding(horizontal=if(compact) 8.dp else 18.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                WheelArtwork(settings,{angle},{spinning},Modifier.weight(1.65f).fillMaxHeight(),{selectedIndex},onReady={wheelReady=it})
-                Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal=4.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
-                    Text("RULETEA.PE",style=MaterialTheme.typography.labelLarge,color=Color(theme.accent))
-                    Text(config.title,style=if(compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    Text("DEMOSTRACIÓN GRATUITA",style=MaterialTheme.typography.labelSmall)
-                    Spacer(Modifier.height(6.dp))
-                    Text(if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && result==null) "ESCENARIO LISTO" else phase.caption(),style=MaterialTheme.typography.labelLarge,color=Color(theme.accent),textAlign=TextAlign.Center)
-                    if(countdown>0) Text(countdown.toString().padStart(2,'0'),style=if(compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,color=Color(theme.accent))
-                    if(result!=null) ResultPresentation(settings,result,selectedIndex?.let { config.segments[it].imageId },compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f})
-                    if(!running) {
-                        storageError?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center) }
-                        if(settings.externalDisplay && !compact) Text(if(externalConnected) "Pantalla externa conectada" else "Sin pantalla externa compatible",style=MaterialTheme.typography.labelSmall)
-                        Spacer(Modifier.height(4.dp))
-                        Button(onClick={running=true;round++},enabled=storageError==null && wheelReady,contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp)) { Text("Iniciar demostración") }
-                        TextButton(onClick=exit,contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)) { Text("Volver al administrador") }
-                    }
+            val wheel: @Composable (Modifier)->Unit = { modifier ->
+                Box(modifier,contentAlignment=Alignment.Center) {
+                    WheelArtwork(settings,{angle},{spinning},Modifier.fillMaxSize(),{selectedIndex},onReady={wheelReady=it})
                 }
+            }
+            val panel: @Composable (Modifier)->Unit = { modifier ->
+                StagePanel(settings,phaseText,phase,running,countdown,result,selectedIndex?.let { config.segments[it].imageId },
+                    compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f},
+                    storageError,wheelReady,externalConnected,narrationReady,
+                    {running=true;round++},exit,modifier)
+            }
+            if(wide) Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                wheel(Modifier.weight(1.52f).fillMaxHeight())
+                panel(Modifier.weight(1f).fillMaxHeight())
+            } else Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                wheel(Modifier.weight(1f).fillMaxWidth())
+                panel(Modifier.weight(1.05f).fillMaxWidth())
             }
         }
         if(settings.effects && !settings.reducedMotion && phase==ShowPhase.CELEBRATION) StageConfetti(theme,{phaseProgress})
@@ -213,10 +223,60 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
 }
 
 @Composable
+internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhase,running: Boolean,countdown: Int,
+    result: String?,imageId: String?,compact: Boolean,progress: ()->Float,error: String?,wheelReady: Boolean,
+    externalConnected: Boolean,narrationReady: Boolean,start: ()->Unit,exit: ()->Unit,modifier: Modifier=Modifier) {
+    val accent=Color(settings.theme.accent)
+    val text=Color(0xFFF4F5F7)
+    Surface(modifier,shape=RoundedCornerShape(20.dp),color=Color(0xD90C1119),border=BorderStroke(1.dp,accent.copy(alpha=.25f))) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val viewport=maxHeight
+            val pad=if(compact) 8.dp else 14.dp
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=viewport).padding(pad),
+                verticalArrangement=Arrangement.spacedBy(if(compact) 5.dp else 9.dp,Alignment.CenterVertically),
+                horizontalAlignment=Alignment.CenterHorizontally) {
+                Text("RULETEA.PE  /  EN VIVO",color=accent,style=MaterialTheme.typography.labelMedium)
+                Text(settings.wheel.title,color=text,style=if(compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                    textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,modifier=Modifier.semantics { heading() })
+                Text("DEMOSTRACIÓN GRATUITA",color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall)
+                HorizontalDivider(color=accent.copy(alpha=.20f))
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                    repeat(6) { step ->
+                        val completed=(running || result!=null) && phase.ordinal>=step
+                        Box(Modifier.weight(1f).height(3.dp).background(if(completed) accent else accent.copy(alpha=.17f),RoundedCornerShape(3.dp)))
+                    }
+                }
+                Text(phaseText,color=accent,style=MaterialTheme.typography.labelLarge,textAlign=TextAlign.Center,
+                    modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+                if(countdown>0) Text(countdown.toString().padStart(2,'0'),color=accent,
+                    style=if(compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium)
+                if(result!=null) ResultPresentation(settings,result,imageId,compact,progress)
+                if(!running) {
+                    error?.let { Text(it,color=Color(0xFFFFB4AB),style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center) }
+                    if(settings.externalDisplay) Text(if(externalConnected) "Pantalla externa conectada" else "Sin pantalla externa compatible",
+                        color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
+                    if(settings.mix.narration && !narrationReady) Text("Voz local española no disponible o en preparación",
+                        color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
+                    Button(onClick=start,enabled=error==null && wheelReady,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-start"),
+                        contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text("Iniciar demostración",textAlign=TextAlign.Center) }
+                    OutlinedButton(onClick=exit,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-exit"),
+                        contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text("Volver al administrador",textAlign=TextAlign.Center) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ResultPresentation(settings: ShowSettings, result: String, imageId: String?, compact: Boolean, progress: ()->Float) {
     val accent=Color(settings.theme.accent)
-    Surface(color=Color(settings.theme.dark).copy(alpha=0.86f),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().padding(top=6.dp)) {
+    Surface(color=Color(settings.theme.dark).copy(alpha=0.95f),shape=RoundedCornerShape(16.dp),
+        border=BorderStroke(1.dp,accent.copy(alpha=.65f)),modifier=Modifier.fillMaxWidth().padding(top=4.dp).graphicsLayer {
+            val p=if(settings.reducedMotion || !settings.effects) 1f else progress().coerceIn(0f,1f)
+            alpha=.70f+.30f*p;scaleX=.96f+.04f*p;scaleY=scaleX
+        }) {
         Column(Modifier.padding(if(compact) 6.dp else 12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Text("RESULTADO CONFIRMADO",color=accent,style=MaterialTheme.typography.labelSmall,modifier=Modifier.testTag("stage-confirmed"))
             if(imageId!=null) AssetThumbnail(imageId,Modifier.fillMaxWidth().height(if(compact) 42.dp else 68.dp))
             else if(!compact && settings.revealStyle!=RevealStyle.CLASSIC) {
                 Canvas(Modifier.fillMaxWidth().height(64.dp)) {
@@ -252,24 +312,7 @@ private fun ResultPresentation(settings: ShowSettings, result: String, imageId: 
                     }
                 }
             }
-            Text(result,style=if(compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,color=accent,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun StageLights(theme: StageTheme) {
-    Canvas(Modifier.fillMaxSize()) {
-        val accent=Color(theme.accent)
-        for(i in 0..4) {
-            val x=size.width*(i+0.5f)/5
-            val path=Path().apply {
-                moveTo(x,0f);lineTo(x-size.width*0.17f,size.height);lineTo(x+size.width*0.19f,size.height);close()
-            }
-            drawPath(path,Brush.verticalGradient(listOf(accent.copy(alpha=0.08f),Color.Transparent),endY=size.height))
-        }
-        repeat(38) { i ->
-            drawCircle(accent.copy(alpha=0.20f),1.2f+(i%3),Offset(size.width*((i*71%101)/101f),size.height*((i*43%97)/97f)))
+            Text(result,style=if(compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,color=accent,textAlign=TextAlign.Center,maxLines=4,overflow=TextOverflow.Ellipsis)
         }
     }
 }

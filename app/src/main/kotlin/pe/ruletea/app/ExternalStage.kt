@@ -16,10 +16,11 @@ import android.view.Display
 import android.view.View
 import android.view.WindowManager
 import kotlin.math.min
+import pe.ruletea.engine.StageLayout
 import kotlinx.coroutines.*
 
 /** Read-only snapshot. The presentation cannot start or select a round. */
-internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false)
+internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false,val phaseIndex: Int=-1)
 
 internal class ExternalStageController(
     private val context: Context,
@@ -99,6 +100,8 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     private var renderer: WheelRenderer?=null
     private var photo: Bitmap?=null
     private var photoId: String?=null
+    private var backdrop: StageBackdropRenderer?=null
+    private val panelRect=RectF()
     private var diameter=0f
     private var centerX=0f
     private var centerY=0f
@@ -114,15 +117,13 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     }
     override fun onSizeChanged(w: Int,h: Int,oldw: Int,oldh: Int) {
         super.onSizeChanged(w,h,oldw,oldh)
-        val wide=w>=h
-        diameter=if(wide) min(w*0.58f,h*0.81f) else min(w*0.84f,h*0.50f)
-        if(diameter<=0f) return
-        centerX=if(wide) w*0.32f else w*0.5f
-        centerY=if(wide) h*0.52f else h*0.31f
-        panelX=if(wide) w*0.79f else w*0.5f
-        panelY=if(wide) h*0.5f else h*0.78f
-        panelWidth=if(wide) w*0.35f else w*0.9f
-        panelHeight=if(wide) h*0.94f else h*0.36f
+        if(w<=0 || h<=0) return
+        val layout=StageLayout.of(w.toFloat(),h.toFloat())
+        diameter=layout.diameter
+        centerX=layout.centerX;centerY=layout.centerY
+        panelX=layout.panelX;panelY=layout.panelY;panelWidth=layout.panelWidth;panelHeight=layout.panelHeight
+        panelRect.set(panelX-panelWidth/2,panelY-panelHeight/2,panelX+panelWidth/2,panelY+panelHeight/2)
+        backdrop=StageBackdropRenderer(settings,w.toFloat(),h.toFloat())
         prepareWheel()
     }
     private fun prepareWheel() {
@@ -166,37 +167,54 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         paint.textAlign=Paint.Align.CENTER
         paint.textSize=nominal.coerceAtLeast(8f)
         val length=paint.measureText(value)
-        if(length>panelWidth && panelWidth>0) paint.textSize*=panelWidth/length
+        val usable=panelWidth*.88f
+        if(length>usable && usable>0f) paint.textSize*=usable/length
         canvas.drawText(value,x,y-(paint.ascent()+paint.descent())/2,paint)
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        canvas.drawColor(settings.theme.dark.toInt())
+        backdrop?.draw(canvas) ?: canvas.drawColor(settings.theme.dark.toInt())
         val accent=settings.theme.accent.toInt()
         renderer?.draw(canvas,frame.angle,frame.selected,frame.moving)
-        val titleSize=panelHeight*0.073f
-        label(canvas,"RULETEA.PE",panelX,panelY-panelHeight*0.37f,titleSize,accent)
+        paint.shader=null;paint.style=Paint.Style.FILL;paint.color=0xD90C1119.toInt()
+        canvas.drawRoundRect(panelRect,panelHeight*.045f,panelHeight*.045f,paint)
+        paint.style=Paint.Style.STROKE;paint.strokeWidth=(panelHeight*.003f).coerceAtLeast(1f)
+        paint.color=(accent and 0x00FFFFFF) or 0x50000000
+        canvas.drawRoundRect(panelRect,panelHeight*.045f,panelHeight*.045f,paint)
+        paint.style=Paint.Style.FILL
+        val titleSize=panelHeight*0.070f
+        val gap=panelWidth*.012f
+        val barWidth=(panelWidth*.86f-gap*5)/6
+        repeat(6) { index ->
+            val left=panelX-panelWidth*.43f+index*(barWidth+gap)
+            val y=panelY-panelHeight*.055f
+            paint.color=if(frame.phaseIndex>=index) accent else (accent and 0x00FFFFFF) or 0x30000000
+            canvas.drawRoundRect(left,y,left+barWidth,y+panelHeight*.008f,3f,3f,paint)
+        }
+        label(canvas,"RULETEA.PE / EN VIVO",panelX,panelY-panelHeight*0.37f,titleSize,accent)
         label(canvas,settings.wheel.title,panelX,panelY-panelHeight*0.23f,titleSize*0.95f,android.graphics.Color.WHITE)
         label(canvas,"DEMOSTRACIÓN GRATUITA",panelX,panelY-panelHeight*0.12f,titleSize*0.52f,android.graphics.Color.WHITE)
-        label(canvas,frame.phase,panelX,panelY,titleSize*0.82f,accent)
+        label(canvas,frame.phase,panelX,panelY+panelHeight*.035f,titleSize*0.82f,accent)
         if(frame.countdown>0) label(canvas,frame.countdown.toString(),panelX,panelY+panelHeight*0.20f,titleSize*1.75f,accent)
         val result=frame.selected?.let { settings.wheel.segments.getOrNull(it)?.label }
         if(result!=null) {
+            label(canvas,"RESULTADO CONFIRMADO",panelX,panelY+panelHeight*.105f,titleSize*.56f,accent)
             photo?.let {
                 val edge=panelHeight*0.19f
                 val scale=edge/maxOf(it.width,it.height)
                 val ww=it.width*scale; val hh=it.height*scale
-                val y=panelY+panelHeight*0.14f
+                val y=panelY+panelHeight*0.22f
                 paint.color=android.graphics.Color.WHITE
                 canvas.drawBitmap(it,null,RectF(panelX-ww/2,y-hh/2,panelX+ww/2,y+hh/2),paint)
             }
-            label(canvas,result,panelX,panelY+panelHeight*(if(photo==null) 0.20f else 0.30f),titleSize*1.24f,accent)
+            label(canvas,result,panelX,panelY+panelHeight*(if(photo==null) 0.26f else 0.39f),titleSize*1.24f,accent)
         }
     }
     override fun onDetachedFromWindow() {
         work?.cancel();work=null
         renderer=null
         photo=null
+        backdrop=null
         super.onDetachedFromWindow()
     }
 }
