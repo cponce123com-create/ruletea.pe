@@ -109,4 +109,25 @@ class EventBackupTest {
         assertTrue(from.show.beginRound(RoundRecord(original.active.wheel.title,original.active.wheel.segments.first().label,10,original.activeId,"pending")))
         assertTrue(runCatching { from.backup.write(ByteArrayOutputStream(),original,password) }.isFailure)
     }
+    @Test fun historyCapacityDoesNotSilentlyEvictExistingRecords() {
+        val from=storage()
+        val start=from.show.library()
+        val event=ShowStore.newEvent("Evento portable")
+        val source=EventLibrary(start.events+event,event.id)
+        assertTrue(from.show.confirmLibrary(source))
+        val item=RoundRecord(event.wheel.title,event.wheel.segments.first().label,1,event.id,"source-r")
+        assertTrue(from.show.beginRound(item))
+        assertTrue(from.show.finishRound(item.roundId))
+        val encoded=ByteArrayOutputStream().also { from.backup.write(it,source,password) }.toByteArray()
+        val to=storage()
+        val before=to.show.library()
+        val previous=List(RoundLedger.LIMIT) { i ->
+            RoundRecord(before.active.wheel.title,before.active.wheel.segments.first().label,i.toLong(),before.activeId,"existing-"+i)
+        }
+        assertTrue(to.show.restoreEvent(before,before,previous) { })
+        assertTrue(runCatching { to.backup.restore(ByteArrayInputStream(encoded),before,password) }.exceptionOrNull() is BackupConflict)
+        assertEquals(before,to.show.library())
+        assertEquals(previous,to.show.history())
+        assertFalse(to.ops.read(before.activeId).hasData)
+    }
 }

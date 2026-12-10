@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import pe.ruletea.engine.BackupEnvelope
 
 /** Password is not saveable, not sent to logs and not persisted with the admin PIN. */
 @Composable

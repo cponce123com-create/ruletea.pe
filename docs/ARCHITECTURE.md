@@ -69,3 +69,6 @@ EventOperationsVault separa la clave de gestión de la del PIN y usa AES-GCM con
 
 ### ADR-15: eventos cerrados y distribución (v0.17)
 El repositorio compara eventos cerrados contra el snapshot guardado y bloquea cambios y borradores. La UI de configuración ofrece consulta y acciones globales; duplicar genera otro ID. Las mutaciones basadas en bibliotecas capturadas comprueban el estado persistido. CI construye APK release sin firma, y un flujo manual separado firma exclusivamente el candidato de main con checks exitosos; la clave de distribución pertenece al propietario. Ver RELEASE.md.
+
+### ADR-16: respaldo portable cifrado (v0.18)
+BackupEnvelope en JVM cifra registros acotados con PBKDF2/AES-GCM y AAD por índice. EventBackup en app coordina codecs existentes, validación de referencias y miniaturas por hash, preserva IDs y evita sobrescritura. ShowStore confirma biblioteca/historial y operaciones cifradas mediante un editor común después de instalar fotos. La contraseña es independiente del PIN y el repositorio realiza IO; se limpia en el ViewModel al terminar. No es backup global ni transacción entre archivos/preferencias. Ver ENCRYPTED-BACKUP.md.

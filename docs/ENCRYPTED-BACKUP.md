@@ -1,0 +1,29 @@
+# Respaldo portable cifrado — v0.18.0
+
+## Cómo utilizar
+1. Desbloquear el administrador y seleccionar el evento. Guardar o descartar cambios pendientes y resolver cualquier advertencia del registro.
+2. Inicio > Respaldo cifrado > Exportar evento cifrado. Introducir una frase de contraseña propia (12–128 caracteres) y repetirla. Elegir destino para el archivo .rtb mediante el selector de Android.
+3. Guardar el archivo y la contraseña por separado, en lugares seguros. No usar el PIN como contraseña. La frase no se almacena y no existe mecanismo de recuperación si se pierde.
+4. En el dispositivo de destino, desbloquear el administrador y seleccionar Inicio > Respaldo cifrado > Restaurar evento cifrado. Introducir la misma contraseña y elegir el archivo. La aplicación vuelve a bloquear el acceso al administrador cuando abre el selector.
+5. Verificar configuración, cantidades, participantes, entregas, cierre, imágenes e historial antes de abandonar el equipo original. No borrar el origen hasta confirmar recuperación.
+
+## Qué contiene
+Un evento guardado, todas sus casillas, tema, audio y demás opciones; operaciones de gestión, cantidades, alias, IDs, entregas, cierre, marca y miniaturas PNG internas (hasta 384 px) referenciadas por casillas, obsequios y logotipo. Contiene los resultados retenidos del evento, incluidos los estados REVEALED y RECOVERED, con sus IDs y orden original. El historial global sigue acotado a 100 rondas: no se reconstruyen rondas expulsadas del historial, aunque se conservan las entregas guardadas que las referencian.
+
+No incluye otros eventos, PIN, claves Keystore, borradores, preferencias del sistema ni fotografías originales del proveedor. Exportar cada evento por separado. El respaldo JSON de configuración sin fotos continúa disponible como mecanismo diferente. Si falta una miniatura referenciada o hay una ronda pendiente, la exportación no se considera exitosa.
+
+## Restauración y límites
+- No sobrescribe eventos reales. Conserva IDs de evento, regalos, participantes y rondas, y rechaza colisiones de evento/ronda/entrega. En una instalación cuyo único evento es la demo intacta, sin historial, borrador ni operaciones, sustituye solo esa demo.
+- En otras instalaciones añade el evento y lo selecciona. Mantiene los registros existentes; las rondas importadas se anteponen conservando su orden interno. Rechaza si la biblioteca superaría 20 eventos, el historial global superaría 100 o la cuota total de imágenes superaría 32 MiB. No elimina registros ni fotos para hacer espacio. No hay restauración destructiva ni fusión de dos versiones de un mismo evento.
+- Máximo 122 registros autenticados por archivo (metadatos + hasta 121 miniaturas distintas), 2 MiB por registro y 34 MiB de datos descifrados. Se autentica y valida el archivo completo antes de restaurar. El contenido se mantiene temporalmente en memoria, no en un archivo temporal de texto claro; medir consumo con respaldo máximo en dispositivos de memoria limitada.
+- Comprueba IDs, cantidades, referencias, duplicados, estados, tamaño, hash SHA-256 de PNG y dimensiones. Las imágenes son direccionadas por hash y no se sobrescriben; se guardan antes de confirmar referencias. Configuración, operaciones re-cifradas para el nuevo Keystore e historial se confirman en una escritura de preferencias. Si falla la escritura, se bloquea el repositorio durante ese proceso. Una interrupción o fallo antes de confirmar puede dejar miniaturas internas no referenciadas; la limpieza existente puede retirarlas. No se promete transacción global entre filesystem y preferencias ni borrado forense.
+- Un archivo inválido, truncado, alterado o con contraseña incorrecta se rechaza; el selector de archivos puede haber creado un archivo vacío/parcial si falla la exportación. El usuario debe confirmar el éxito y verificar restauración antes de depender del respaldo.
+- El respaldo contiene datos privados y el nombre público del evento; mantener contraseña exclusiva y acceso restringido. Al restaurar, los datos de gestión reciben cifrado Keystore del destino, pero historial, configuraciones y fotos internas mantienen su política previa.
+
+## Formato y criptografía
+Formato binario RULETEA1. Header fijo de 36 bytes: identificador de 8, sal aleatoria de 16, prefijo de nonce aleatorio de 8 y número de registros de 4 (big-endian). PBKDF2-HMAC-SHA256, 600000 iteraciones fijas, clave de 256 bits. Cada registro tiene longitud de 4 bytes, ciphertext y etiqueta GCM de 16 bytes. Nonce de 12 bytes = prefijo + índice de registro de 4 bytes; AAD = header + índice + longitud. Se autentican cantidad, orden y tamaño; se rechazan datos al final. No usa ZIP ni descompresión. Una nueva exportación genera sal y prefijo nuevos. No se agregan dependencias criptográficas externas ni red. La aplicación borra arreglos de contraseña/clave/datos cuando deja de necesitarlos; las copias internas de UI, JSON, JVM y proveedor criptográfico no permiten garantizar eliminación total de memoria. No registrar contraseñas ni excepciones con contenido privado.
+
+El formato proporciona confidencialidad e integridad respecto a quien no conoce la contraseña, no firma de identidad del organizador ni prueba de legitimidad de resultados. Quien conoce la contraseña puede construir un archivo válido; restaurar solo copias propias o de fuentes confiables. No certificar el historial como inviolable.
+
+## Pruebas
+BackupEnvelopeTest cubre round trip, variación de ciphertext, contraseña errónea, alteración, truncamiento, datos agregados y límites. EventBackupTest cubre restauración con clave de dispositivo independiente, fotos compartidas, entrega/cierre, duplicado, fallo de contraseña/alteración, imagen ausente, ronda pendiente y capacidad de historial. SecureBackupUiTest exige frase coincidente. CI y prueba física de transferencia entre teléfonos pendientes para v0.18.

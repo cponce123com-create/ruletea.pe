@@ -297,10 +297,10 @@ internal class StudioViewModel(
         return true
     }
     fun receiveSecureBackup(uri: Uri?) {
-        val target=secureTarget
+        val target=secureTarget ?: return
         secureTarget=null
-        if(target==null || uri==null) {
-            target?.password?.fill(0.toChar())
+        if(uri==null) {
+            target.password.fill(0.toChar())
             mutable.update { it.copy(backupBusy=false,backupStatus="Operación cancelada") }
             return
         }

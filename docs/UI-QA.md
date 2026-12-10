@@ -44,3 +44,6 @@ Interfaz administrativa de fondo oscuro independiente de la temática del escena
 ## Cierre de evento y actualización v0.17
 - Cerrar un evento gratuito con entregas; comprobar Inicio, Ruleta y Ajustes en modo consulta, que no permite guardar ni abrir escenario, pero permite exportar y duplicar como evento nuevo. El duplicado no hereda operaciones. Cambiar de evento y regresar mantiene los registros cerrados.
 - Probar upgrade con certificado compatible y datos de prueba; no borrar datos de usuarios para forzar instalación. Probar lanzamiento release y volver al administrador, pantalla externa, fuente ampliada, TalkBack y ciclo de vida. La prueba smoke API 35 no sustituye estas comprobaciones físicas.
+
+## Respaldo portable v0.18
+- En Inicio, exportar un evento abierto/cerrado, verificar validación de contraseña, cancelación del selector y nuevo PIN de acceso. Restaurar en instalación nueva y en biblioteca con otro evento distinto; comparar cantidades, fotos, estados, IDs, entregas e historial. Repetir con contraseña incorrecta, archivo truncado y evento duplicado. Comprobar que no se sobrescriben eventos ni se eliminan rondas para liberar espacio. Probar archivo máximo en un dispositivo de memoria limitada. No desinstalar el origen sin validar la copia.

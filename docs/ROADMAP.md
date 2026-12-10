@@ -1,8 +1,12 @@
 # Ruletea.pe
+## v0.18.0 — respaldo portable cifrado
+- Archivo .rtb por evento con configuración, operaciones, historial retenido y miniaturas. Importación sin sobrescribir; reemplaza solo demo intacta. [Respaldo cifrado](ENCRYPTED-BACKUP.md).
+- CI nuevo pendiente. Firma del propietario, transporte remoto y QA física siguen abiertos.
+
 ## v0.17.0 — preparación de distribución
 - Cierre de eventos de solo lectura y rechazo de mutaciones con estado obsoleto.
 - CI release sin firma, verificación de identidad y huella, prueba de arranque en emulador y firma manual protegida. [Distribución](RELEASE.md) · [Auditoría](RELEASE-AUDIT.md).
-- Pendiente CI v0.17, credenciales del propietario, QA física, respaldo integral y control remoto real.
+- PR #28 fusionado: CI y 43 instrumentadas en main aprobados; arranque release con firma efímera aprobado. Firma del propietario, QA física y control remoto real pendientes.
 
 ## v0.16.0 — seguridad y calidad
 - Cifrado autenticado de operaciones y migración de registros previos; núcleo de autorización remota sin transporte.
