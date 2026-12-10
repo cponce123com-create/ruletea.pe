@@ -7,7 +7,10 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,6 +44,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun StudioColorEditor(hex: String,change: (String)->Unit,palette: List<Long>,tag: String="editor-hex") {
     val color=WheelEditing.parseRgb(hex)
+    val keyboard=LocalSoftwareKeyboardController.current
     var rgb by remember { mutableStateOf(false) }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -50,6 +54,7 @@ internal fun StudioColorEditor(hex: String,change: (String)->Unit,palette: List<
             }
             OutlinedTextField(hex,{change(it.take(12))},modifier=Modifier.weight(1f).testTag(tag),
                 label={Text("Color HEX")},singleLine=true,isError=color==null,
+                keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={keyboard?.hide()}),
                 supportingText={Text(if(color==null) "Usa 6 dígitos RGB" else "RGB opaco")})
         }
         Column(Modifier.selectableGroup(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -117,6 +122,7 @@ internal fun SlotOrderDialog(slots: List<DraftSlot>,close: ()->Unit,apply: (List
     var dragSource by remember { mutableStateOf<String?>(null) }
     var dragTarget by remember { mutableIntStateOf(-1) }
     val list=rememberLazyListState()
+    val keyboard=LocalSoftwareKeyboardController.current
     val selected=working.indexOfFirst { it.key==chosen }
     fun move(from: Int,to: Int) {
         if(from in working.indices && to in working.indices) {
@@ -179,15 +185,15 @@ internal fun SlotOrderDialog(slots: List<DraftSlot>,close: ()->Unit,apply: (List
                     OutlinedButton(onClick={move(selected,selected+1)},enabled=selected in 0 until working.lastIndex,modifier=Modifier.weight(1f)){Text("↓ Bajar")}
                 }
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(position,{position=it.filter(Char::isDigit).take(2)},label={Text("Destino")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),
+                    OutlinedTextField(position,{position=it.filter(Char::isDigit).take(2)},label={Text("Destino")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number,imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={keyboard?.hide()}),
                         modifier=Modifier.weight(1f).testTag("order-destination"))
                     val destination=position.toIntOrNull()
-                    Button(onClick={move(selected,checkNotNull(destination)-1)},enabled=destination!=null && destination in 1..working.size && selected>=0,
+                    Button(onClick={keyboard?.hide();move(selected,checkNotNull(destination)-1)},enabled=destination!=null && destination in 1..working.size && selected>=0,
                         modifier=Modifier.heightIn(min=48.dp).testTag("order-move")){Text("Mover")}
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick=close,modifier=Modifier.weight(1f)){Text("Cancelar")}
-                    Button(onClick={apply(working)},modifier=Modifier.weight(1f).testTag("order-apply")){Text("Aplicar orden")}
+                    Button(onClick={keyboard?.hide();apply(working)},modifier=Modifier.weight(1f).testTag("order-apply")){Text("Aplicar orden")}
                 }
             }
         }

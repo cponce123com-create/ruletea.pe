@@ -84,6 +84,7 @@ internal class WheelRenderer(
         canvas.scale(radius,radius)
         paint.style=Paint.Style.FILL
         paint.shader=null
+        paint.color=Color.WHITE
         paint.shader=shadowShader
         canvas.drawOval(shadow,paint)
         paint.shader=null
@@ -114,6 +115,7 @@ internal class WheelRenderer(
         val fraction=((rotation%step)+step)%step/step
         val flex=if(moving && !settings.reducedMotion) sin(fraction*PI.toFloat())*10f else 0f
         // Fixed housing and flexible lever; the resting tip remains at local twelve o'clock.
+        paint.color=Color.WHITE
         paint.shader=mountShader
         canvas.drawRoundRect(pointerMount,0.025f,0.025f,paint)
         paint.shader=null
@@ -124,6 +126,7 @@ internal class WheelRenderer(
         paint.color=0x88000000
         canvas.drawPath(pointer,paint)
         canvas.restore()
+        paint.color=Color.WHITE
         paint.shader=pointerShader
         canvas.drawPath(pointer,paint)
         paint.shader=null
