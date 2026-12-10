@@ -1,88 +1,191 @@
 package pe.ruletea.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import pe.ruletea.engine.Segment
 import pe.ruletea.engine.WheelConfig
 import java.text.DateFormat
 import java.util.Date
+import java.util.UUID
 import kotlin.math.roundToInt
 
+private data class DraftSlot(val label: String, val color: Long, val key: String=UUID.randomUUID().toString())
+
 @Composable
-internal fun AdminScreen(settings: ShowSettings, history: List<ResultEntry>, save: (ShowSettings)->Unit, open: ()->Unit) {
-    var title by remember(settings) { mutableStateOf(settings.wheel.title) }
-    var seconds by remember(settings) { mutableFloatStateOf(settings.wheel.durationSeconds.toFloat()) }
-    var labels by remember(settings) { mutableStateOf(settings.wheel.segments.joinToString("\n") { it.label }) }
-    var theme by remember(settings) { mutableStateOf(settings.theme) }
-    var sound by remember(settings) { mutableStateOf(settings.sound) }
-    var effects by remember(settings) { mutableStateOf(settings.effects) }
-    var saved by remember { mutableStateOf(false) }
-    val entries=labels.lines().map { it.trim() }.filter { it.isNotEmpty() }
-    val valid=title.isNotBlank() && title.trim().length<=80 && entries.size in 2..60 && entries.all { it.length<=40 }
-    fun draft(): ShowSettings = ShowSettings(WheelConfig(title.trim(),entries.mapIndexed { i,s ->
-        Segment(s,theme.colors[i%theme.colors.size])
-    },seconds.roundToInt()),theme,sound,effects)
+internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins: PinStore, save: (EventLibrary)->Unit, open: ()->Unit, lock: ()->Unit, export: (List<ResultEntry>)->Unit, exportStatus: String) {
+    val settings=library.active
+    var title by remember(settings.id) { mutableStateOf(settings.wheel.title) }
+    var seconds by remember(settings.id) { mutableFloatStateOf(settings.wheel.durationSeconds.toFloat()) }
+    var slots by remember(settings.id) { mutableStateOf(settings.wheel.segments.map { DraftSlot(it.label,it.color) }) }
+    var theme by remember(settings.id) { mutableStateOf(settings.theme) }
+    var sound by remember(settings.id) { mutableStateOf(settings.sound) }
+    var effects by remember(settings.id) { mutableStateOf(settings.effects) }
+    var eventMenu by remember { mutableStateOf(false) }
+    var deleteDialog by remember { mutableStateOf(false) }
+    var pinDialog by remember { mutableStateOf(false) }
+    var editIndex by remember { mutableIntStateOf(-1) }
+    var status by remember { mutableStateOf("") }
+    var onlyCurrent by remember { mutableStateOf(true) }
+    val visibleHistory=if(onlyCurrent) history.filter { it.eventId==settings.id } else history
+    val valid=title.isNotBlank() && title.trim().length<=80 && slots.size in 2..60 && slots.all { it.label.isNotBlank() && it.label.trim().length<=40 }
+    fun draft(): ShowSettings=ShowSettings(WheelConfig(title.trim(),slots.map { Segment(it.label.trim(),it.color) },seconds.roundToInt()),theme,sound,effects,settings.id)
+    val dirty=valid && draft()!=settings || !valid
+    fun persist(next: ShowSettings=draft()): EventLibrary=EventLibrary(library.events.map { if(it.id==settings.id) next else it },settings.id)
+    fun select(id: String) { save(EventLibrary(library.events,id));status="" }
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            Text("RULETEA.PE",style=MaterialTheme.typography.headlineLarge,color=MaterialTheme.colorScheme.primary)
-            Text("Estudio de eventos · Demostración gratuita",style=MaterialTheme.typography.bodyMedium)
+        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("RULETEA.PE",style=MaterialTheme.typography.headlineLarge,color=MaterialTheme.colorScheme.primary)
+                    Text("Estudio de eventos gratuitos")
+                }
+                TextButton(onClick=lock) { Text("Bloquear") }
+            }
             Card {
-                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Text("01 · Evento",style=MaterialTheme.typography.titleLarge)
-                    OutlinedTextField(title,{ title=it; saved=false },label={Text("Nombre del evento")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                    Text("Duración de ronda: "+seconds.roundToInt()+" s")
-                    Slider(seconds,{seconds=it; saved=false},valueRange=10f..90f,steps=79)
-                    Text("Incluye presentación, giro, revelación y celebración.",style=MaterialTheme.typography.bodySmall)
+                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("01 · Mis eventos",style=MaterialTheme.typography.titleLarge)
+                    Box {
+                        OutlinedButton(onClick={eventMenu=true},enabled=!dirty) { Text(settings.wheel.title+" ▾") }
+                        DropdownMenu(expanded=eventMenu,onDismissRequest={eventMenu=false}) {
+                            library.events.forEach { event -> DropdownMenuItem(text={Text(event.wheel.title)},onClick={eventMenu=false;select(event.id)}) }
+                        }
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick={
+                            val event=ShowStore.newEvent()
+                            save(EventLibrary(library.events+event,event.id))
+                        },enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS) { Text("Nuevo") }
+                        OutlinedButton(onClick={
+                            val duplicate=settings.copy(id=UUID.randomUUID().toString(),wheel=settings.wheel.copy(title=(settings.wheel.title.take(72)+" (copia)")))
+                            save(EventLibrary(library.events+duplicate,duplicate.id))
+                        },enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS) { Text("Duplicar") }
+                    }
+                    TextButton(onClick={deleteDialog=true},enabled=!dirty && library.events.size>1) { Text("Eliminar evento",color=MaterialTheme.colorScheme.error) }
+                    if(dirty) Text("Guarda o descarta los cambios antes de cambiar de evento.",style=MaterialTheme.typography.bodySmall)
+                    Text(library.events.size.toString()+" / "+ShowStore.MAX_EVENTS+" eventos locales",style=MaterialTheme.typography.bodySmall)
                 }
             }
             Card {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("02 · Casillas",style=MaterialTheme.typography.titleLarge)
-                    OutlinedTextField(labels,{labels=it;saved=false},label={Text("Una casilla por línea")},modifier=Modifier.fillMaxWidth().heightIn(min=150.dp,max=280.dp))
-                    Text("Casillas: "+entries.size+" / 60")
-                    if(!valid) Text("Completa el título y entre 2 y 60 casillas de hasta 40 caracteres.",color=MaterialTheme.colorScheme.error)
-                    if(valid) WheelArtwork(draft(), {0f}, {false}, Modifier.fillMaxWidth().height(220.dp))
-                }
-            }
-            Card {
-                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Text("03 · Producción visual",style=MaterialTheme.typography.titleLarge)
+                    Text("02 · Configuración",style=MaterialTheme.typography.titleLarge)
+                    OutlinedTextField(title,{title=it.take(80);status=""},label={Text("Nombre")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                    Text("Duración: "+seconds.roundToInt()+" segundos")
+                    Slider(seconds,{seconds=it;status=""},valueRange=10f..90f,steps=79)
+                    Text("Tema visual")
                     StageTheme.entries.forEach { item ->
                         Row(verticalAlignment=Alignment.CenterVertically) {
-                            RadioButton(selected=theme==item,onClick={theme=item;saved=false})
+                            RadioButton(selected=theme==item,onClick={theme=item;status=""})
                             Text(item.display)
                         }
                     }
+                    OutlinedButton(onClick={slots=slots.mapIndexed { i,s -> s.copy(color=theme.colors[i%theme.colors.size]) };status=""}) { Text("Aplicar paleta del tema a casillas") }
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("Sonidos de rueda",Modifier.weight(1f))
-                        Switch(sound,{sound=it;saved=false})
+                        Text("Sonido",Modifier.weight(1f)); Switch(sound,{sound=it;status=""})
                     }
                     Row(verticalAlignment=Alignment.CenterVertically) {
-                        Text("Efectos de iluminación y confeti",Modifier.weight(1f))
-                        Switch(effects,{effects=it;saved=false})
+                        Text("Efectos",Modifier.weight(1f)); Switch(effects,{effects=it;status=""})
                     }
                 }
             }
-            Button(onClick={save(draft());saved=true},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text(if(saved) "Configuración guardada" else "Guardar configuración") }
-            Button(onClick={save(draft());open()},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text("Abrir escenario a pantalla completa") }
             Card {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("04 · Historial local",style=MaterialTheme.typography.titleLarge)
-                    if(history.isEmpty()) Text("Aún no hay resultados.")
-                    history.take(10).forEach {
+                    Text("03 · Editor de casillas",style=MaterialTheme.typography.titleLarge)
+                    Text(slots.size.toString()+" / 60 · Casillas del mismo tamaño")
+                    if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(220.dp))
+                    slots.forEachIndexed { i,slot ->
+                        key(slot.key) {
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                Box(Modifier.size(20.dp).background(Color(slot.color),CircleShape))
+                                Spacer(Modifier.width(8.dp))
+                                Text((i+1).toString()+". "+slot.label,Modifier.weight(1f),maxLines=2)
+                                TextButton(onClick={editIndex=i}) { Text("Editar") }
+                                TextButton(onClick={slots=slots.filterIndexed { j,_->j!=i };status=""},enabled=slots.size>2) { Text("−") }
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick={slots=slots+DraftSlot("Casilla "+(slots.size+1),theme.colors[slots.size%theme.colors.size]);status=""},enabled=slots.size<60) { Text("+ Agregar casilla") }
+                }
+            }
+            if(!valid) Text("Completa el nombre y las casillas.",color=MaterialTheme.colorScheme.error)
+            Button(onClick={save(persist());status="Configuración guardada"},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text("Guardar configuración") }
+            OutlinedButton(onClick={
+                title=settings.wheel.title;seconds=settings.wheel.durationSeconds.toFloat();slots=settings.wheel.segments.map { DraftSlot(it.label,it.color) };theme=settings.theme;sound=settings.sound;effects=settings.effects;status=""
+            },enabled=dirty,modifier=Modifier.fillMaxWidth()) { Text("Descartar cambios") }
+            Button(onClick={save(persist());open()},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text("Abrir escenario a pantalla completa") }
+            if(status.isNotEmpty()) Text(status)
+            Card {
+                Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("04 · Historial",style=MaterialTheme.typography.titleLarge)
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("Solo este evento",Modifier.weight(1f));Switch(onlyCurrent,{onlyCurrent=it})
+                    }
+                    Text(visibleHistory.size.toString()+" resultados")
+                    visibleHistory.take(12).forEach {
                         Text(it.label,style=MaterialTheme.typography.titleMedium)
                         Text(it.event+" · "+DateFormat.getDateTimeInstance().format(Date(it.time)),style=MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                     }
-                    Text("Se conservan hasta 100 resultados de demostración en este dispositivo.",style=MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick={export(visibleHistory)},enabled=visibleHistory.isNotEmpty()) { Text("Exportar historial CSV") }
+                    if(exportStatus.isNotEmpty()) Text(exportStatus)
+                    Text("Hasta 100 resultados locales en total. El historial no es inviolable.",style=MaterialTheme.typography.bodySmall)
+                }
+            }
+            Card {
+                Column(Modifier.padding(16.dp)) {
+                    Text("05 · Seguridad",style=MaterialTheme.typography.titleLarge)
+                    TextButton(onClick={pinDialog=true}) { Text("Cambiar PIN") }
                 }
             }
         }
     }
+    if(deleteDialog) AlertDialog(onDismissRequest={deleteDialog=false},title={Text("Eliminar evento")},text={Text("Se eliminará su configuración. El historial se conservará.")},
+        confirmButton={TextButton(onClick={
+            val remaining=library.events.filter { it.id!=settings.id }
+            if(remaining.isNotEmpty()) save(EventLibrary(remaining,remaining.first().id))
+            deleteDialog=false
+        }){Text("Eliminar")}},dismissButton={TextButton(onClick={deleteDialog=false}){Text("Cancelar")}})
+    if(pinDialog) ChangePinDialog(pins){pinDialog=false}
+    if(editIndex in slots.indices) {
+        val original=slots[editIndex]
+        SlotDialog(original,theme,{editIndex=-1}) { changed ->
+            val index=editIndex
+            slots=slots.mapIndexed { i,s -> if(i==index) changed else s }
+            editIndex=-1;status=""
+        }
+    }
+}
+
+@Composable
+private fun SlotDialog(slot: DraftSlot, theme: StageTheme, close: ()->Unit, save: (DraftSlot)->Unit) {
+    var label by remember(slot.key) { mutableStateOf(slot.label) }
+    var color by remember(slot.key) { mutableLongStateOf(slot.color) }
+    val palette=(listOf(slot.color)+theme.colors+listOf(0xFFB93838L,0xFF267B56L,0xFF2568A7L,0xFFC28D27L,0xFF713E96L,0xFF40444BL)).distinct()
+    AlertDialog(onDismissRequest=close,title={Text("Editar casilla")},text={
+        Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(label,{label=it.take(40)},label={Text("Texto")},singleLine=true)
+            palette.chunked(6).forEach { group ->
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    group.forEach { option ->
+                        Box(Modifier.size(28.dp).background(Color(option),CircleShape)
+                            .border(if(option==color) 3.dp else 1.dp,Color.White,CircleShape)
+                            .semantics { contentDescription="Color "+option.toString(16) }.clickable { color=option })
+                    }
+                }
+            }
+        }
+    },confirmButton={TextButton(onClick={save(slot.copy(label=label.trim(),color=color))},enabled=label.isNotBlank()){Text("Guardar")}},
+    dismissButton={TextButton(onClick=close){Text("Cancelar")}})
 }
