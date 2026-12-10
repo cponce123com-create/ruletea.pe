@@ -18,7 +18,7 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
     private val defaults=ShowSettings(WheelConfig("Chocolatada solidaria",List(24) { i ->
         Segment(listOf("Estrella","Regalo","Chocolate","Nieve","Sorpresa","Campana")[i%6],StageTheme.CHRISTMAS.colors[i%6])
     },45))
-    private fun decode(obj: JSONObject): ShowSettings {
+    internal fun decode(obj: JSONObject): ShowSettings {
         val a=obj.getJSONArray("segments")
         require(a.length() in 2..60)
         val wheel=WheelConfig(obj.getString("title"),List(a.length()) { i ->
@@ -28,7 +28,7 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
         val theme=StageTheme.entries.firstOrNull { it.name==obj.optString("theme") } ?: StageTheme.CHRISTMAS
         return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"),RevealStyle.entries.firstOrNull { it.name==obj.optString("revealStyle") } ?: RevealStyle.CLASSIC,obj.optBoolean("reducedMotion",false),obj.optInt("volume",60).coerceIn(0,100),obj.optBoolean("externalDisplay",false),CameraView.entries.firstOrNull { it.name==obj.optString("cameraView") } ?: CameraView.FRONT,GraphicsProfile.entries.firstOrNull { it.name==obj.optString("graphics") } ?: GraphicsProfile.STANDARD,WheelFinish.entries.firstOrNull { it.name==obj.optString("finish") } ?: WheelFinish.GOLD,StageBackground.entries.firstOrNull { it.name==obj.optString("backdrop") } ?: StageBackground.THEMED,StageMix(obj.optBoolean("music",false),obj.optInt("musicVolume",25).coerceIn(0,100),obj.optBoolean("narration",false),obj.optInt("narrationVolume",65).coerceIn(0,100)))
     }
-    private fun encode(s: ShowSettings): JSONObject {
+    internal fun encode(s: ShowSettings): JSONObject {
         val a=JSONArray()
         s.wheel.segments.forEach { a.put(JSONObject().put("label",it.label).put("color",it.color).put("image",it.imageId)) }
         return JSONObject().put("id",s.id).put("title",s.wheel.title).put("seconds",s.wheel.durationSeconds)
@@ -105,11 +105,11 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
         }
         return EventLibrary(library.events+imported,library.activeId)
     }
-    private fun decodeResult(item: JSONObject): ResultEntry=ResultEntry(
+    internal fun decodeResult(item: JSONObject): ResultEntry=ResultEntry(
         item.getString("event"),item.getString("label"),item.getLong("time"),item.optString("eventId","legacy"),
         item.optString("roundId",""),if(item.has("status")) RoundStatus.valueOf(item.getString("status")) else RoundStatus.REVEALED
     )
-    private fun encodeResult(item: ResultEntry): JSONObject=JSONObject().put("event",item.event).put("label",item.label)
+    internal fun encodeResult(item: ResultEntry): JSONObject=JSONObject().put("event",item.event).put("label",item.label)
         .put("time",item.time).put("eventId",item.eventId).put("roundId",item.roundId).put("status",item.status.name)
     private fun ledger(): RoundLedger {
         val a=JSONArray(prefs.getString("history","[]") ?: "[]")
@@ -153,4 +153,27 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
         val current=ledger()
         if(current.pending==null) true else persistLedger(current.recover())
     }.getOrElse { Log.w("RuleteaStorage","ROUND_RECOVERY_UNAVAILABLE");false }
+    @Synchronized internal fun backupHistory(): List<ResultEntry> {
+        check(!ledgerWriteFailed)
+        val current=ledger()
+        check(current.pending==null)
+        return current.history
+    }
+    @Synchronized internal fun pristine(library: EventLibrary): Boolean =
+        library.events==listOf(defaults) && library.activeId==defaults.id &&
+            backupHistory().isEmpty() && !prefs.contains("editorDraftV1")
+
+    /** All preference records commit together. Files must already be durably staged. */
+    @Synchronized internal fun restoreEvent(expected: EventLibrary,next: EventLibrary,history: List<ResultEntry>,
+        stage: (SharedPreferences.Editor)->Unit): Boolean {
+        check(!ledgerWriteFailed && library()==expected && ledger().pending==null && !prefs.contains("editorDraftV1"))
+        val checked=RoundLedger(history)
+        val rows=JSONArray()
+        checked.history.forEach { rows.put(encodeResult(it)) }
+        val edit=libraryEditor(next).putString("history",rows.toString()).remove("pendingRound")
+        stage(edit)
+        val saved=edit.commit()
+        if(!saved) ledgerWriteFailed=true
+        return saved
+    }
 }
