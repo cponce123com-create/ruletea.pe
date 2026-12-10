@@ -54,7 +54,7 @@ private fun ShowPhase.caption(): String=when(this) {
 }
 
 @Composable
-internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: suspend (ResultEntry)->Boolean, finish: suspend (String)->Boolean, exit: ()->Unit, branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding(),allowRemote: Boolean=true) {
+internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: suspend (ResultEntry)->Boolean, finish: suspend (String)->Boolean, exit: ()->Unit, branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding(),allowRemote: Boolean=false) {
     val config=settings.wheel
     val theme=settings.theme
     val context=LocalContext.current
@@ -277,9 +277,10 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                     refreshReady()
                     val decision=controls.accept(token,request.sequence,request.action)
                     val current=controls.state()
+                    val becameMuted=current.muted && !remoteMuted
                     remoteMuted=current.muted;remotePaused=current.paused
                     if(decision==RemoteDecision.ACCEPTED && request.action==RemoteAction.START) startReservedRound()
-                    if(remoteMuted) { audio?.stop();narrator?.stop() }
+                    if(becameMuted) { audio?.stop();narrator?.stop() }
                     LanStatus(decision,current)
                 }
             })

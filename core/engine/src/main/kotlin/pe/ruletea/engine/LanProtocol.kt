@@ -43,16 +43,18 @@ class LanInvitation private constructor(private val ip: ByteArray,val port: Int,
             } finally { raw.fill(0) }
         }
     }
+    @Volatile private var closed=false
     fun address()=ip.copyOf()
     fun fingerprint()=certificate.copyOf()
-    fun proof()=secret.copyOf()
-    fun matchesProof(candidate: ByteArray)=candidate.size==32 && MessageDigest.isEqual(secret,candidate)
-    fun code(): String {
+    @Synchronized fun proof(): ByteArray { check(!closed);return secret.copyOf() }
+    @Synchronized fun matchesProof(candidate: ByteArray)=!closed && candidate.size==32 && MessageDigest.isEqual(secret,candidate)
+    @Synchronized fun code(): String {
+        check(!closed)
         val raw=ByteBuffer.allocate(SIZE).put(ip).putShort(port.toShort()).put(certificate).put(secret).array()
         return try { PREFIX+Base64.getUrlEncoder().withoutPadding().encodeToString(raw) }
         finally { raw.fill(0) }
     }
-    override fun close() { secret.fill(0);certificate.fill(0) }
+    @Synchronized override fun close() { closed=true;secret.fill(0);certificate.fill(0) }
     override fun toString()="LanInvitation(redacted)"
 }
 

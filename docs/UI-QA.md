@@ -47,3 +47,6 @@ Interfaz administrativa de fondo oscuro independiente de la temática del escena
 
 ## Respaldo portable v0.18
 - En Inicio, exportar un evento abierto/cerrado, verificar validación de contraseña, cancelación del selector y nuevo PIN de acceso. Restaurar en instalación nueva y en biblioteca con otro evento distinto; comparar cantidades, fotos, estados, IDs, entregas e historial. Repetir con contraseña incorrecta, archivo truncado y evento duplicado. Comprobar que no se sobrescriben eventos ni se eliminan rondas para liberar espacio. Probar archivo máximo en un dispositivo de memoria limitada. No desinstalar el origen sin validar la copia.
+
+## Mando remoto v0.19
+Seguir REMOTE-CONTROL.md en dos teléfonos de la misma red privada. Comprobar que no hay listener antes de generar invitación, que huella/prueba incorrectas y rechazo no permiten iniciar, que la sesión no sobrevive al bloqueo/desconexión y que no se cancela ni modifica una ronda iniciada. Probar estados, latencia, fuentes, pantalla externa y audio. No mostrar el código a espectadores. Emulador loopback no sustituye QA LAN.

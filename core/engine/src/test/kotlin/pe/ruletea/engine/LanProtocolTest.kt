@@ -25,6 +25,9 @@ class LanProtocolTest {
                 assertFails { LanInvitation.parse(code.dropLast(1)) }
                 assertFails { LanInvitation.parse(code.replaceFirst("RT1-","RT2-")) }
             } finally { parsed.close() }
+            assertFalse(parsed.matchesProof(ByteArray(32)))
+            assertFails { parsed.proof() }
+            assertFails { parsed.code() }
             assertFails { LanInvitation.create(byteArrayOf(8,8,8,8),49152,cert) }
             assertFails { LanInvitation.create(ip,80,cert) }
             assertFails { LanInvitation.create(ip,49152,ByteArray(31)) }

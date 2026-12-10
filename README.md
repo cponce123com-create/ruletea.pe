@@ -5,9 +5,9 @@
 [![Coverage gate: 75% line / 60% branch](https://img.shields.io/badge/coverage%20gate-75%25%20lines%20%2F%2060%25%20branches-blue)](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/android.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-Estudio Android offline para demostraciones de ruleta y sorteos gratuitos. Sin pagos ni apuestas.
+Estudio Android local, sin servicios en la nube, para demostraciones de ruleta y sorteos gratuitos. Sin pagos ni apuestas.
 
-## v0.18.0
+## v0.19.0
 Interfaz Studio (Inicio, Ruleta, Ajustes, Historial), biblioteca de hasta 20 eventos, 2–60 casillas, imágenes, temas, cámaras y materiales, audio, seis fases, salida Android Presentation, CSV e historial recuperable. PIN administrativo cifrado con Keystore; migración de credenciales anteriores sin pedir un PIN nuevo. El acceso se bloquea si no puede autenticarse el almacenamiento.
 
 Borrador recuperable y respaldo JSON de configuración (no fotos, historial ni PIN). Recursos gráficos/audio preparados de forma asíncrona y caché LRU acotada. [Pruebas de rendimiento](docs/PERFORMANCE-QA.md).
@@ -18,13 +18,15 @@ Editor avanzado: selección múltiple, orden por arrastre visible y destino num�
 
 Escenario audiovisual con panel adaptable, fondos temáticos, tarjeta de resultado, música original y narración española local opcional, con volúmenes independientes y foco de audio. [Escenario y audio](docs/STAGE-AV.md).
 
-Gestión gratuita de eventos: catálogo con fotos, participantes por alias, stock, entregas vinculadas a rondas confirmadas, cierre y reporte CSV; marca pública. [Gestión de eventos](docs/EVENT-OPERATIONS.md). No incluye control remoto de red ni pagos.
+Gestión gratuita de eventos: catálogo con fotos, participantes por alias, stock, entregas vinculadas a rondas confirmadas, cierre y reporte CSV; marca pública. [Gestión de eventos](docs/EVENT-OPERATIONS.md). Sin pagos ni inscripciones de red.
 
-v0.16: cifrado de operaciones mediante Android Keystore, pruebas de estrés del motor, umbral de cobertura de 75 % de líneas y 60 % de ramas, y SBOM Maven en CycloneDX 1.6. [Controles de calidad](docs/QUALITY-GATES.md). La reserva de inicio local está conectada; el control remoto desde otro teléfono aún no está habilitado.
+v0.16: cifrado de operaciones mediante Android Keystore, pruebas de estrés del motor, umbral de cobertura de 75 % de líneas y 60 % de ramas, y SBOM Maven en CycloneDX 1.6. [Controles de calidad](docs/QUALITY-GATES.md). La reserva de inicio local y remoto comparte el mismo guard.
 
 v0.17: eventos cerrados de solo lectura, validación de cambios obsoletos, compilación y lint de release, candidato sin firma, prueba de arranque en emulador y flujo manual de firma. [Distribución](docs/RELEASE.md) · [Auditoría de preparación](docs/RELEASE-AUDIT.md).
 
 v0.18: respaldo portable cifrado por evento (.rtb), con configuración, operaciones, historial retenido y miniaturas internas. Conserva IDs y evita sobrescritura de eventos. [Respaldo cifrado](docs/ENCRYPTED-BACKUP.md).
+
+v0.19: mando remoto opt-in en la misma Wi-Fi, TLS con certificado efímero fijado en invitación privada, autorización presencial y estado sincronizado. [Control remoto](docs/REMOTE-CONTROL.md). El motor y los datos de gestión permanecen locales.
 
 ## Arquitectura
 - `app`: Compose, ciclo de vida, persistencia, Keystore, recursos y presentación.
@@ -56,7 +58,7 @@ python3 ci/scan_dependencies.py build/security/resolved-dependencies.tsv
 Android CI ejecuta tests JVM, cobertura, lint debug/release, APK debug, candidato release sin firma, compilación instrumentada, validación del manifiesto de release y escaneos. El workflow instrumentado ejecuta tests en API 35 en PR, push a main y manualmente, más instalación/arranque del release con firma temporal exclusiva del emulador; requiere KVM. La generación del APK no implica que todos los jobs de seguridad/emulador estén aprobados. Consulta [Security](SECURITY.md).
 
 ## Limitaciones
-Historial local acotado, no inviolable; RECOVERED conserva una selección de presentación interrumpida. PIN sin recuperación remota; pérdida de clave implica bloqueo. La rueda usa geometría proyectada Canvas, no motor GPU 3D. Pantallas compatibles con Android Presentation, sin Chromecast nativo. La firma del propietario requiere configuración del entorno release-signing. No hay publicación automática ni control remoto de red. El respaldo cifrado es por evento y no incluye PIN, claves del dispositivo, borradores ni historial ya expulsado.
+Historial local acotado, no inviolable; RECOVERED conserva una selección de presentación interrumpida. PIN sin recuperación remota; pérdida de clave implica bloqueo. La rueda usa geometría proyectada Canvas, no motor GPU 3D. Pantallas compatibles con Android Presentation, sin Chromecast nativo. La firma del propietario requiere configuración del entorno release-signing. No hay publicación automática ni control remoto por Internet. El mando local requiere una red compatible y QA en dos dispositivos. El respaldo cifrado es por evento y no incluye PIN, claves del dispositivo, borradores ni historial ya expulsado.
 
 [Roadmap](docs/ROADMAP.md) · [QA visual](docs/UI-QA.md) · [Contribuir](CONTRIBUTING.md) · [Licencia Apache-2.0](LICENSE)
 
