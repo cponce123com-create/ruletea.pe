@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import pe.ruletea.engine.*
 import kotlinx.coroutines.flow.collect
+import java.util.UUID
 import kotlin.math.*
 
 private fun ShowPhase.caption(): String=when(this) {
@@ -34,11 +35,12 @@ private fun ShowPhase.caption(): String=when(this) {
 }
 
 @Composable
-internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, record: (ResultEntry)->Unit, exit: ()->Unit) {
+internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: suspend (ResultEntry)->Boolean, finish: suspend (String)->Boolean, exit: ()->Unit) {
     val config=settings.wheel
     val theme=settings.theme
     val context=LocalContext.current
-    val latestRecord by rememberUpdatedState(record)
+    val latestBegin by rememberUpdatedState(begin)
+    val latestFinish by rememberUpdatedState(finish)
     val latestForeground by rememberUpdatedState(foreground)
     val engine=remember { WheelEngine() }
     val timeline=remember(config.durationSeconds) { PresentationTimeline(ShowTiming.of(config.durationSeconds)) }
@@ -55,6 +57,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, record: 
     var countdown by remember { mutableIntStateOf(0) }
     var phase by remember { mutableStateOf(ShowPhase.COMPLETE) }
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
+    var storageError by remember { mutableStateOf<String?>(null) }
     val result=selectedIndex?.let { config.segments[it].label }
     val spinning=phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE
     var external by remember { mutableStateOf<ExternalStageController?>(null) }
@@ -73,8 +76,18 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, record: 
     LaunchedEffect(round) {
         if(round==0) return@LaunchedEffect
         val selected=engine.select(config)
+        val id=UUID.randomUUID().toString()
+        storageError=null
         selectedIndex=null
+        countdown=0
         phase=ShowPhase.INTRO
+        val entry=ResultEntry(config.title,config.segments[selected].label,System.currentTimeMillis(),settings.id,id,RoundStatus.PENDING)
+        if(!latestBegin(entry)) {
+            storageError="No se pudo guardar la ronda. Vuelve al administrador."
+            phase=ShowPhase.COMPLETE
+            running=false
+            return@LaunchedEffect
+        }
         phaseProgress=0f
         val initial=angle
         val target=WheelEngine.targetAngle(initial,config.segments.size,selected)
@@ -103,8 +116,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, record: 
             }
             if(frame.phase.ordinal>=ShowPhase.REVEAL.ordinal && !revealed) {
                 angle=target%360f
-                val winner=config.segments[selected].label
-                latestRecord(ResultEntry(config.title,winner,System.currentTimeMillis(),settings.id))
+                val persisted=latestFinish(id)
+                if(!persisted) storageError="No se pudo confirmar el cierre de la ronda. Vuelve al administrador."
                 selectedIndex=selected
                 revealed=true
                 if(frame.phase==ShowPhase.REVEAL && latestForeground()) audio?.reveal(settings.volume/100f)
@@ -129,9 +142,10 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, record: 
                     if(countdown>0) Text(countdown.toString().padStart(2,'0'),style=if(compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,color=Color(theme.accent))
                     if(result!=null) ResultPresentation(settings,result,selectedIndex?.let { config.segments[it].imageId },compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f})
                     if(!running) {
+                        storageError?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center) }
                         if(settings.externalDisplay && !compact) Text(if(externalConnected) "Pantalla externa conectada" else "Sin pantalla externa compatible",style=MaterialTheme.typography.labelSmall)
                         Spacer(Modifier.height(4.dp))
-                        Button(onClick={running=true;round++},contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp)) { Text("Iniciar demostración") }
+                        Button(onClick={running=true;round++},enabled=storageError==null,contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp)) { Text("Iniciar demostración") }
                         TextButton(onClick=exit,contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)) { Text("Volver al administrador") }
                     }
                 }

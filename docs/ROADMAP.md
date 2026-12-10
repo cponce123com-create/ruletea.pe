@@ -1,12 +1,12 @@
 # Ruletea.pe
-## v0.6.0 — geometría y acabados
-- Cilindro con grosor y proyección en perspectiva, cara texturizada y superficies laterales iluminadas.
-- Cámaras frontal, estudio y cinematográfica; acabados dorado, plateado y bronce; perfiles gráficos económico, equilibrado y detalle.
-- Motor Canvas compartido entre vista previa, escenario local y pantalla externa.
-- Proyección, posición del puntero y resaltado conservan la alineación con el resultado.
-- Conserva imágenes por casilla, biblioteca, PIN, temas, historial CSV y audio.
+## v0.7.0 — fiabilidad local
+- Registra el resultado de cada demostración antes del inicio visual, con identificador de ronda y una única ronda pendiente.
+- Finalización idempotente; si el proceso se interrumpe, el registro pendiente se recupera sin una nueva selección y se marca RECOVERED. El CSV incluye ID y estado.
+- Limpieza manual de miniaturas no utilizadas, con confirmación y referencias de todos los eventos.
+- Pruebas JVM de recuperación y pruebas Android de migración y persistencia; CI compila el APK instrumentado.
+- Conserva geometría en perspectiva, cámaras, acabados, perfiles gráficos, pantalla externa, PIN, imágenes, temas y sonido.
 ## Pendientes
-- Validación física de geometría, fps, audio, imágenes, ciclo de vida y pantallas externas.
-- Motor OpenGL ES/GPU tridimensional si las mediciones justifican migración; actualmente geometría 3D proyectada mediante Canvas, no un motor GPU 3D.
-- Limpieza de almacenamiento, pruebas instrumentadas, inventario de obsequios gratuitos, APK firmado y auditoría integral.
-No incluye pagos ni apuestas. El historial es local, no inviolable. Pantalla externa mediante Android Presentation, sin Chromecast nativo.
+- Ejecutar connectedDebugAndroidTest en emulador o teléfono; medir FPS y verificar pantallas externas.
+- Pruebas de accesibilidad y ciclo de vida, optimización del almacenamiento y auditoría integral.
+- Control de presentación, inventario de obsequios gratuitos y APK firmado.
+No hay pagos ni apuestas. El registro local no es inviolable y no reemplaza auditoría independiente. El modo RECOVERED informa que la presentación pudo interrumpirse; no confirma que el público haya visto el resultado. No hay Chromecast nativo ni motor OpenGL.

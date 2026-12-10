@@ -6,6 +6,9 @@ import org.json.JSONObject
 import pe.ruletea.engine.Segment
 import pe.ruletea.engine.AssetRules
 import pe.ruletea.engine.WheelConfig
+import pe.ruletea.engine.RoundRecord
+import pe.ruletea.engine.RoundStatus
+import pe.ruletea.engine.RoundLedger
 import java.util.UUID
 
 enum class StageTheme(val display: String, val dark: Long, val light: Long, val accent: Long, val colors: List<Long>) {
@@ -35,9 +38,10 @@ enum class WheelFinish(val display: String,val rim: List<Long>,val sideDark: Lon
 }
 
 data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme=StageTheme.CHRISTMAS, val sound: Boolean=true, val effects: Boolean=true, val id: String="legacy", val revealStyle: RevealStyle=RevealStyle.CLASSIC, val reducedMotion: Boolean=false, val volume: Int=60, val externalDisplay: Boolean=false, val cameraView: CameraView=CameraView.FRONT, val graphics: GraphicsProfile=GraphicsProfile.STANDARD, val finish: WheelFinish=WheelFinish.GOLD)
-data class ResultEntry(val event: String, val label: String, val time: Long, val eventId: String="legacy")
+typealias ResultEntry = RoundRecord
 data class EventLibrary(val events: List<ShowSettings>, val activeId: String) {
     val active: ShowSettings get() = events.firstOrNull { it.id==activeId } ?: events.first()
+    fun referencedImages(): Set<String> = events.flatMap { event -> event.wheel.segments.mapNotNull { it.imageId } }.toSet()
 }
 
 class ShowStore(private val prefs: SharedPreferences) {
@@ -70,7 +74,10 @@ class ShowStore(private val prefs: SharedPreferences) {
             val a=JSONArray(prefs.getString("events","[]") ?: "[]")
             List(a.length().coerceAtMost(MAX_EVENTS)) { decode(a.getJSONObject(it)) }.distinctBy { it.id }
         }.getOrDefault(emptyList())
-        if(existing.isNotEmpty()) return EventLibrary(existing,prefs.getString("activeId",existing.first().id) ?: existing.first().id)
+        if(existing.isNotEmpty()) {
+            val saved=prefs.getString("activeId",existing.first().id)
+            return EventLibrary(existing,existing.firstOrNull { it.id==saved }?.id ?: existing.first().id)
+        }
         val migrated=runCatching { decode(JSONObject(prefs.getString("config","") ?: "")) }.getOrDefault(defaults)
         return EventLibrary(listOf(migrated),migrated.id).also { saveLibrary(it) }
     }
@@ -80,16 +87,40 @@ class ShowStore(private val prefs: SharedPreferences) {
         library.events.forEach { a.put(encode(it)) }
         prefs.edit().putString("events",a.toString()).putString("activeId",library.activeId).apply()
     }
-    fun history(): List<ResultEntry> = runCatching {
+    private fun decodeResult(item: JSONObject): ResultEntry=ResultEntry(
+        item.getString("event"),item.getString("label"),item.getLong("time"),item.optString("eventId","legacy"),
+        item.optString("roundId",""),RoundStatus.entries.firstOrNull { it.name==item.optString("status") } ?: RoundStatus.REVEALED
+    )
+    private fun encodeResult(item: ResultEntry): JSONObject=JSONObject().put("event",item.event).put("label",item.label)
+        .put("time",item.time).put("eventId",item.eventId).put("roundId",item.roundId).put("status",item.status.name)
+    private fun ledger(): RoundLedger {
         val a=JSONArray(prefs.getString("history","[]") ?: "[]")
-        List(a.length().coerceAtMost(100)) { i ->
-            val item=a.getJSONObject(i)
-            ResultEntry(item.getString("event"),item.getString("label"),item.getLong("time"),item.optString("eventId","legacy"))
+        val history=List(a.length().coerceAtMost(RoundLedger.LIMIT)) { decodeResult(a.getJSONObject(it)) }
+        val pending=prefs.getString("pendingRound",null)?.let { raw ->
+            decodeResult(JSONObject(raw)).also { require(it.roundId.isNotBlank() && it.status==RoundStatus.PENDING) }
         }
-    }.getOrDefault(emptyList())
-    fun append(entry: ResultEntry) {
-        val a=JSONArray()
-        (listOf(entry)+history()).take(100).forEach { a.put(JSONObject().put("event",it.event).put("label",it.label).put("time",it.time).put("eventId",it.eventId)) }
-        prefs.edit().putString("history",a.toString()).apply()
+        return RoundLedger(history,pending)
     }
+    private fun persistLedger(value: RoundLedger): Boolean {
+        val a=JSONArray()
+        value.history.forEach { a.put(encodeResult(it)) }
+        val edit=prefs.edit().putString("history",a.toString())
+        if(value.pending==null) edit.remove("pendingRound")
+        else edit.putString("pendingRound",encodeResult(value.pending).toString())
+        return edit.commit()
+    }
+    @Synchronized fun history(): List<ResultEntry> = runCatching { ledger().history }.getOrDefault(emptyList())
+    @Synchronized fun beginRound(record: ResultEntry): Boolean = runCatching {
+        val next=ledger().begin(record) ?: return false
+        persistLedger(next)
+    }.getOrDefault(false)
+    @Synchronized fun finishRound(id: String): Boolean = runCatching {
+        val next=ledger().complete(id) ?: return false
+        persistLedger(next)
+    }.getOrDefault(false)
+    /** Preserve the preselected demo outcome after process interruption; never draw again. */
+    @Synchronized fun recoverPending(): Boolean = runCatching {
+        val current=ledger()
+        if(current.pending==null) true else persistLedger(current.recover())
+    }.getOrDefault(false)
 }
