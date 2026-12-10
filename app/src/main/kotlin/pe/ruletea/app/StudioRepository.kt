@@ -69,7 +69,13 @@ internal class StudioRepository(
     /** Explicit user saves and stage launch require confirmation on disk, not just apply(). */
     override suspend fun save(library: EventLibrary): Boolean=io("LIBRARY_SAVE_FAILED") {
         val previous=store.library()
-        check(previous.events.filter { old -> library.events.none { it.id==old.id } }.none { eventStore.read(it.id).hasData })
+        // Closed records are historical snapshots, not editable configurations.
+        for(old in previous.events) {
+            val next=library.events.firstOrNull { it.id==old.id }
+            val operations=eventStore.read(old.id)
+            check(next!=null || !operations.hasData)
+            check(!operations.closed || next==old)
+        }
         check(store.confirmEditorSave(library))
         true
     }.getOrDefault(false)
@@ -92,6 +98,7 @@ internal class StudioRepository(
 
     override suspend fun importImage(uri: Uri,target: ImageTarget,library: EventLibrary): Result<EventLibrary> = io("IMAGE_IMPORT_FAILED") {
         val event=library.events.firstOrNull { it.id==target.eventId } ?: error("EVENT_CHANGED")
+        check(store.library()==library && !eventStore.read(event.id).closed)
         check(event.wheel.segments.getOrNull(target.index)==target.previous)
         val id=assets.importImage(uri)
         val changed=event.copy(wheel=event.wheel.copy(segments=event.wheel.segments.mapIndexed { i,slot ->
@@ -103,6 +110,7 @@ internal class StudioRepository(
     }
 
     override suspend fun cleanup(library: EventLibrary): Result<ImageAssets.Cleanup> = io("IMAGE_CLEANUP_FAILED") {
+        check(store.library()==library)
         check(store.confirmLibrary(library))
         assets.cleanup(library.referencedImages()+library.events.flatMap { eventStore.read(it.id).referencedImages() })
     }
@@ -119,7 +127,7 @@ internal class StudioRepository(
     }.getOrDefault(false)
 
     override suspend fun writeDraft(baseline: ShowSettings,draft: EditorDraft?): Boolean=io("DRAFT_WRITE_FAILED") {
-        store.writeDraft(baseline,draft)
+        if(draft!=null && eventStore.read(baseline.id).closed) false else store.writeDraft(baseline,draft)
     }.getOrDefault(false)
 
     override suspend fun exportConfiguration(uri: Uri,library: EventLibrary): Boolean=io("CONFIG_EXPORT_FAILED") {
@@ -130,6 +138,7 @@ internal class StudioRepository(
     }.getOrDefault(false)
 
     override suspend fun importConfiguration(uri: Uri,library: EventLibrary): Result<EventLibrary> = io("CONFIG_IMPORT_FAILED") {
+        check(store.library()==library)
         require(uri.scheme=="content")
         val raw=app.contentResolver.openInputStream(uri)?.use { input ->
             val out=java.io.ByteArrayOutputStream()

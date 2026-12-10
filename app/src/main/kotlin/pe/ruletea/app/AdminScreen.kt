@@ -137,7 +137,25 @@ internal fun AdminScreen(
                         Text(page.subtitle,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                     }
                 }
-                when(page) {
+                if(eventClosed && (page==StudioPage.WHEEL || page==StudioPage.SETTINGS)) {
+                    item("closed-preview") {
+                        StudioCard("Evento cerrado","Configuración conservada para consulta. Para editar, duplica el evento desde Inicio.") {
+                            StudioStatus("SOLO LECTURA")
+                            Text(settings.wheel.title,style=MaterialTheme.typography.titleLarge)
+                            Text(settings.wheel.segments.size.toString()+" casillas · "+settings.wheel.durationSeconds+" s · "+settings.theme.display,color=StudioMuted)
+                            WheelArtwork(settings,{0f},{false},Modifier.fillMaxWidth().height(210.dp))
+                            OutlinedButton(onClick={navigate(StudioPage.HOME)},modifier=Modifier.fillMaxWidth()) { Text("Volver a mis eventos") }
+                        }
+                    }
+                    if(page==StudioPage.SETTINGS) item("closed-global-settings") {
+                        StudioCard("Herramientas del estudio") {
+                            OutlinedButton(onClick={backup(false)},enabled=!dirty,modifier=Modifier.fillMaxWidth()) { Text("Exportar configuración") }
+                            OutlinedButton(onClick={restoreDialog=true},enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,modifier=Modifier.fillMaxWidth()) { Text("Importar configuración") }
+                            OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
+                            if(backupStatus.isNotBlank()) Text(backupStatus,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                        }
+                    }
+                } else when(page) {
                     StudioPage.HOME -> {
                         item("new-event-action") {
                             Button(onClick={wizard=true},enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,
@@ -145,14 +163,14 @@ internal fun AdminScreen(
                         }
                         item("hero") {
                             StudioCard {
-                                StudioStatus(if(journalStatus.isNotBlank()) "REGISTRO POR REVISAR" else if(dirty) "BORRADOR" else "EVENTO ACTIVO",
-                                    warning=dirty || journalStatus.isNotBlank())
+                                StudioStatus(if(journalStatus.isNotBlank()) "REGISTRO POR REVISAR" else if(eventClosed) "EVENTO CERRADO" else if(dirty) "BORRADOR" else "EVENTO ACTIVO",
+                                    warning=eventClosed || dirty || journalStatus.isNotBlank())
                                 Text(title.ifBlank { "Sin nombre" },style=MaterialTheme.typography.headlineSmall,maxLines=3,overflow=TextOverflow.Ellipsis)
                                 Text(theme.display+" · "+slots.size+" casillas · "+seconds.roundToInt()+" s",color=StudioMuted,style=MaterialTheme.typography.bodyMedium)
                                 if(valid) Box(Modifier.fillMaxWidth().background(Brush.radialGradient(listOf(StudioRaised,StudioBackground)),StudioTokens.mediumShape)) {
                                     WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(176.dp))
                                 }
-                                OutlinedButton(onClick={navigate(StudioPage.WHEEL)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("Diseñar ruleta") }
+                                OutlinedButton(onClick={navigate(StudioPage.WHEEL)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text(if(eventClosed) "Consultar ruleta" else "Diseñar ruleta") }
                                 if(journalStatus.isNotBlank()) Text(journalStatus,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -355,7 +373,7 @@ internal fun AdminScreen(
                         item("security-local") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.16.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.17.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }
@@ -392,7 +410,7 @@ internal fun AdminScreen(
                         }
                     }
                     val saveAction: @Composable (Modifier)->Unit = { modifier ->
-                        OutlinedButton(onClick={save(persist())},enabled=valid && dirty,modifier=modifier.heightIn(min=48.dp).testTag("studio-save"),
+                        OutlinedButton(onClick={save(persist())},enabled=valid && dirty && !eventClosed,modifier=modifier.heightIn(min=48.dp).testTag("studio-save"),
                             shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Guardar") }
                     }
                     val launchAction: @Composable (Modifier)->Unit = { modifier ->
