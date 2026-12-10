@@ -90,14 +90,15 @@ internal fun createWheelBitmap(settings: ShowSettings, diameter: Int, assets: Im
         canvas.drawLine(c,c,c+inner*cos(rad).toFloat(),c+inner*sin(rad).toFloat(),paint)
         canvas.save()
         canvas.rotate(start+step/2,c,c)
-        paint.color=android.graphics.Color.WHITE
+        val ink=StudioContrast.ink(segment.color).toInt()
+        paint.color=ink
         paint.textAlign=Paint.Align.RIGHT
         paint.isFakeBoldText=true
         paint.textSize=min(r*0.115f,r*0.49f*step*PI.toFloat()/180f)
         val thumbnail=if(step>=10f) StageAssets.photo(assets,segment.imageId,small=true) else null
         val available=if(thumbnail!=null) r*0.30f else r*0.57f
         if(paint.measureText(segment.label)>available) paint.textSize*=available/paint.measureText(segment.label)
-        paint.setShadowLayer(1.5f,0f,1f,android.graphics.Color.BLACK)
+        paint.setShadowLayer(1.5f,0f,1f,if(ink==android.graphics.Color.BLACK) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
         canvas.drawText(segment.label,c+inner*0.93f,c-(paint.ascent()+paint.descent())/2,paint)
         paint.clearShadowLayer()
         if(thumbnail!=null) {

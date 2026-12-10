@@ -38,11 +38,9 @@ internal fun PinScreen(store: PinStore, unlock: ()->Unit) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(StudioRaised,StudioBackground))).safeDrawingPadding().imePadding(),contentAlignment=Alignment.Center) {
             Column(Modifier.widthIn(max=460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(16.dp)) {
-                StudioMark(Modifier.size(82.dp))
-                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text("RULETEA.PE",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=StudioText)
-                    Text("ESTUDIO DE EVENTOS",fontSize=11.sp,letterSpacing=2.sp,color=StudioGold,fontWeight=FontWeight.Medium)
-                }
+                StudioMark(Modifier.size(88.dp))
+                Text("RULETEA.PE",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=StudioText)
+                Text("ESTUDIO DE EVENTOS",style=MaterialTheme.typography.labelMedium,letterSpacing=1.5.sp,color=StudioGold)
                 StudioCard {
                     Text(if(setup) "Crea tu PIN" else "Bienvenido al estudio",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold)
                     Text(if(setup) "Protege la configuración con 6 a 10 dígitos. Guarda el PIN: no tiene recuperación remota." else "Introduce tu PIN para gestionar tus eventos.",style=MaterialTheme.typography.bodyMedium,color=StudioMuted)
@@ -64,7 +62,7 @@ internal fun PinScreen(store: PinStore, unlock: ()->Unit) {
                         Text(if(busy) "Verificando" else if(setup) "Crear PIN y continuar" else "Entrar al estudio")
                     }
                 }
-                Text("●  ACCESO LOCAL PROTEGIDO",style=MaterialTheme.typography.labelSmall,color=StudioTeal,fontWeight=FontWeight.SemiBold)
+                StudioStatus("ACCESO LOCAL PROTEGIDO")
                 Text("Sin cuenta en línea · Sin recuperación remota",style=MaterialTheme.typography.bodySmall,color=StudioMuted,textAlign=TextAlign.Center)
             }
         }

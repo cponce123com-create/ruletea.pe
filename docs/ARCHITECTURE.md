@@ -51,3 +51,6 @@ El borrador de edición del evento activo incluye la base y valor editado; se gu
 
 ### ADR-09: recursos de presentación
 StageAssets concentra texturas y fotos en LRU de 24 + 8 MiB; preparación en IO y uso de referencias no recicladas por renderers. La UI muestra preparación y deshabilita el inicio hasta cargar textura. Audio con vida útil de coroutine y liberación no cancelable. El presupuesto de caché no equivale al total de memoria del proceso. Ver PERFORMANCE-QA.md.
+
+### ADR-10: Studio Pro (v0.12)
+StudioTokens/StudioTheme y componentes comunes separan identidad del administrador de ShowSettings. EventTemplate construye configuraciones válidas de dominio y EventWizard solo las entrega al flujo de guardado al confirmar; no modifica directamente preferencias ni motor. StudioActivitySummary deriva métricas de los registros retenidos, no persiste contadores paralelos. Contraste de colores planos evaluado en tests; falta revisión visual física. Icono adaptativo y splash nativos sin dependencias adicionales.

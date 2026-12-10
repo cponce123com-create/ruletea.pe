@@ -1,4 +1,9 @@
 # Ruletea.pe
+## v0.12.0 — Studio Pro
+- Identidad, tokens, componentes, icono adaptativo y splash; dashboard con métricas reales y asistente de tres pasos con seis plantillas reutilizables.
+- Semántica, contraste y acciones adaptadas a pantallas estrechas; cinco pruebas instrumentadas adicionales. [Diseño](DESIGN-SYSTEM.md).
+- Validación CI y QA física pendientes. Las tareas 31–40 (editor múltiple, arrastre, zoom, geometría) pertenecen al siguiente lote.
+
 ## v0.11.0 — persistencia y rendimiento
 - Borradores locales, respaldo JSON de configuraciones sin fotos ni credenciales, restauración aditiva.
 - Texturas, miniaturas y audio asíncronos, caché LRU, registro confirmado antes de revelar y pruebas adicionales.

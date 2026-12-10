@@ -2,8 +2,9 @@
     <!-- Offline demo: document/photo pickers grant scoped URI access; no broad storage or network permission. -->
     <application
         android:label="Ruletea.pe"
-        android:icon="@drawable/ic_ruletea"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:icon="@mipmap/ic_ruletea_launcher"
+        android:roundIcon="@mipmap/ic_ruletea_launcher"
+        android:theme="@style/Theme.Ruletea"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
