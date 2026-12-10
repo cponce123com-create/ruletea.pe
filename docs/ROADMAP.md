@@ -1,4 +1,9 @@
 # Ruletea.pe
+## v0.16.0 — seguridad y calidad
+- Cifrado autenticado de operaciones y migración de registros previos; núcleo de autorización remota sin transporte.
+- Pruebas de estrés deterministas, umbrales de cobertura y SBOM de Maven resuelto. [Quality gates](QUALITY-GATES.md).
+- CI nuevo pendiente; quedan integración remota real, QA física, respaldo integral y distribución firmada.
+
 ## v0.15.0 — gestión de eventos gratuitos
 - Catálogo local con fotos, participantes por alias, stock y entregas vinculadas a rondas confirmadas; cierre y reporte CSV.
 - Identidad pública, logotipo y bienvenida; mejor manejo de desconexión de Presentation. Diseño de control remoto autenticado, transporte pendiente. [Gestión de eventos](EVENT-OPERATIONS.md).

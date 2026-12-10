@@ -23,3 +23,6 @@ No abrir un puerto ni añadir INTERNET hasta elegir un transporte autenticado. P
 - EventOperationsStoreTest: persistencia, corrupción y aislamiento del respaldo.
 - EventOperationsUiTest: cierre y exportación. Pruebas físicas adicionales de fotos, salida externa y navegación con fuente grande pendientes.
 - `./gradlew :core:engine:test :app:lintDebug :app:assembleDebug :app:connectedDebugAndroidTest`; OSV y Semgrep obligatorios.
+
+## Protección v0.16
+Los registros de gestión se migran al iniciar la biblioteca a sobres AES-256-GCM con clave separada en Android Keystore y AAD ligada al ID del evento. Cada migración se confirma y retira la entrada JSON anterior en una sola escritura; no hay retorno a texto claro ante un error de autenticación. Si se pierde la clave o hay un registro dañado, se informa error de almacenamiento y no se crean claves de reemplazo sobre sobres existentes. La migración es por evento, no globalmente atómica. La retirada de preferencias no garantiza borrado forense de copias antiguas. El historial de rondas, configuraciones y archivos de imágenes no forman parte de este cifrado. CSV exportado sigue siendo un documento sin cifrado propio. No hay respaldo integral de gestión todavía.

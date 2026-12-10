@@ -54,19 +54,15 @@ jobs:
           mapfile -t manifests < <(find app/build/intermediates -type f -path '*/release/*/AndroidManifest.xml' | grep -E '/merged_manifest(s)?/')
           test "${#manifests[@]}" -gt 0
           python3 ci/check_manifest.py app/src/main/AndroidManifest.xml "${manifests[@]}"
-      - name: Coverage summary
+      - name: Quality evidence and scoped SBOM
         shell: bash
         run: |
-          python3 - <<'PY'
-          import os
-          import xml.etree.ElementTree as ET
-          root=ET.parse("core/engine/build/reports/jacoco/test/jacocoTestReport.xml").getroot()
-          counter=next(c for c in root.findall("counter") if c.attrib["type"]=="LINE")
-          covered=int(counter.attrib["covered"])
-          total=covered+int(counter.attrib["missed"])
-          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
-              out.write(f"## Core engine line coverage: {covered/total:.1%} (gate 70%)\n")
-          PY
+          set -euo pipefail
+          python3 ci/quality_summary.py --coverage core/engine/build/reports/jacoco/test/jacocoTestReport.xml --tests core/engine/build/test-results/test --output build/security/quality-summary.json --summary "$GITHUB_STEP_SUMMARY"
+          VERSION="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          test -n "$VERSION"
+          python3 ci/generate_sbom.py build/security --version "$VERSION" --revision "$GITHUB_SHA"
+          sha256sum app/build/outputs/apk/debug/*.apk > build/security/debug-apk.sha256
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ruletea-debug
@@ -78,6 +74,10 @@ jobs:
           path: |
             build/security/resolved-dependencies.tsv
             build/security/resolved-dependency-scopes.tsv
+            build/security/sbom-all.cdx.json
+            build/security/sbom-release-runtime.cdx.json
+            build/security/quality-summary.json
+            build/security/debug-apk.sha256
           if-no-files-found: error
       - name: Upload coverage and diagnostics
         if: always()
