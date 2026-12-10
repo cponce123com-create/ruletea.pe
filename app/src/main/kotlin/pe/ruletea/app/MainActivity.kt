@@ -1,6 +1,7 @@
 package pe.ruletea.app
 
 import android.os.Bundle
+import pe.ruletea.engine.EventBranding
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -64,11 +65,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by studio.state.collectAsState()
             var stage by remember { mutableStateOf(false) }
+            var managing by remember { mutableStateOf(false) }
             val library=state.library
             val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveExport(it) }
             val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveImage(it) }
             val backupWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { studio.receiveBackup(it) }
             val backupReader=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveBackup(it) }
+            val eventPhoto=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveEventPhoto(it) }
+            val eventReport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveEventReport(it) }
             LaunchedEffect(state.openRequested) {
                 if(state.openRequested) {
                     if(unlocked && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) stage=true
@@ -92,13 +96,24 @@ class MainActivity : ComponentActivity() {
                     BackHandler(stage) { }
                     if(stage) LiveStage(settings,{stageForeground},studio::beginRound,studio::finishRound,{
                         unlocked=false;stage=false;studio.recoverJournal()
-                    })
+                    },state.operations?.branding ?: EventBranding())
                     else if(state.imageBusy || state.backupBusy) Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
                             CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text("Procesando almacenamiento")
                         }
                     }
                     else if(!unlocked) PinScreen(studio.pins) { unlocked=lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+                    else if(managing && state.operations!=null) EventOperationsScreen(settings,checkNotNull(state.operations),state.history,state.operationsBusy,state.operationsStatus,studio::eventCommand,{ giftId ->
+                        if(studio.prepareEventPhoto(giftId)) {
+                            unlocked=false
+                            try { eventPhoto.launch("image/*") } catch(_: Exception) { studio.receiveEventPhoto(null) }
+                        }
+                    },{
+                        if(studio.prepareEventReport()) {
+                            unlocked=false
+                            try { eventReport.launch("ruletea-reporte-evento.csv") } catch(_: Exception) { studio.receiveEventReport(null) }
+                        }
+                    },{managing=false})
                     else AdminScreen(library,state.history,studio.pins,{studio.save(it)}, {studio.save(it,openAfter=true)}, {unlocked=false}, {data ->
                         studio.prepareExport(data)
                         try { exporter.launch("ruletea-historial.csv") } catch(_: Exception) { studio.receiveExport(null) }
@@ -116,7 +131,7 @@ class MainActivity : ComponentActivity() {
                                     else backupWriter.launch("ruletea-eventos.json")
                                 } catch(_: Exception) { studio.cancelBackup() }
                             }
-                        })
+                        },manage={managing=true},eventClosed=state.operations?.closed==true,operationsExist=state.operations?.hasData==true)
                 }
             }
         }

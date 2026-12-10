@@ -22,3 +22,6 @@ Si existe una clave de Keystore pero falta el ciphertext, el acceso también se 
 
 ### v0.14 — voz local y audio
 El manifiesto declara visibilidad únicamente de servicios de síntesis de voz para Android 11+. No agrega INTERNET ni otros permisos. La narración usa voces españolas que el motor declara instaladas y sin red y solo frases fijas, sin datos de eventos o credenciales; el motor instalado no es auditado por Ruletea.pe. Música original generada localmente; audio limitado a ronda en primer plano y foco concedido.
+
+### v0.15 — registros de eventos
+Los participantes usan alias y códigos locales. No se proyectan alias ni se incluyen en CSV; los códigos siguen siendo potencialmente vinculables. Los registros no forman parte de los respaldos de configuración. Entregas validadas contra rondas confirmadas del mismo evento, sin duplicados ni stock negativo; cierre impide nuevas rondas y cambios de operaciones. No se añade red. La persistencia local no es cifrado de datos de gestión ni registro inviolable. El administrador debe proteger el dispositivo y los reportes. Control remoto únicamente diseñado, no habilitado.

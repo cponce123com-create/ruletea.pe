@@ -60,3 +60,6 @@ WheelEditing y SegmentEdit son funciones puras de core/engine, sin acceso a pers
 
 ### ADR-12: composición y audio del escenario (v0.14)
 StageLayout es una función geométrica pura usada por la pantalla externa. StageBackdropRenderer comparte arte estático entre Compose y Android Presentation. StagePanel consume estado confirmado, sin selección ni persistencia. StageMix y StageBackground son campos compatibles hacia atrás en JSON de eventos. StageAudio reproduce muestras originales locales y StageNarrator solo frases genéricas mediante voz española instalada; ambos se subordinan al foco de audio y al ciclo de vida. No hay nueva dependencia de runtime ni permiso de red. La pantalla externa no tiene control ni audio duplicado. Ver STAGE-AV.md.
+
+### ADR-13: operaciones de eventos (v0.15)
+EventOperations/commands en JVM no seleccionan resultados. EventOperationsStore conserva datos separados por evento, JSON versionado y commit durable; el repositorio valida contra historial real, protege referencias de fotos y evita eliminación de eventos con registros. El ViewModel serializa mutaciones, controla el cierre y comparte únicamente EventBranding con presentación. Reporte con códigos, sin alias; backup de configuración excluye operaciones. No se incorpora Room ni red todavía; revisar si crece el tamaño y medir antes de migrar. Ver EVENT-OPERATIONS.md.

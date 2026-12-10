@@ -52,7 +52,7 @@ internal fun AdminScreen(
     pickImage: (Int)->Unit, imageStatus: String, cleanupImages: ()->Unit, journalStatus: String,
     page: StudioPage, navigate: (StudioPage)->Unit, saveBusy: Boolean=false, saveStatus: String="",
     restoredDraft: EditorDraft?=null, draftStatus: String="", onDraftChange: (ShowSettings,EditorDraft?)->Unit={_,_->},
-    backupStatus: String="", backup: (Boolean)->Unit={}
+    backupStatus: String="", backup: (Boolean)->Unit={}, manage: ()->Unit={}, eventClosed: Boolean=false, operationsExist: Boolean=false
 ) {
     val settings=library.active
     val initial=remember(settings) { restoredDraft?.takeIf { it.isFor(settings) } }
@@ -176,15 +176,18 @@ internal fun AdminScreen(
                                     val event=settings.copy(id=UUID.randomUUID().toString(),wheel=settings.wheel.copy(title=settings.wheel.title.take(72)+" (copia)"))
                                     save(EventLibrary(library.events+event,event.id))
                                 },enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("Duplicar evento") }
-                                TextButton(onClick={deleteDialog=true},enabled=!dirty && library.events.size>1,modifier=Modifier.heightIn(min=48.dp)) {
+                                TextButton(onClick={deleteDialog=true},enabled=!dirty && library.events.size>1 && !operationsExist,modifier=Modifier.heightIn(min=48.dp)) {
                                     Text("Eliminar evento",color=if(library.events.size>1 && !dirty) MaterialTheme.colorScheme.error else StudioMuted)
                                 }
+                                if(operationsExist) Text("El evento tiene registros de gestión y no se puede eliminar.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                                 if(library.events.size>=ShowStore.MAX_EVENTS) Text("Has alcanzado el límite de 20 eventos.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                                 if(dirty) Text("Guarda o descarta los cambios antes de cambiar de evento.",style=MaterialTheme.typography.bodySmall,color=StudioGold)
                             }
                         }
                         item("shortcuts") {
                             StudioCard("Herramientas de producción") {
+                                Button(onClick=manage,enabled=!dirty && !saveBusy,modifier=Modifier.fillMaxWidth().testTag("manage-event")) { Text("Gestionar evento y obsequios") }
+                                HorizontalDivider(color=StudioLine)
                                 StudioShortcut(StudioPage.WHEEL,"Casillas, colores e imágenes"){navigate(StudioPage.WHEEL)}
                                 HorizontalDivider(color=StudioLine)
                                 StudioShortcut(StudioPage.SETTINGS,"Temas, sonido y presentación"){navigate(StudioPage.SETTINGS)}
@@ -352,7 +355,7 @@ internal fun AdminScreen(
                         item("security-local") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.14.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.15.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }
@@ -393,8 +396,8 @@ internal fun AdminScreen(
                             shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Guardar") }
                     }
                     val launchAction: @Composable (Modifier)->Unit = { modifier ->
-                        Button(onClick={open(persist())},enabled=valid && journalStatus.isBlank(),modifier=modifier.heightIn(min=48.dp).testTag("studio-launch"),
-                            shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Abrir escenario") }
+                        Button(onClick={open(persist())},enabled=valid && journalStatus.isBlank() && !eventClosed,modifier=modifier.heightIn(min=48.dp).testTag("studio-launch"),
+                            shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text(if(eventClosed) "Evento cerrado" else "Abrir escenario") }
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         if(maxWidth<300.dp || LocalDensity.current.fontScale>=1.4f) {

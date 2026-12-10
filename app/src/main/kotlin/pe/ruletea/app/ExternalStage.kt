@@ -17,6 +17,7 @@ import android.view.View
 import android.view.WindowManager
 import kotlin.math.min
 import pe.ruletea.engine.StageLayout
+import pe.ruletea.engine.EventBranding
 import kotlinx.coroutines.*
 
 /** Read-only snapshot. The presentation cannot start or select a round. */
@@ -25,6 +26,7 @@ internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENAR
 internal class ExternalStageController(
     private val context: Context,
     private val settings: ShowSettings,
+    private val branding: EventBranding=EventBranding(),
     private val connection: (Boolean)->Unit
 ): DisplayManager.DisplayListener {
     private val manager=context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -38,7 +40,10 @@ internal class ExternalStageController(
     }
     fun update(frame: ExternalFrame) {
         latest=frame
-        presentation?.update(frame)
+        try { presentation?.update(frame) } catch(_: RuntimeException) {
+            val stale=presentation;presentation=null
+            runCatching { stale?.dismiss() };connection(false)
+        }
     }
     private fun sync() {
         if(closed) return
@@ -47,10 +52,10 @@ internal class ExternalStageController(
         val current=presentation
         if(current!=null && current.isShowing && current.display.displayId==display?.displayId) return
         presentation=null
-        current?.dismiss()
+        runCatching { current?.dismiss() }
         if(display!=null) {
             try {
-                val next=PublicPresentation(context,display,settings)
+                val next=PublicPresentation(context,display,settings,branding)
                 next.show()
                 next.update(latest)
                 presentation=next
@@ -73,23 +78,23 @@ internal class ExternalStageController(
         manager.unregisterDisplayListener(this)
         val current=presentation
         presentation=null
-        current?.dismiss()
+        runCatching { current?.dismiss() }
         connection(false)
     }
 }
 
-private class PublicPresentation(context: Context,display: Display,private val settings: ShowSettings): Presentation(context,display) {
+private class PublicPresentation(context: Context,display: Display,private val settings: ShowSettings,private val branding: EventBranding): Presentation(context,display) {
     private var stage: PublicStageView?=null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        stage=PublicStageView(context,settings)
+        stage=PublicStageView(context,settings,branding)
         setContentView(stage!!)
     }
     fun update(frame: ExternalFrame) { stage?.update(frame) }
 }
 
-private class PublicStageView(context: Context,private val settings: ShowSettings): View(context) {
+private class PublicStageView(context: Context,private val settings: ShowSettings,private val branding: EventBranding): View(context) {
     private val assets=ImageAssets(context)
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val bold=Typeface.create("sans-serif",Typeface.BOLD)
@@ -99,6 +104,8 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     private var frame=ExternalFrame()
     private var renderer: WheelRenderer?=null
     private var photo: Bitmap?=null
+    private var logo: Bitmap?=null
+    private val logoRect=RectF()
     private var photoId: String?=null
     private var backdrop: StageBackdropRenderer?=null
     private val panelRect=RectF()
@@ -117,6 +124,10 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
             prepareWheel()
         }
         loadPhoto(photoId)
+        if(branding.logoId!=null) work?.launch {
+            logo=withContext(Dispatchers.IO) { StageAssets.photo(assets,branding.logoId,true) }
+            invalidate()
+        }
     }
     override fun onSizeChanged(w: Int,h: Int,oldw: Int,oldh: Int) {
         super.onSizeChanged(w,h,oldw,oldh)
@@ -194,7 +205,18 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
             paint.color=if(frame.phaseIndex>=index) accent else (accent and 0x00FFFFFF) or 0x30000000
             canvas.drawRoundRect(left,y,left+barWidth,y+panelHeight*.008f,3f,3f,paint)
         }
-        label(canvas,"RULETEA.PE / EN VIVO",panelX,panelY-panelHeight*0.37f,titleSize,accent)
+        logo?.let { bitmap ->
+            val edge=minOf(panelWidth*.12f,panelHeight*.09f)
+            val x=panelX-panelWidth*.36f;val y=panelY-panelHeight*.40f
+            val factor=edge/maxOf(bitmap.width,bitmap.height).toFloat()
+            val halfW=bitmap.width*factor/2;val halfH=bitmap.height*factor/2
+            logoRect.set(x-halfW,y-halfH,x+halfW,y+halfH)
+            paint.color=android.graphics.Color.WHITE;canvas.drawBitmap(bitmap,null,logoRect,paint)
+        }
+        label(canvas,"RULETEA.PE / EN VIVO",panelX,panelY-panelHeight*0.37f,titleSize*.75f,accent)
+        val brandLine=listOf(branding.organizer,branding.sponsor.takeIf { it.isNotBlank() }?.let { "Patrocina: "+it }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+        if(brandLine.isNotEmpty()) label(canvas,brandLine,panelX,panelY-panelHeight*.30f,titleSize*.55f,android.graphics.Color.WHITE)
+        if(frame.phaseIndex<0 && branding.welcome.isNotBlank()) label(canvas,branding.welcome,panelX,panelY+panelHeight*.22f,titleSize*.70f,android.graphics.Color.WHITE)
         label(canvas,settings.wheel.title,panelX,panelY-panelHeight*0.23f,titleSize*0.95f,android.graphics.Color.WHITE)
         label(canvas,"DEMOSTRACIÓN GRATUITA",panelX,panelY-panelHeight*0.12f,titleSize*0.52f,android.graphics.Color.WHITE)
         label(canvas,frame.phase,panelX,panelY+panelHeight*.035f,titleSize*0.82f,accent)
@@ -217,6 +239,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         work?.cancel();work=null
         renderer=null
         photo=null
+        logo=null
         backdrop=null
         super.onDetachedFromWindow()
     }

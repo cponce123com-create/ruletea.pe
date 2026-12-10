@@ -51,7 +51,7 @@ private fun ShowPhase.caption(): String=when(this) {
 }
 
 @Composable
-internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: suspend (ResultEntry)->Boolean, finish: suspend (String)->Boolean, exit: ()->Unit) {
+internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: suspend (ResultEntry)->Boolean, finish: suspend (String)->Boolean, exit: ()->Unit, branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding()) {
     val config=settings.wheel
     val theme=settings.theme
     val context=LocalContext.current
@@ -121,7 +121,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     var external by remember { mutableStateOf<ExternalStageController?>(null) }
     var externalConnected by remember { mutableStateOf(false) }
     DisposableEffect(context,settings) {
-        val controller=if(settings.externalDisplay) runCatching { ExternalStageController(context,settings){ externalConnected=it } }.getOrNull() else null
+        val controller=if(settings.externalDisplay) runCatching { ExternalStageController(context,settings,branding){ externalConnected=it } }.getOrNull() else null
         external=controller
         onDispose { controller?.close();external=null }
     }
@@ -221,7 +221,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 StagePanel(settings,phaseText,phase,running,countdown,result,selectedIndex?.let { config.segments[it].imageId },
                     compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f},
                     storageError,wheelReady,externalConnected,narrationReady,
-                    {selectedIndex=null;phase=ShowPhase.INTRO;countdown=0;phaseProgress=0f;running=true;round++},exit,modifier)
+                    {selectedIndex=null;phase=ShowPhase.INTRO;countdown=0;phaseProgress=0f;running=true;round++},exit,modifier,branding)
             }
             if(wide) Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                 wheel(Modifier.weight(1.52f).fillMaxHeight())
@@ -238,7 +238,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
 @Composable
 internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhase,running: Boolean,countdown: Int,
     result: String?,imageId: String?,compact: Boolean,progress: ()->Float,error: String?,wheelReady: Boolean,
-    externalConnected: Boolean,narrationReady: Boolean,start: ()->Unit,exit: ()->Unit,modifier: Modifier=Modifier) {
+    externalConnected: Boolean,narrationReady: Boolean,start: ()->Unit,exit: ()->Unit,modifier: Modifier=Modifier,branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding()) {
     val accent=Color(settings.theme.accent)
     val text=Color(0xFFF4F5F7)
     Surface(modifier,shape=RoundedCornerShape(20.dp),color=Color(0xD90C1119),border=BorderStroke(1.dp,accent.copy(alpha=.25f))) {
@@ -249,6 +249,9 @@ internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhas
                 verticalArrangement=Arrangement.spacedBy(if(compact) 5.dp else 9.dp,Alignment.CenterVertically),
                 horizontalAlignment=Alignment.CenterHorizontally) {
                 Text("RULETEA.PE  /  EN VIVO",color=accent,style=MaterialTheme.typography.labelMedium)
+                if(branding.logoId!=null) AssetThumbnail(branding.logoId,Modifier.fillMaxWidth().height(if(compact) 30.dp else 48.dp))
+                if(branding.organizer.isNotBlank()) Text(branding.organizer,color=text,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
+                if(branding.sponsor.isNotBlank()) Text("Patrocina: "+branding.sponsor,color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
                 Text(settings.wheel.title,color=text,style=if(compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,modifier=Modifier.semantics { heading() })
                 Text("DEMOSTRACIÓN GRATUITA",color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall)
@@ -261,6 +264,7 @@ internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhas
                 }
                 Text(phaseText,color=accent,style=MaterialTheme.typography.labelLarge,textAlign=TextAlign.Center,
                     modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
+                if(!running && result==null && branding.welcome.isNotBlank()) Text(branding.welcome,color=text,style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.Center)
                 if(countdown>0) Text(countdown.toString().padStart(2,'0'),color=accent,
                     style=if(compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium)
                 if(result!=null) ResultPresentation(settings,result,imageId,compact,progress)
