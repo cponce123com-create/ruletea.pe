@@ -77,6 +77,15 @@ internal fun createWheelBitmap(settings: ShowSettings, diameter: Int, assets: Im
     paint.shader=SweepGradient(c,c,settings.finish.rim.map { it.toInt() }.toIntArray(),null)
     canvas.drawCircle(c,c,r,paint)
     paint.shader=null
+    // Concentric metal lip and machined rim. Keep the segment plane's exact radius/angles.
+    paint.style=Paint.Style.STROKE
+    paint.strokeWidth=max(1f,r*0.018f)
+    paint.color=settings.finish.sideLight.toInt()
+    canvas.drawCircle(c,c,r*0.983f,paint)
+    paint.strokeWidth=max(1f,r*0.012f)
+    paint.color=settings.finish.sideDark.toInt()
+    canvas.drawCircle(c,c,r*0.902f,paint)
+    paint.style=Paint.Style.FILL
     val inner=r*0.88f
     val box=RectF(c-inner,c-inner,c+inner,c+inner)
     val step=360f/settings.wheel.segments.size
@@ -85,7 +94,7 @@ internal fun createWheelBitmap(settings: ShowSettings, diameter: Int, assets: Im
         paint.color=segment.color.toInt()
         canvas.drawArc(box,start,step,true,paint)
         val rad=start*PI/180.0
-        paint.color=0xFFF6D998.toInt()
+        paint.color=settings.finish.sideLight.toInt()
         paint.strokeWidth=max(1f,r*0.007f)
         canvas.drawLine(c,c,c+inner*cos(rad).toFloat(),c+inner*sin(rad).toFloat(),paint)
         canvas.save()
@@ -111,16 +120,27 @@ internal fun createWheelBitmap(settings: ShowSettings, diameter: Int, assets: Im
         }
         canvas.restore()
     }
-    paint.shader=RadialGradient(c,c,inner,intArrayOf(0x66000000,0x00FFFFFF,0x33000000),floatArrayOf(0f,0.68f,1f),Shader.TileMode.CLAMP)
+    paint.shader=RadialGradient(c,c,inner,intArrayOf(0x48000000,0x00FFFFFF,0x16000000),floatArrayOf(0f,0.68f,1f),Shader.TileMode.CLAMP)
     canvas.drawCircle(c,c,inner,paint)
     paint.shader=null
     repeat(settings.wheel.segments.size) { i ->
         val a=2*PI*i/settings.wheel.segments.size-PI/2
-        paint.color=0xFFFFEBC2.toInt()
-        canvas.drawCircle(c+r*0.94f*cos(a).toFloat(),c+r*0.94f*sin(a).toFloat(),r*0.017f,paint)
+        val x=c+r*0.94f*cos(a).toFloat()
+        val y=c+r*0.94f*sin(a).toFloat()
+        val stud=r*0.016f
+        paint.color=settings.finish.sideDark.toInt()
+        canvas.drawCircle(x,y,stud*1.16f,paint)
+        paint.color=settings.finish.sideLight.toInt()
+        canvas.drawCircle(x,y,stud*0.85f,paint)
+        paint.color=0xFFFDF3DB.toInt()
+        canvas.drawCircle(x-stud*0.20f,y-stud*0.24f,stud*0.32f,paint)
     }
+    circle(r*0.305f,0xAA101010.toInt())
     circle(r*0.29f,settings.finish.sideDark.toInt())
-    circle(r*0.265f,settings.theme.accent.toInt())
+    paint.shader=SweepGradient(c,c,settings.finish.rim.map { it.toInt() }.toIntArray(),null)
+    canvas.drawCircle(c,c,r*0.278f,paint)
+    paint.shader=null
+    circle(r*0.253f,settings.finish.sideDark.toInt())
     paint.shader=RadialGradient(c-r*0.08f,c-r*0.08f,r*0.4f,settings.theme.light.toInt(),settings.theme.dark.toInt(),Shader.TileMode.CLAMP)
     canvas.drawCircle(c,c,r*0.235f,paint)
     paint.shader=null
