@@ -11,9 +11,9 @@ La cobertura de core sube de 70 a 75 % de líneas y añade un mínimo de 60 % de
 - quality-summary.json: recuentos JUnit y líneas/ramas de JaCoCo; falla con resultados vacíos, errores o umbral insuficiente.
 - sbom-all.cdx.json: coordenadas Maven únicas resueltas en todos los ámbitos inspeccionados.
 - sbom-release-runtime.cdx.json: solo coordenadas de releaseRuntimeClasspath.
-- debug-apk.sha256: huella del APK debug generado, no firma de publicación.
+- debug-apk.sha256: huella del APK debug generado; apksigner verifica su firma de depuración antes de publicar el artefacto. No es firma de publicación.
 - El SBOM utiliza formato CycloneDX 1.6 y Package URL Maven; mantiene propiedades de ámbito y configuración. La tabla TSV de aristas sigue como evidencia separada. No afirma topología completa, licencias, huellas de cada dependencia, componentes no Maven ni composición binaria exacta. No se ha ejecutado un validador externo de esquema.
-- Los archivos se publican en resolved-dependencies y se conservan con el análisis OSV. Semgrep sigue obligatorio; ninguna excepción nueva. Scripts Python probados por unittest, sin dependencias nuevas de la app.
+- Los archivos se publican en resolved-dependencies y se conservan con el análisis OSV. Semgrep sigue obligatorio; ninguna excepción nueva. Scripts Python cubiertos por unittest, sin dependencias nuevas de la app. El gate check_workflows.py rechaza referencias de acciones sin SHA de 40 caracteres; las acciones locales/otras formas no se admiten actualmente. No valida la confianza del contenido referenciado.
 
 ## Verificación
 `./gradlew :core:engine:test :core:engine:jacocoTestCoverageVerification :app:lintDebug :app:assembleDebug :app:connectedDebugAndroidTest`

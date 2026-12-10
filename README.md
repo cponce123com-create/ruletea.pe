@@ -20,7 +20,7 @@ Escenario audiovisual con panel adaptable, fondos temáticos, tarjeta de resulta
 
 Gestión gratuita de eventos: catálogo con fotos, participantes por alias, stock, entregas vinculadas a rondas confirmadas, cierre y reporte CSV; marca pública. [Gestión de eventos](docs/EVENT-OPERATIONS.md). No incluye control remoto de red ni pagos.
 
-v0.16: cifrado de operaciones mediante Android Keystore, pruebas de estrés del motor, umbral de cobertura de 75 % de líneas y 60 % de ramas, y SBOM Maven en CycloneDX 1.6. [Controles de calidad](docs/QUALITY-GATES.md). El control remoto aún no está conectado a la app.
+v0.16: cifrado de operaciones mediante Android Keystore, pruebas de estrés del motor, umbral de cobertura de 75 % de líneas y 60 % de ramas, y SBOM Maven en CycloneDX 1.6. [Controles de calidad](docs/QUALITY-GATES.md). La reserva de inicio local está conectada; el control remoto desde otro teléfono aún no está habilitado.
 
 ## Arquitectura
 - `app`: Compose, ciclo de vida, persistencia, Keystore, recursos y presentación.

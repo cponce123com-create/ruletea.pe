@@ -12,7 +12,10 @@ def coverage(path):
         missed=int(counter.attrib["missed"])
         if covered<0 or missed<0 or covered+missed==0:
             raise ValueError("Invalid coverage counter")
-        result[counter.attrib["type"]]={"covered":covered,"missed":missed,"ratio":covered/(covered+missed)}
+        kind=counter.attrib["type"]
+        if kind in result:
+            raise ValueError("Duplicate coverage counter")
+        result[kind]={"covered":covered,"missed":missed,"ratio":covered/(covered+missed)}
     if "LINE" not in result or "BRANCH" not in result:
         raise ValueError("Missing line/branch coverage")
     return result
@@ -26,10 +29,10 @@ def tests(directory):
         suite=ET.parse(path).getroot()
         if suite.tag!="testsuite":
             raise ValueError("Unexpected test report")
-        for key in result:
-            value=int(suite.attrib.get(key,"0"))
-            if value<0:
-                raise ValueError("Invalid test count")
+        counts={key:int(suite.attrib[key]) for key in result}
+        if any(value<0 for value in counts.values()) or counts["failures"]+counts["errors"]+counts["skipped"]>counts["tests"]:
+            raise ValueError("Invalid test count")
+        for key,value in counts.items():
             result[key]+=value
     if result["tests"]-result["skipped"]<=0 or result["failures"] or result["errors"]:
         raise ValueError("Tests failed or none executed")
