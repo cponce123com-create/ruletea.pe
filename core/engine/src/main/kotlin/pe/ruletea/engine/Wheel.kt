@@ -2,8 +2,8 @@ package pe.ruletea.engine
 
 import java.security.SecureRandom
 
-data class Segment(val label: String, val color: Long) {
-    init { require(label.isNotBlank() && label.length <= 40); require(color in 0xFF000000L..0xFFFFFFFFL) }
+data class Segment(val label: String, val color: Long, val imageId: String? = null) {
+    init { require(label.isNotBlank() && label.length <= 40); require(color in 0xFF000000L..0xFFFFFFFFL); require(imageId==null || AssetRules.validId(imageId)) }
 }
 
 data class WheelConfig(val title: String, val segments: List<Segment>, val durationSeconds: Int) {

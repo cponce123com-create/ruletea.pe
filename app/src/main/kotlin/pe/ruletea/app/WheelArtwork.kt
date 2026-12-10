@@ -9,6 +9,8 @@ import android.graphics.Shader
 import android.graphics.RectF
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -23,9 +25,11 @@ import kotlin.math.*
 @Composable
 internal fun WheelArtwork(settings: ShowSettings, angle: ()->Float, moving: ()->Boolean, modifier: Modifier, selected: ()->Int? = {null}) {
     val theme=settings.theme
+    val context=LocalContext.current
+    val assets=remember(context) { ImageAssets(context) }
     Box(modifier.drawWithCache {
         val diameter=(min(size.width,size.height)*0.86f).roundToInt().coerceAtLeast(1)
-        val artwork=createWheelBitmap(settings,diameter.coerceAtMost(1100)).asImageBitmap()
+        val artwork=createWheelBitmap(settings,diameter.coerceAtMost(1100),assets).asImageBitmap()
         val center=Offset(size.width/2,size.height/2)
         val r=diameter/2f
         val dst=IntOffset((center.x-r).roundToInt(),(center.y-r).roundToInt())
@@ -59,7 +63,7 @@ internal fun WheelArtwork(settings: ShowSettings, angle: ()->Float, moving: ()->
     })
 }
 
-private fun createWheelBitmap(settings: ShowSettings, diameter: Int): Bitmap {
+internal fun createWheelBitmap(settings: ShowSettings, diameter: Int, assets: ImageAssets): Bitmap {
     val bitmap=Bitmap.createBitmap(diameter,diameter,Bitmap.Config.ARGB_8888)
     val canvas=NativeCanvas(bitmap)
     val c=diameter/2f
@@ -86,11 +90,21 @@ private fun createWheelBitmap(settings: ShowSettings, diameter: Int): Bitmap {
         paint.textAlign=Paint.Align.RIGHT
         paint.isFakeBoldText=true
         paint.textSize=min(r*0.115f,r*0.49f*step*PI.toFloat()/180f)
-        val available=r*0.57f
+        val thumbnail=if(step>=10f) assets.load(segment.imageId,small=true) else null
+        val available=if(thumbnail!=null) r*0.30f else r*0.57f
         if(paint.measureText(segment.label)>available) paint.textSize*=available/paint.measureText(segment.label)
         paint.setShadowLayer(1.5f,0f,1f,android.graphics.Color.BLACK)
         canvas.drawText(segment.label,c+inner*0.93f,c-(paint.ascent()+paint.descent())/2,paint)
         paint.clearShadowLayer()
+        if(thumbnail!=null) {
+            val edge=min(r*0.17f,r*0.40f*step*PI.toFloat()/180f)
+            val x=c+r*0.43f
+            val ratio=edge/max(thumbnail.width,thumbnail.height)
+            val width=thumbnail.width*ratio; val height=thumbnail.height*ratio
+            paint.isFilterBitmap=true
+            canvas.drawBitmap(thumbnail,null,RectF(x-width/2,c-height/2,x+width/2,c+height/2),paint)
+            thumbnail.recycle()
+        }
         canvas.restore()
     }
     paint.shader=RadialGradient(c,c,inner,intArrayOf(0x66000000,0x00FFFFFF,0x33000000),floatArrayOf(0f,0.68f,1f),Shader.TileMode.CLAMP)

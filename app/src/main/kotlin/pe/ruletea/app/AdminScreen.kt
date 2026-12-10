@@ -22,20 +22,21 @@ import java.util.Date
 import java.util.UUID
 import kotlin.math.roundToInt
 
-private data class DraftSlot(val label: String, val color: Long, val key: String=UUID.randomUUID().toString())
+private data class DraftSlot(val label: String, val color: Long, val key: String=UUID.randomUUID().toString(), val imageId: String?=null)
 
 @Composable
-internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins: PinStore, save: (EventLibrary)->Unit, open: ()->Unit, lock: ()->Unit, export: (List<ResultEntry>)->Unit, exportStatus: String) {
+internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins: PinStore, save: (EventLibrary)->Unit, open: ()->Unit, lock: ()->Unit, export: (List<ResultEntry>)->Unit, exportStatus: String, pickImage: (Int)->Unit, imageStatus: String) {
     val settings=library.active
     var title by remember(settings.id) { mutableStateOf(settings.wheel.title) }
     var seconds by remember(settings.id) { mutableFloatStateOf(settings.wheel.durationSeconds.toFloat()) }
-    var slots by remember(settings.id) { mutableStateOf(settings.wheel.segments.map { DraftSlot(it.label,it.color) }) }
+    var slots by remember(settings.id,settings.wheel.segments) { mutableStateOf(settings.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) }) }
     var theme by remember(settings.id) { mutableStateOf(settings.theme) }
     var sound by remember(settings.id) { mutableStateOf(settings.sound) }
     var effects by remember(settings.id) { mutableStateOf(settings.effects) }
     var revealStyle by remember(settings.id) { mutableStateOf(settings.revealStyle) }
     var reducedMotion by remember(settings.id) { mutableStateOf(settings.reducedMotion) }
     var volume by remember(settings.id) { mutableIntStateOf(settings.volume) }
+    var externalDisplay by remember(settings.id) { mutableStateOf(settings.externalDisplay) }
     var eventMenu by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     var pinDialog by remember { mutableStateOf(false) }
@@ -44,7 +45,7 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
     var onlyCurrent by remember { mutableStateOf(true) }
     val visibleHistory=if(onlyCurrent) history.filter { it.eventId==settings.id } else history
     val valid=title.isNotBlank() && title.trim().length<=80 && slots.size in 2..60 && slots.all { it.label.isNotBlank() && it.label.trim().length<=40 }
-    fun draft(): ShowSettings=ShowSettings(WheelConfig(title.trim(),slots.map { Segment(it.label.trim(),it.color) },seconds.roundToInt()),theme,sound,effects,settings.id,revealStyle,reducedMotion,volume)
+    fun draft(): ShowSettings=ShowSettings(WheelConfig(title.trim(),slots.map { Segment(it.label.trim(),it.color,it.imageId) },seconds.roundToInt()),theme,sound,effects,settings.id,revealStyle,reducedMotion,volume,externalDisplay)
     val dirty=valid && draft()!=settings || !valid
     fun persist(next: ShowSettings=draft()): EventLibrary=EventLibrary(library.events.map { if(it.id==settings.id) next else it },settings.id)
     fun select(id: String) { save(EventLibrary(library.events,id));status="" }
@@ -119,21 +120,37 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
                         }
                         Switch(reducedMotion,{reducedMotion=it;status=""})
                     }
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Pantalla externa")
+                            Text("Presentación de solo lectura en pantallas compatibles con Android.",style=MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(externalDisplay,{externalDisplay=it;status=""})
+                    }
                 }
             }
             Card {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     Text("03 · Editor de casillas",style=MaterialTheme.typography.titleLarge)
                     Text(slots.size.toString()+" / 60 · Casillas del mismo tamaño")
+                    Text("Guarda los cambios antes de importar imágenes. Se guardan miniaturas locales de hasta 384 px.",style=MaterialTheme.typography.bodySmall)
+                    if(imageStatus.isNotEmpty()) Text(imageStatus)
                     if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(220.dp))
                     slots.forEachIndexed { i,slot ->
                         key(slot.key) {
+                            Column {
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                 Box(Modifier.size(20.dp).background(Color(slot.color),CircleShape))
+                                if(slot.imageId!=null) AssetThumbnail(slot.imageId,Modifier.size(36.dp),small=true)
                                 Spacer(Modifier.width(8.dp))
                                 Text((i+1).toString()+". "+slot.label,Modifier.weight(1f),maxLines=2)
                                 TextButton(onClick={editIndex=i}) { Text("Editar") }
                                 TextButton(onClick={slots=slots.filterIndexed { j,_->j!=i };status=""},enabled=slots.size>2) { Text("−") }
+                            }
+                            Row {
+                                TextButton(onClick={pickImage(i)},enabled=!dirty) { Text(if(slot.imageId==null) "+ Imagen" else "Cambiar imagen") }
+                                if(slot.imageId!=null) TextButton(onClick={slots=slots.mapIndexed { j,s -> if(j==i) s.copy(imageId=null) else s };status=""}) { Text("Quitar imagen") }
+                            }
                             }
                         }
                     }
@@ -143,7 +160,7 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
             if(!valid) Text("Completa el nombre y las casillas.",color=MaterialTheme.colorScheme.error)
             Button(onClick={save(persist());status="Configuración guardada"},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text("Guardar configuración") }
             OutlinedButton(onClick={
-                title=settings.wheel.title;seconds=settings.wheel.durationSeconds.toFloat();slots=settings.wheel.segments.map { DraftSlot(it.label,it.color) };theme=settings.theme;sound=settings.sound;effects=settings.effects;revealStyle=settings.revealStyle;reducedMotion=settings.reducedMotion;volume=settings.volume;status=""
+                title=settings.wheel.title;seconds=settings.wheel.durationSeconds.toFloat();slots=settings.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) };theme=settings.theme;sound=settings.sound;effects=settings.effects;revealStyle=settings.revealStyle;reducedMotion=settings.reducedMotion;volume=settings.volume;externalDisplay=settings.externalDisplay;status=""
             },enabled=dirty,modifier=Modifier.fillMaxWidth()) { Text("Descartar cambios") }
             Button(onClick={save(persist());open()},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text("Abrir escenario a pantalla completa") }
             if(status.isNotEmpty()) Text(status)

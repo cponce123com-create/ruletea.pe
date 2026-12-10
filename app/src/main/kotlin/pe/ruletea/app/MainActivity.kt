@@ -20,6 +20,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import pe.ruletea.engine.Segment
+
+private data class ImageTarget(val eventId: String,val index: Int,val previous: Segment)
 
 class MainActivity : ComponentActivity() {
     private val store by lazy { ShowStore(getSharedPreferences("wheel", MODE_PRIVATE)) }
@@ -66,6 +73,26 @@ class MainActivity : ComponentActivity() {
                     exportStatus=if(ok) "Historial exportado" else "No se pudo exportar"
                 } else exportStatus="Exportación cancelada"
             }
+            var imageTarget by remember { mutableStateOf<ImageTarget?>(null) }
+            var imageBusy by remember { mutableStateOf(false) }
+            var imageStatus by remember { mutableStateOf("") }
+            val assets=remember { ImageAssets(this) }
+            val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                val target=imageTarget
+                imageTarget=null
+                if(uri==null || target==null) { imageBusy=false;imageStatus="Importación cancelada" }
+                else scope.launch {
+                    val imported=withContext(Dispatchers.IO) { runCatching { assets.importImage(uri) } }
+                    val event=library.events.firstOrNull { it.id==target.eventId }
+                    val id=imported.getOrNull()
+                    if(id!=null && event!=null && event.wheel.segments.getOrNull(target.index)==target.previous) {
+                        val changed=event.copy(wheel=event.wheel.copy(segments=event.wheel.segments.mapIndexed { i,slot -> if(i==target.index) slot.copy(imageId=id) else slot }))
+                        val next=library.copy(events=library.events.map { if(it.id==event.id) changed else it })
+                        store.saveLibrary(next);library=next;imageStatus="Imagen guardada"
+                    } else imageStatus=if(id==null) imported.exceptionOrNull()?.message?.take(120) ?: "No se pudo importar la imagen" else "La casilla cambió; no se aplicó la imagen"
+                    imageBusy=false
+                }
+            }
             val settings=library.active
             val theme=settings.theme
             fun update(value: EventLibrary) { store.saveLibrary(value);library=value }
@@ -75,10 +102,21 @@ class MainActivity : ComponentActivity() {
                 if(stage) LiveStage(settings,{ lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },{entry -> store.append(entry.copy(eventId=settings.id)); history=store.history() },{
                     unlocked=false;stage=false
                 })
+                else if(imageBusy) Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
+                        CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text("Importando imagen")
+                    }
+                }
                 else if(!unlocked) PinScreen(pins) { unlocked=lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
                 else AdminScreen(library,history,pins,::update,{stage=true},{unlocked=false},{ data ->
                     pendingExport=data.toList();exportStatus="";exporter.launch("ruletea-historial.csv")
-                },exportStatus)
+                },exportStatus,{ index ->
+                    val slot=settings.wheel.segments.getOrNull(index)
+                    if(slot!=null && !imageBusy) {
+                        imageTarget=ImageTarget(settings.id,index,slot);imageBusy=true;imageStatus="";unlocked=false
+                        try { imagePicker.launch("image/*") } catch(_: Exception) { imageTarget=null;imageBusy=false;imageStatus="No hay selector de imágenes disponible" }
+                    }
+                },imageStatus)
             }
         }
     }

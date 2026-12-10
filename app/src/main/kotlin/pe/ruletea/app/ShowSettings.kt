@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import pe.ruletea.engine.Segment
+import pe.ruletea.engine.AssetRules
 import pe.ruletea.engine.WheelConfig
 import java.util.UUID
 
@@ -19,7 +20,7 @@ enum class RevealStyle(val display: String) {
     CLASSIC("Clásico"), GIFT("Regalo"), SPOTLIGHT("Tarjeta ceremonial")
 }
 
-data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme=StageTheme.CHRISTMAS, val sound: Boolean=true, val effects: Boolean=true, val id: String="legacy", val revealStyle: RevealStyle=RevealStyle.CLASSIC, val reducedMotion: Boolean=false, val volume: Int=60)
+data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme=StageTheme.CHRISTMAS, val sound: Boolean=true, val effects: Boolean=true, val id: String="legacy", val revealStyle: RevealStyle=RevealStyle.CLASSIC, val reducedMotion: Boolean=false, val volume: Int=60, val externalDisplay: Boolean=false)
 data class ResultEntry(val event: String, val label: String, val time: Long, val eventId: String="legacy")
 data class EventLibrary(val events: List<ShowSettings>, val activeId: String) {
     val active: ShowSettings get() = events.firstOrNull { it.id==activeId } ?: events.first()
@@ -39,16 +40,16 @@ class ShowStore(private val prefs: SharedPreferences) {
         val a=obj.getJSONArray("segments")
         val wheel=WheelConfig(obj.getString("title"),List(a.length()) { i ->
             val item=a.getJSONObject(i)
-            Segment(item.getString("label"),item.getLong("color"))
+            Segment(item.getString("label"),item.getLong("color"),item.optString("image","").takeIf(AssetRules::validId))
         },obj.getInt("seconds"))
         val theme=StageTheme.entries.firstOrNull { it.name==obj.optString("theme") } ?: StageTheme.CHRISTMAS
-        return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"),RevealStyle.entries.firstOrNull { it.name==obj.optString("revealStyle") } ?: RevealStyle.CLASSIC,obj.optBoolean("reducedMotion",false),obj.optInt("volume",60).coerceIn(0,100))
+        return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"),RevealStyle.entries.firstOrNull { it.name==obj.optString("revealStyle") } ?: RevealStyle.CLASSIC,obj.optBoolean("reducedMotion",false),obj.optInt("volume",60).coerceIn(0,100),obj.optBoolean("externalDisplay",false))
     }
     private fun encode(s: ShowSettings): JSONObject {
         val a=JSONArray()
-        s.wheel.segments.forEach { a.put(JSONObject().put("label",it.label).put("color",it.color)) }
+        s.wheel.segments.forEach { a.put(JSONObject().put("label",it.label).put("color",it.color).put("image",it.imageId)) }
         return JSONObject().put("id",s.id).put("title",s.wheel.title).put("seconds",s.wheel.durationSeconds)
-            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects).put("revealStyle",s.revealStyle.name).put("reducedMotion",s.reducedMotion).put("volume",s.volume)
+            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects).put("revealStyle",s.revealStyle.name).put("reducedMotion",s.reducedMotion).put("volume",s.volume).put("externalDisplay",s.externalDisplay)
     }
     fun library(): EventLibrary {
         val existing=runCatching {

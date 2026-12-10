@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import pe.ruletea.engine.*
+import kotlinx.coroutines.flow.collect
 import kotlin.math.*
 
 private fun ShowPhase.caption(): String=when(this) {
@@ -56,6 +57,19 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, record: 
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
     val result=selectedIndex?.let { config.segments[it].label }
     val spinning=phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE
+    var external by remember { mutableStateOf<ExternalStageController?>(null) }
+    var externalConnected by remember { mutableStateOf(false) }
+    DisposableEffect(context,settings) {
+        val controller=if(settings.externalDisplay) runCatching { ExternalStageController(context,settings){ externalConnected=it } }.getOrNull() else null
+        external=controller
+        onDispose { controller?.close();external=null }
+    }
+    LaunchedEffect(external) {
+        val controller=external ?: return@LaunchedEffect
+        snapshotFlow {
+            ExternalFrame(angle,if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex)
+        }.collect { controller.update(it) }
+    }
     LaunchedEffect(round) {
         if(round==0) return@LaunchedEffect
         val selected=engine.select(config)
@@ -113,8 +127,9 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, record: 
                     Spacer(Modifier.height(6.dp))
                     Text(if(!running && result==null) "ESCENARIO LISTO" else phase.caption(),style=MaterialTheme.typography.labelLarge,color=Color(theme.accent),textAlign=TextAlign.Center)
                     if(countdown>0) Text(countdown.toString().padStart(2,'0'),style=if(compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,color=Color(theme.accent))
-                    if(result!=null) ResultPresentation(settings,result,compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f})
+                    if(result!=null) ResultPresentation(settings,result,selectedIndex?.let { config.segments[it].imageId },compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f})
                     if(!running) {
+                        if(settings.externalDisplay && !compact) Text(if(externalConnected) "Pantalla externa conectada" else "Sin pantalla externa compatible",style=MaterialTheme.typography.labelSmall)
                         Spacer(Modifier.height(4.dp))
                         Button(onClick={running=true;round++},contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp)) { Text("Iniciar demostración") }
                         TextButton(onClick=exit,contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)) { Text("Volver al administrador") }
@@ -127,11 +142,12 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, record: 
 }
 
 @Composable
-private fun ResultPresentation(settings: ShowSettings, result: String, compact: Boolean, progress: ()->Float) {
+private fun ResultPresentation(settings: ShowSettings, result: String, imageId: String?, compact: Boolean, progress: ()->Float) {
     val accent=Color(settings.theme.accent)
     Surface(color=Color(settings.theme.dark).copy(alpha=0.86f),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().padding(top=6.dp)) {
         Column(Modifier.padding(if(compact) 6.dp else 12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-            if(!compact && settings.revealStyle!=RevealStyle.CLASSIC) {
+            if(imageId!=null) AssetThumbnail(imageId,Modifier.fillMaxWidth().height(if(compact) 42.dp else 68.dp))
+            else if(!compact && settings.revealStyle!=RevealStyle.CLASSIC) {
                 Canvas(Modifier.fillMaxWidth().height(64.dp)) {
                     val p=if(settings.reducedMotion || !settings.effects) 1f else progress().coerceIn(0f,1f)
                     val c=Offset(size.width/2,size.height/2)
