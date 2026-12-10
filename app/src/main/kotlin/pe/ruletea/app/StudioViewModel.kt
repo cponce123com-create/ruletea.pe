@@ -49,6 +49,8 @@ internal class StudioViewModel(
     private var draftRevision=0L
     private var backupTarget: EventLibrary?=null
     private var restoring=false
+    private data class SecureTarget(val library: EventLibrary,val restore: Boolean,val password: CharArray)
+    private var secureTarget: SecureTarget?=null
     private var photoTarget: Pair<String,String?>?=null
     private var reportTarget: String?=null
     private var pendingExport: List<ResultEntry> = emptyList()
@@ -280,6 +282,55 @@ internal class StudioViewModel(
             val ok=repository.eventReport(uri,target)
             mutable.update { it.copy(operationsBusy=false,operationsStatus=if(ok) "Reporte exportado" else "No se pudo exportar") }
         }
+    }
+
+    fun prepareSecureBackup(restore: Boolean,password: CharArray): Boolean {
+        val current=mutable.value
+        val library=current.library
+        if(library==null || !operationsReady(current) || current.journalStatus.isNotEmpty() ||
+            !BackupEnvelope.validPassword(password)) {
+            password.fill('\\u0000');return false
+        }
+        secureTarget?.password?.fill('\\u0000')
+        secureTarget=SecureTarget(library,restore,password)
+        mutable.update { it.copy(backupBusy=true,backupStatus="") }
+        return true
+    }
+    fun receiveSecureBackup(uri: Uri?) {
+        val target=secureTarget
+        secureTarget=null
+        if(target==null || uri==null) {
+            target?.password?.fill('\\u0000')
+            mutable.update { it.copy(backupBusy=false,backupStatus="Operación cancelada") }
+            return
+        }
+        val job=viewModelScope.launch {
+            try {
+                if(target.restore) {
+                    val result=draftMutex.withLock { repository.restoreSecureEvent(uri,target.library,target.password) }
+                    mutable.update { previous ->
+                        result.fold({ restored -> previous.copy(library=restored.library,history=restored.history,
+                            operations=restored.operations,backupBusy=false,backupStatus="Evento restaurado con sus registros y fotos",
+                            draft=null,draftStatus="",page=StudioPage.HOME) }, { error ->
+                            previous.copy(backupBusy=false,backupStatus=when(error) {
+                                is BackupConflict -> "No se importó: evento duplicado o límite de eventos/rondas alcanzado."
+                                is BackupWriteUnconfirmed -> "No se confirmó la escritura. Reinicia la aplicación antes de continuar."
+                                else -> "No se pudo restaurar. Revisa la contraseña, archivo y espacio disponible."
+                            },journalStatus=if(error is BackupWriteUnconfirmed) RECOVERY_ERROR else previous.journalStatus)
+                        })
+                    }
+                } else {
+                    val ok=draftMutex.withLock { repository.exportSecureEvent(uri,target.library,target.password) }
+                    mutable.update { it.copy(backupBusy=false,backupStatus=if(ok) "Respaldo cifrado exportado" else "No se pudo exportar. Comprueba las fotos y el espacio disponible.") }
+                }
+            } finally { target.password.fill('\\u0000') }
+        }
+        job.invokeOnCompletion { target.password.fill('\\u0000') }
+    }
+    override fun onCleared() {
+        secureTarget?.password?.fill('\\u0000')
+        secureTarget=null
+        super.onCleared()
     }
 
     private companion object {

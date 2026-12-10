@@ -11,9 +11,9 @@ import pe.ruletea.engine.AssetRules
 import kotlin.math.roundToInt
 
 /** Imports bounded local thumbnails, never stores the original provider URI. */
-internal class ImageAssets(context: Context) {
+internal class ImageAssets(context: Context,private val directoryOverride: File?=null) {
     private val app=context.applicationContext
-    private val directory=File(app.filesDir,"wheel-assets")
+    private val directory=directoryOverride ?: File(app.filesDir,"wheel-assets")
     private val quota=32L*1024*1024
     @Synchronized fun importImage(uri: Uri): String {
         require(uri.scheme=="content") { "Origen de imagen no compatible" }
