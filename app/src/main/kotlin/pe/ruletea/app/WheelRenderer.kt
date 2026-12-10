@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import pe.ruletea.engine.WheelProjection
 import kotlin.math.*
@@ -22,18 +23,24 @@ internal class WheelRenderer(
     private val centerY: Float,
     private val radius: Float
 ) {
-    private data class Side(val path: Path,val color: Int)
+    private data class Side(val path: Path,val color: Int,val bevel: Path,val bevelColor: Int,val back: Path,val backColor: Int)
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val face=Matrix()
     private val unitRect=RectF(-1f,-1f,1f,1f)
     private val outline=RectF(-0.84f,-0.84f,0.84f,0.84f)
-    private val shadow=RectF(-1.04f,-0.96f,1.08f,1.12f)
+    private val shadow=RectF(-1.12f,-1.04f,1.16f,1.25f)
+    private val shadowShader=RadialGradient(0.02f,0.09f,1.13f,intArrayOf(0x65000000,0x38000000,0x00000000),floatArrayOf(0f,0.78f,1f),Shader.TileMode.CLAMP)
+    private val pointerPivot=-1.105f
     private val pointer=Path().apply {
-        moveTo(-0.075f,-1.09f);lineTo(0.075f,-1.09f);lineTo(0f,-0.83f);close()
+        moveTo(-0.065f,pointerPivot);quadTo(-0.085f,-1.045f,-0.052f,-0.975f)
+        lineTo(0f,-0.83f);lineTo(0.052f,-0.975f);quadTo(0.085f,-1.045f,0.065f,pointerPivot);close()
     }
-    private val pointerShader=LinearGradient(0f,-1.09f,0f,-0.83f,
-        intArrayOf(Color.WHITE,settings.theme.accent.toInt(),settings.finish.sideDark.toInt()),null,Shader.TileMode.CLAMP)
-    private val glass=LinearGradient(0f,-0.97f,0f,0.97f,intArrayOf(0x18FFFFFF,0x00FFFFFF,0x15000000),null,Shader.TileMode.CLAMP)
+    private val pointerMount=RectF(-0.105f,-1.165f,0.105f,-1.055f)
+    private val pointerShader=LinearGradient(-0.075f,pointerPivot,0.075f,-0.83f,
+        intArrayOf(settings.finish.sideDark.toInt(),Color.WHITE,settings.theme.accent.toInt(),settings.finish.sideLight.toInt()),null,Shader.TileMode.CLAMP)
+    private val mountShader=LinearGradient(0f,-1.165f,0f,-1.055f,
+        intArrayOf(settings.finish.sideLight.toInt(),settings.finish.sideDark.toInt()),null,Shader.TileMode.CLAMP)
+    private val glass=LinearGradient(-0.7f,-0.97f,0.7f,0.97f,intArrayOf(0x12FFFFFF,0x00FFFFFF,0x12000000),null,Shader.TileMode.CLAMP)
     private val sides: List<Side>
 
     init {
@@ -52,15 +59,19 @@ internal class WheelRenderer(
             val b=360f*(i+1)/count
             val mid=(a+b)/2
             if(!camera.sideVisible(mid)) null else {
-                val p0=camera.rim(a)
-                val p1=camera.rim(b)
-                val p2=camera.rim(b,z=-0.20f)
-                val p3=camera.rim(a,z=-0.20f)
-                val path=Path().apply {
-                    moveTo(p0.x,p0.y);lineTo(p1.x,p1.y);lineTo(p2.x,p2.y);lineTo(p3.x,p3.y);close()
+                fun band(front: Float,rear: Float): Path {
+                    val p0=camera.rim(a,z=front);val p1=camera.rim(b,z=front)
+                    val p2=camera.rim(b,z=rear);val p3=camera.rim(a,z=rear)
+                    return Path().apply {
+                        moveTo(p0.x,p0.y);lineTo(p1.x,p1.y);lineTo(p2.x,p2.y);lineTo(p3.x,p3.y);close()
+                    }
                 }
-                val light=(0.23f+0.72f*((cos((mid-55f)*PI/180.0).toFloat()+1f)/2f)).coerceIn(0f,1f)
-                Side(path,mix(settings.finish.sideDark.toInt(),settings.finish.sideLight.toInt(),light))
+                val light=(0.20f+0.70f*((cos((mid-55f)*PI/180.0).toFloat()+1f)/2f)).coerceIn(0f,1f)
+                val dark=settings.finish.sideDark.toInt()
+                val metal=settings.finish.sideLight.toInt()
+                Side(band(-0.035f,-0.17f),mix(dark,metal,light*0.72f),
+                    band(0f,-0.035f),mix(dark,metal,(light+0.30f).coerceAtMost(1f)),
+                    band(-0.17f,-0.20f),mix(dark,metal,light*0.30f))
             }
         }
     }
@@ -73,9 +84,14 @@ internal class WheelRenderer(
         canvas.scale(radius,radius)
         paint.style=Paint.Style.FILL
         paint.shader=null
-        paint.color=0x50000000
+        paint.shader=shadowShader
         canvas.drawOval(shadow,paint)
-        sides.forEach { side -> paint.color=side.color;canvas.drawPath(side.path,paint) }
+        paint.shader=null
+        sides.forEach { side ->
+            paint.color=side.backColor;canvas.drawPath(side.back,paint)
+            paint.color=side.color;canvas.drawPath(side.path,paint)
+            paint.color=side.bevelColor;canvas.drawPath(side.bevel,paint)
+        }
         canvas.save()
         canvas.concat(face)
         canvas.save()
@@ -97,10 +113,25 @@ internal class WheelRenderer(
         }
         val fraction=((rotation%step)+step)%step/step
         val flex=if(moving && !settings.reducedMotion) sin(fraction*PI.toFloat())*10f else 0f
-        canvas.rotate(flex,0f,-1.09f)
+        // Fixed housing and flexible lever; the resting tip remains at local twelve o'clock.
+        paint.shader=mountShader
+        canvas.drawRoundRect(pointerMount,0.025f,0.025f,paint)
+        paint.shader=null
+        canvas.save()
+        canvas.rotate(flex,0f,pointerPivot)
+        canvas.save()
+        canvas.translate(0.014f,0.015f)
+        paint.color=0x88000000
+        canvas.drawPath(pointer,paint)
+        canvas.restore()
         paint.shader=pointerShader
         canvas.drawPath(pointer,paint)
         paint.shader=null
+        paint.color=settings.finish.sideDark.toInt()
+        canvas.drawCircle(0f,pointerPivot,0.027f,paint)
+        paint.color=settings.finish.sideLight.toInt()
+        canvas.drawCircle(-0.005f,pointerPivot-0.006f,0.014f,paint)
+        canvas.restore()
         canvas.restore()
         canvas.restore()
     }

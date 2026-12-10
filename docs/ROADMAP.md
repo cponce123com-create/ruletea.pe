@@ -1,4 +1,9 @@
 # Ruletea.pe
+## v0.13.0 — editor avanzado y motor gráfico
+- Edición múltiple, ordenación por arrastre visible y destino numérico, HEX/RGB, separación de etiquetas, paleta y zoom/rotación de vista previa.
+- Materiales, canto, puntero y sombra refinados con Canvas. OpenGL ES diferido hasta mediciones físicas. [Editor y gráficos](EDITOR-GRAPHICS.md).
+- Pruebas JVM y Android nuevas; pendiente validar CI y QA física. Siguiente lote 41–50: composición y multimedia del escenario.
+
 ## v0.12.1 — compatibilidad del tema con Android 8.0
 - Elimina el atributo de tema `windowLightNavigationBar` (API 27) del recurso base API 26; la apariencia oscura se conserva por defecto y mediante WindowCompat. Sin cambios en minSdk ni supresiones de Lint.
 - Base v0.12.0: 29 pruebas instrumentadas aprobadas; CI falló por NewApi. Validación del parche pendiente.

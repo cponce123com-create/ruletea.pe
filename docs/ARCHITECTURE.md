@@ -54,3 +54,6 @@ StageAssets concentra texturas y fotos en LRU de 24 + 8 MiB; preparación en IO 
 
 ### ADR-10: Studio Pro (v0.12)
 StudioTokens/StudioTheme y componentes comunes separan identidad del administrador de ShowSettings. EventTemplate construye configuraciones válidas de dominio y EventWizard solo las entrega al flujo de guardado al confirmar; no modifica directamente preferencias ni motor. StudioActivitySummary deriva métricas de los registros retenidos, no persiste contadores paralelos. Contraste de colores planos evaluado en tests; falta revisión visual física. Icono adaptativo y splash nativos sin dependencias adicionales.
+
+### ADR-11: edición masiva y render incremental (v0.13)
+WheelEditing y SegmentEdit son funciones puras de core/engine, sin acceso a persistencia ni selección aleatoria. El editor Compose usa IDs de borrador, aplica cambios al flujo existente y no modifica resultados ya registrados. La lista de reordenamiento es provisional hasta confirmar. El render mantiene proyección Canvas y cachés de v0.11; geometría y shaders se crean por renderer, no por frame. OpenGL ES queda sujeto a profiling físico y comparación de costo/beneficio.
