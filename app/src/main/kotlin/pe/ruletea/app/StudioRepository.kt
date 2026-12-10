@@ -43,12 +43,13 @@ internal class StudioRepository(
     private val app=context.applicationContext
     private val preferences by lazy { app.getSharedPreferences(preferenceName,Context.MODE_PRIVATE) }
     private val store by lazy { ShowStore(preferences) }
-    private val eventStore by lazy { EventOperationsStore(preferences) }
+    private val eventStore by lazy { EventOperationsStore(preferences,EventOperationsVault(pinAlias+".ops")) }
+    private val storageLock=Any()
     override val pins=PinStore(app,pinPreferenceName,pinAlias)
     private val assets by lazy { ImageAssets(app) }
 
     private suspend fun <T> io(code: String,operation: ()->T): Result<T> = withContext(Dispatchers.IO) {
-        try { Result.success(operation()) }
+        try { Result.success(synchronized(storageLock) { operation() }) }
         catch(e: CancellationException) { throw e }
         catch(e: Exception) {
             Log.w("RuleteaStudio",code)

@@ -20,7 +20,7 @@ class StudioRepositoryTest {
     @After fun clean() {
         context.deleteSharedPreferences(name)
         context.deleteSharedPreferences(name+"-pin")
-        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null);deleteEntry(alias);deleteEntry(alias+".ops") }
     }
     @Test fun durableSaveAndRoundRecoverySurviveNewAdapter() = runBlocking {
         val repo=repository()
