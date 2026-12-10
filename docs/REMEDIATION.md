@@ -69,3 +69,10 @@ Validación: `./gradlew buildEnvironment`, `./gradlew :core:engine:test :app:lin
 - Caché acotada StageAssets, texturas/miniaturas preparadas fuera de main para ambos escenarios. No se reciclan bitmaps compartidos.
 - Audio asíncrono con liberación ante cancelación. Botón de inicio espera textura; revelación conserva duración después de confirmar la escritura final.
 - Filtros memorizados y clave de textura independiente de opciones no visuales. Pruebas de caché y protocolo [PERFORMANCE-QA](PERFORMANCE-QA.md). Mediciones físicas de FPS, memoria, CPU y arranque pendientes.
+
+## v0.12.0 — identidad y administrador (21–30)
+Base v0.11.0: PR #21 fusionado, CI main aprobado, 234 coordenadas sin coincidencias OSV, 24 pruebas Android aprobadas. [CI](https://github.com/cponce123com-create/ruletea.pe/actions/runs/48656544041) y [emulador](https://github.com/cponce123com-create/ruletea.pe/actions/runs/48656205895).
+- 21–25: tokens, tipografía, shapes, marca, icono adaptativo, splash Android, componentes reutilizables, animación de estado, semántica y contraste. Ver DESIGN-SYSTEM.md; QA de dispositivos y TalkBack pendiente.
+- 26–30: dashboard con cifras reales, acceso a crear evento, asistente de tres pasos y seis plantillas reutilizables, configuración y vista previa, herramientas y estadísticas de resultados confirmados. No agrega campos de participantes o inventario que aún no existen.
+- Tests StudioTemplatesTest y EventWizardUiTest: plantillas, métricas, contraste, flujo completo y cancelación.
+- Tareas 19–20: mediciones físicas y optimización adicional siguen abiertas; no confundir compilación con rendimiento validado.

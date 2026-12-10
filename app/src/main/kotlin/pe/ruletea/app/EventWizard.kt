@@ -8,6 +8,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -15,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -37,10 +41,11 @@ internal fun EventWizard(dismiss: ()->Unit,create: (ShowSettings)->Unit) {
     val theme=StageTheme.valueOf(themeName)
     val valid=name.trim().isNotEmpty()
     val scroll=rememberScrollState()
+    val keyboard=LocalSoftwareKeyboardController.current
     LaunchedEffect(step) { scroll.scrollTo(0) }
 
     Dialog(onDismissRequest=dismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Surface(Modifier.fillMaxWidth().padding(16.dp).widthIn(max=580.dp),
+        Surface(Modifier.padding(16.dp).widthIn(max=580.dp).fillMaxWidth(),
             shape=StudioTokens.largeShape,color=StudioPanel,border=BorderStroke(1.dp,StudioLine)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 Column(Modifier.heightIn(max=maxHeight).padding(StudioTokens.cardPadding),verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -87,6 +92,7 @@ internal fun EventWizard(dismiss: ()->Unit,create: (ShowSettings)->Unit) {
                                 Text("Configura la ruleta",style=MaterialTheme.typography.headlineSmall)
                                 OutlinedTextField(name,{name=it.take(80)},label={Text("Nombre del evento")},
                                     singleLine=true,modifier=Modifier.fillMaxWidth().testTag("wizard-title"),
+                                    keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done),keyboardActions=KeyboardActions(onDone={keyboard?.hide()}),
                                     supportingText={Text(name.length.toString()+" / 80")})
                                 Text("Casillas iguales",style=MaterialTheme.typography.titleSmall)
                                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -119,8 +125,9 @@ internal fun EventWizard(dismiss: ()->Unit,create: (ShowSettings)->Unit) {
                             Text(if(step==0) "Cancelar" else "Atrás")
                         }
                         Button(onClick={
+                            keyboard?.hide()
                             if(step<2) step++ else create(selected.create(name,count,duration,theme))
-                        },enabled=step!=1 || valid,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("wizard-next")) {
+                        },enabled=step==0 || valid,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("wizard-next")) {
                             Text(if(step==2) "Crear evento" else "Continuar")
                         }
                     }

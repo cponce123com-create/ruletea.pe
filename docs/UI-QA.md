@@ -24,3 +24,10 @@ Interfaz administrativa de fondo oscuro independiente de la temática del escena
 - Bloqueo tras cinco intentos y cierre/reapertura; cambio de PIN y verificación tras reinicio.
 - Comprobar que la pantalla de carga inicial no congela el dispositivo y que no aparece un PIN nuevo si faltan las credenciales cifradas.
 - Ejecutar tests instrumentados de Keystore, navegación, buscador, migración y corrupción; revisar informes de Actions.
+
+## Studio Pro v0.12
+- Verificar icono adaptativo y splash de sistema sin pantalla blanca, PIN previo y estados de carga.
+- Crear evento desde cada plantilla, revisar la vista previa y cancelar sin modificar la biblioteca. Probar límites de 2/60 casillas, 10/90 segundos y 20 eventos.
+- Comprobar que los contadores corresponden a las rondas retenidas y distinguen confirmadas/recuperadas; sin datos ficticios.
+- Verificar TalkBack en pestañas, títulos, colores e interruptores; tamaños de fuente 1.0, 1.5 y 2.0; dock accesible y etiquetas sin recorte.
+- Ejecutar `./gradlew :app:connectedDebugAndroidTest`. Inspección visual en equipos físicos pendiente. Consultar [sistema de diseño](DESIGN-SYSTEM.md).

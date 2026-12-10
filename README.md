@@ -7,10 +7,12 @@
 
 Estudio Android offline para demostraciones de ruleta y sorteos gratuitos. Sin pagos ni apuestas.
 
-## v0.11.0
+## v0.12.0
 Interfaz Studio (Inicio, Ruleta, Ajustes, Historial), biblioteca de hasta 20 eventos, 2–60 casillas, imágenes, temas, cámaras y materiales, audio, seis fases, salida Android Presentation, CSV e historial recuperable. PIN administrativo cifrado con Keystore; migración de credenciales anteriores sin pedir un PIN nuevo. El acceso se bloquea si no puede autenticarse el almacenamiento.
 
 Borrador recuperable y respaldo JSON de configuración (no fotos, historial ni PIN). Recursos gráficos/audio preparados de forma asíncrona y caché LRU acotada. [Pruebas de rendimiento](docs/PERFORMANCE-QA.md).
+
+Studio Pro: sistema de diseño, icono adaptativo, splash de Android, métricas del historial local y asistente de tres pasos con seis plantillas. [Sistema de diseño](docs/DESIGN-SYSTEM.md).
 
 ## Arquitectura
 - `app`: Compose, ciclo de vida, persistencia, Keystore, recursos y presentación.

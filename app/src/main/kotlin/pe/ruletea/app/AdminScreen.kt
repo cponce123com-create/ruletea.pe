@@ -128,6 +128,10 @@ internal fun AdminScreen(
                 }
                 when(page) {
                     StudioPage.HOME -> {
+                        item("new-event-action") {
+                            Button(onClick={wizard=true},enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,
+                                modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("new-event")) { Text("+ Crear evento") }
+                        }
                         item("hero") {
                             StudioCard {
                                 StudioStatus(if(journalStatus.isNotBlank()) "REGISTRO POR REVISAR" else if(dirty) "BORRADOR" else "EVENTO ACTIVO",
@@ -157,8 +161,6 @@ internal fun AdminScreen(
                         item("events") {
                             StudioCard("Mis eventos",library.events.size.toString()+" de "+ShowStore.MAX_EVENTS+" guardados") {
                                 StudioChoice("Evento actual",settings,library.events,{it.wheel.title},{ event -> save(EventLibrary(library.events,event.id));status="" },!dirty)
-                                Button(onClick={wizard=true},enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,
-                                    modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("new-event")) { Text("+ Crear evento") }
                                 OutlinedButton(onClick={
                                     val event=settings.copy(id=UUID.randomUUID().toString(),wheel=settings.wheel.copy(title=settings.wheel.title.take(72)+" (copia)"))
                                     save(EventLibrary(library.events+event,event.id))
@@ -166,6 +168,7 @@ internal fun AdminScreen(
                                 TextButton(onClick={deleteDialog=true},enabled=!dirty && library.events.size>1,modifier=Modifier.heightIn(min=48.dp)) {
                                     Text("Eliminar evento",color=if(library.events.size>1 && !dirty) MaterialTheme.colorScheme.error else StudioMuted)
                                 }
+                                if(library.events.size>=ShowStore.MAX_EVENTS) Text("Has alcanzado el límite de 20 eventos.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                                 if(dirty) Text("Guarda o descarta los cambios antes de cambiar de evento.",style=MaterialTheme.typography.bodySmall,color=StudioGold)
                             }
                         }
