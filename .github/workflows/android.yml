@@ -5,8 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 concurrency:
-  group: android-ci
-  cancel-in-progress: false
+  # Different pull requests and main must not cancel each other's queued runs.
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:

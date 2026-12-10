@@ -1,4 +1,8 @@
 # Ruletea.pe
+## v0.10.1 — estabilización de CI y dependencias
+- Baseline v0.10.0: 10 coincidencias OSV, todas build-tool; 18 pruebas Android aprobadas.
+- Constraints para versiones corregidas, CI por ref y agrupación de actualizaciones automáticas. Pendiente confirmar CI completo.
+
 ## v0.10.0 — remediación (en validación)
 - [Plan de remediación](REMEDIATION.md): inventario OSV con orígenes, actualización coordinada de herramientas y arquitectura StudioRepository/StudioViewModel.
 - Guardado explícito y lanzamiento confirmados fuera del hilo principal; no presentar un resultado confirmado si el registro falla.

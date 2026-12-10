@@ -31,3 +31,29 @@ Origen: https://github.com/cponce123com-create/ruletea.pe/actions/runs/486486904
 - Prueba instrumentada de adaptador y recuperación. Los borradores ante proceso muerto y ViewModels por sección siguen pendientes; no se afirma finalizada la fase 2 hasta validar el nuevo CI.
 
 - Regresión adicional: clave Keystore huérfana no permite reiniciar PIN; port StudioDataSource y prueba de lanzamiento únicamente tras guardado confirmado. Clasificación OSV enriquecida con severidad publicada (UNKNOWN si no se puede obtener), sin cambiar el gate.
+
+## v0.10.1 — cierre de hallazgos y aislamiento de CI
+Evidencia v0.10.0: main/PR #18 compiló y aprobó SAST, lint, manifiesto y 18 pruebas Android. OSV pasó de 61 a 10 coincidencias (233 coordenadas, todas las 10 de build-tool). Se conserva el nuevo baseline en security-baseline-v010.tsv.
+- https://github.com/cponce123com-create/ruletea.pe/actions/runs/48652371072
+- https://github.com/cponce123com-create/ruletea.pe/actions/runs/48652105484
+
+### Parches dirigidos
+| Módulo | Detectado | Versión objetivo |
+| --- | --- | --- |
+| guava | 33.3.1-jre | 33.7.2-jre |
+| commons-lang3 | 3.16.0 | 3.18.0 |
+| jose4j | 0.9.5 | 0.9.6 |
+| jdom2 | 2.0.6 | 2.0.6.1 |
+| bcprov-jdk18on, bcpkix-jdk18on | 1.79 | 1.86 |
+| bcutil-jdk18on | alineación | 1.86 |
+
+Se agregan constraints en buildscript/classpath, no dependencias de runtime de la app. No se aplica force ni se excluyen hallazgos. Las constraints se deben retirar cuando el plugin solicite versiones corregidas de forma nativa; confirmar el grafo seleccionado, compatibilidad y nuevo OSV. La versión del código es 0.10.1.
+Fuentes: avisos GHSA de los dos baselines, Maven Central y documentación de Gradle. Guava: https://github.com/google/guava/releases/tag/v33.7.2 ; Bouncy Castle: https://central.sonatype.com/artifact/org.bouncycastle/bcprov-jdk18on/1.86
+
+### Dependabot y concurrencia
+- PR #15 exige Gradle 9.6.0 y no es compatible con el wrapper actual; PR #16 no resolvió compose-compiler-gradle-plugin 2.5.0. No fusionarlos aisladamente.
+- CI ahora tiene un grupo por ref; únicamente una nueva revisión del mismo PR puede cancelar la anterior. Main no cancela a otros PR.
+- Dependabot conserva programación semanal; agrupa parches del toolchain, actualizaciones AndroidX y el par upload/download-artifact. Se posponen propuestas rutinarias de versiones mayores/menores de AGP/Kotlin hasta revisarlas como un conjunto compatible; el escaneo OSV continúa siendo obligatorio y bloquea cualquier hallazgo. No hay auto-merge ni excepciones OSV.
+- Los PR de bots ya existentes pueden necesitar rebase o recreación tras fusionar esta corrección. Los cambios de configuración no son evidencia de que sus builds hayan pasado.
+
+Validación: `./gradlew buildEnvironment`, `./gradlew :core:engine:test :app:lintDebug :app:assembleDebug`, inventario/OSV y emulador. Pendiente demostrar que todos los parches resuelven y no hay errores de ABI en AGP.
