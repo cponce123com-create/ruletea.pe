@@ -1,7 +1,7 @@
 # Política de seguridad
 
 ## Alcance
-Ruletea.pe es una demo gratuita y offline. No gestiona dinero, pagos, apuestas ni cuentas remotas. El PIN protege el flujo administrativo normal; no convierte un teléfono comprometido en un entorno de confianza ni el historial en una auditoría inviolable.
+Ruletea.pe es una demo gratuita local, sin servicios en la nube. No gestiona dinero, pagos, apuestas ni cuentas remotas. El PIN protege el flujo administrativo normal; no convierte un teléfono comprometido en un entorno de confianza ni el historial en una auditoría inviolable.
 
 ## Reportar una vulnerabilidad
 Usa el canal privado de GitHub: https://github.com/cponce123com-create/ruletea.pe/security/advisories/new
@@ -12,7 +12,7 @@ Si el mantenedor aún no ha habilitado los informes privados, abre una incidenci
 - Migración de v0.8 y anteriores: escritura durable del nuevo verificador y eliminación lógica de campos legados en la misma transacción. No se promete borrado forense de copias previas.
 - Cinco intentos fallidos y bloqueo de 60 segundos persistente. Reloj local, susceptible a manipulación en dispositivos comprometidos.
 - Si falta la clave o el ciphertext no autentica, no se crean nuevas credenciales. No hay recuperación remota. El borrado de datos de Android es destructivo.
-- Sin permisos de red o almacenamiento amplio en el manifiesto propio; URI concedida por el selector. Backup deshabilitado y exclusiones para transferencia/backup en Android 12+.
+- Solo INTERNET y ACCESS_NETWORK_STATE para control remoto opt-in por Wi-Fi; sin almacenamiento amplio. URI concedida por selector. Backup deshabilitado y exclusiones para transferencia/backup en Android 12+.
 - Logs con códigos constantes, nunca PIN, sal, hash, ciphertext ni datos de eventos.
 - CI: reglas Semgrep locales, manifiesto fuente y combinado de release, JaCoCo y consulta OSV de coordenadas Maven resueltas. Una indisponibilidad del escaneo no equivale a aprobación.
 - Claves y firmas de release: nunca versionar keystores ni contraseñas. La firma de distribución requiere clave propia del propietario, entorno protegido y verificación de certificado.
@@ -34,3 +34,6 @@ No introducir keystores ni contraseñas en el repositorio. CI genera un candidat
 
 ### v0.18 — respaldo portable
 Archivo .rtb por evento: PBKDF2-HMAC-SHA256 600000 iteraciones, sal nueva, AES-256-GCM por registro con nonce único y header/índice/longitud autenticados. No guarda contraseña, PIN ni clave Keystore en el archivo. El importador verifica límites, autenticidad, hashes y referencias, no sobrescribe eventos reales y vuelve a cifrar operaciones con Keystore local. La contraseña se mantiene temporalmente en memoria y no se garantiza borrado completo de copias internas. La autenticidad del archivo no certifica identidad ni resultados; solo restaurar archivos confiables. Ver docs/ENCRYPTED-BACKUP.md.
+
+### v0.19 — control remoto LAN
+El único tráfico propio es el mando local explícito: TLS 1.2/1.3, certificado EC temporal Keystore fijado por SHA-256 en invitación privada, prueba de posesión de 256 bits y confirmación presencial del anfitrión. Un peer y sesión acotada, secuencia exacta, límites, cierre al perder primer plano y sin reintentos automáticos. No exponer puertos al exterior, compartir invitaciones públicamente ni considerar el PIN una garantía ante un dispositivo comprometido. El código copiado puede quedar en el clipboard; no se garantiza su borrado. Solo se transmite estado y comandos acotados; no datos de gestión ni resultados. No se autoriza trust-all, tráfico claro ni nuevos componentes exportados. Pruebas loopback y revisión física/seguridad pendientes; ver docs/REMOTE-CONTROL.md.

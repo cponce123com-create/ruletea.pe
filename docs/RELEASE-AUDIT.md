@@ -35,3 +35,6 @@ P2 posteriores: implementar transporte remoto autenticado con pruebas en dos tel
 
 ## Criterio de salida
 No declarar 100 % completado ni nota 9.5 global hasta cerrar gates aplicables. El PR v0.17 no equivale a una publicación lista. Ver RELEASE.md y UI-QA.md. Revisión de todos los archivos/módulos sin ejecución física no demuestra ausencia de fallos.
+
+## Seguimiento v0.18–v0.19
+PR #29 fusionado, CI PR aprobado: 47/47 JVM, 48/48 Android, 98,7 % líneas y 73,4 % ramas de core, 234 Maven sin coincidencias OSV, smoke release aprobado. Respaldo portable cifrado por evento implementado y probado en emulador; falta transferencia física y prueba de tamaño máximo. v0.19 incorpora transporte y mando local autenticado, CI nuevo y QA de dos teléfonos pendientes. No actualizar notas globales hasta medir y auditar. Firma de propietario, calidad cinematográfica, UI, rendimiento y QA física siguen abiertos. El control remoto solo requiere LAN, no cloud.

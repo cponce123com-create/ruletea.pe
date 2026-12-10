@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import pe.ruletea.engine.*
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
@@ -51,7 +54,7 @@ private fun ShowPhase.caption(): String=when(this) {
 }
 
 @Composable
-internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: suspend (ResultEntry)->Boolean, finish: suspend (String)->Boolean, exit: ()->Unit, branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding()) {
+internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: suspend (ResultEntry)->Boolean, finish: suspend (String)->Boolean, exit: ()->Unit, branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding(),allowRemote: Boolean=false) {
     val config=settings.wheel
     val theme=settings.theme
     val context=LocalContext.current
@@ -86,6 +89,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
     var storageError by remember { mutableStateOf<String?>(null) }
     val inForeground=foreground()
+    var remoteMuted by remember { mutableStateOf(false) }
+    var remotePaused by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     var narrator by remember { mutableStateOf<StageNarrator?>(null) }
     var narrationReady by remember { mutableStateOf(false) }
@@ -114,8 +119,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
             focus?.close();audio?.stop();narrator?.stop()
         }
     }
-    LaunchedEffect(audio,focused,running,inForeground,settings.mix) {
-        val level=if(focused && running && inForeground && settings.mix.music) settings.mix.musicVolume/100f else 0f
+    LaunchedEffect(audio,focused,running,inForeground,settings.mix,remoteMuted) {
+        val level=if(focused && running && inForeground && settings.mix.music && !remoteMuted) settings.mix.musicVolume/100f else 0f
         audio?.music(level)
     }
     val result=selectedIndex?.let { config.segments[it].label }
@@ -150,7 +155,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 return@LaunchedEffect
             }
             phaseProgress=0f
-            if(focused && latestForeground()) narrator?.announce(ShowPhase.INTRO,settings.mix.narrationVolume)
+            if(focused && latestForeground() && !remoteMuted) narrator?.announce(ShowPhase.INTRO,settings.mix.narrationVolume)
             val initial=angle
             val target=WheelEngine.targetAngle(initial,config.segments.size,selected)
             var start=SystemClock.elapsedRealtime()
@@ -172,7 +177,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                     val fraction=SpinMotion.distance(frame.spinProgress,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
                     angle=initial+(target-initial)*fraction
                     val tick=floor(angle/(360f/config.segments.size)).toInt()
-                    if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground() && focused && settings.sound) {
+                    if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground() && focused && settings.sound && !remoteMuted) {
                         audio?.tick(settings.volume/100f)
                         lastSound=now
                     }
@@ -198,7 +203,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                     phase=ShowPhase.REVEAL
                     countdown=0
                     phaseProgress=0f
-                    if(latestForeground() && focused) {
+                    if(latestForeground() && focused && !remoteMuted) {
                         if(settings.sound) audio?.reveal(settings.volume/100f)
                         narrator?.announce(ShowPhase.REVEAL,settings.mix.narrationVolume)
                     }
@@ -212,6 +217,90 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
         }
     }
     BackHandler(true) { if(!running) exit() }
+    var remoteDialog by remember { mutableStateOf(false) }
+    var host by remember { mutableStateOf<RemoteHostTransport?>(null) }
+    var linkState by remember { mutableStateOf(RemoteLinkState.OFF) }
+    var invitationCode by remember { mutableStateOf("") }
+    var remoteStatus by remember { mutableStateOf("") }
+    var approval by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+    val remoteAllowed by rememberUpdatedState(allowRemote)
+    fun startReservedRound() {
+        selectedIndex=null;phase=ShowPhase.INTRO;countdown=0;phaseProgress=0f;running=true;round++
+    }
+    fun refreshReady() { controls.hostReady(wheelReady && storageError==null && latestForeground()) }
+    fun releaseRemote() {
+        controls.hostReleaseRemote()
+        remoteMuted=false;remotePaused=false
+        approval?.complete(false);approval=null
+        invitationCode=""
+    }
+    fun disconnectRemote() {
+        val active=host;host=null
+        active?.close()
+        releaseRemote()
+        linkState=RemoteLinkState.OFF
+    }
+    DisposableEffect(context,controls) {
+        val lifecycle=(context as? LifecycleOwner)?.lifecycle
+        val observer=LifecycleEventObserver { _,event ->
+            if(event==Lifecycle.Event.ON_PAUSE || event==Lifecycle.Event.ON_STOP) {
+                disconnectRemote();remoteDialog=false
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer);disconnectRemote() }
+    }
+    LaunchedEffect(inForeground,allowRemote) {
+        if(!inForeground || !allowRemote) { disconnectRemote();remoteDialog=false }
+    }
+    LaunchedEffect(host) {
+        val active=host ?: return@LaunchedEffect
+        try {
+            active.run(context.applicationContext,{ code ->
+                invitationCode=code;linkState=RemoteLinkState.INVITING
+            },{
+                if(!latestForeground() || !remoteAllowed || host!==active) null else {
+                    invitationCode=""
+                    val confirmation=CompletableDeferred<Boolean>()
+                    approval=confirmation;linkState=RemoteLinkState.APPROVAL;remoteDialog=true
+                    val allowed=withTimeoutOrNull(20_000) { confirmation.await() }==true
+                    approval=null
+                    if(allowed && latestForeground() && remoteAllowed && host===active && !active.closed) controls.approve() else null
+                }
+            },{
+                linkState=RemoteLinkState.CONNECTED;remoteStatus="";remoteDialog=false
+            },{ token,request ->
+                if(!latestForeground() || !remoteAllowed || host!==active) {
+                    releaseRemote()
+                    LanStatus(RemoteDecision.NO_SESSION,controls.state())
+                } else {
+                    refreshReady()
+                    val decision=controls.accept(token,request.sequence,request.action)
+                    val current=controls.state()
+                    val becameMuted=current.muted && !remoteMuted
+                    remoteMuted=current.muted;remotePaused=current.paused
+                    if(decision==RemoteDecision.ACCEPTED && request.action==RemoteAction.START) startReservedRound()
+                    if(becameMuted) { audio?.stop();narrator?.stop() }
+                    LanStatus(decision,current)
+                }
+            })
+        } catch(e: CancellationException) { throw e }
+        catch(_: Exception) { if(host===active) remoteStatus="Conexión cerrada. Comprueba la red o genera otra invitación." }
+        finally {
+            active.close()
+            if(host===active) { host=null;releaseRemote();linkState=RemoteLinkState.OFF }
+        }
+    }
+    if(remoteDialog && allowRemote && inForeground) RemoteHostDialog(linkState,invitationCode,remoteStatus,controls.state(),{
+        if(host==null && !running && latestForeground() && remoteAllowed) {
+            remoteStatus="";linkState=RemoteLinkState.PREPARING;host=RemoteHostTransport()
+        }
+    },{approval?.complete(true)},{
+        disconnectRemote();remoteStatus="Sesión desconectada";remoteDialog=false
+    },{
+        if(linkState!=RemoteLinkState.CONNECTED) disconnectRemote()
+        remoteDialog=false
+    })
     val phaseText=if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && result==null) "ESCENARIO LISTO" else phase.caption()
     Box(Modifier.fillMaxSize()) {
         StageBackdrop(settings)
@@ -228,11 +317,11 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                     compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f},
                     storageError,wheelReady,externalConnected,narrationReady,
                     {
-                        controls.hostReady(wheelReady && storageError==null && latestForeground())
-                        if(controls.hostStart()==RemoteDecision.ACCEPTED) {
-                            selectedIndex=null;phase=ShowPhase.INTRO;countdown=0;phaseProgress=0f;running=true;round++
-                        }
-                    },exit,modifier,branding)
+                        refreshReady()
+                        if(controls.hostStart()==RemoteDecision.ACCEPTED) startReservedRound()
+                    },exit,modifier,branding,remotePaused,
+                    if(allowRemote && inForeground && (!running || host!=null)) ({ remoteDialog=true }) else null,
+                    if(host!=null) (if(linkState==RemoteLinkState.CONNECTED) "Mando: conectado" else "Mando: emparejando") else null)
             }
             if(wide) Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                 wheel(Modifier.weight(1.52f).fillMaxHeight())
@@ -249,7 +338,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
 @Composable
 internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhase,running: Boolean,countdown: Int,
     result: String?,imageId: String?,compact: Boolean,progress: ()->Float,error: String?,wheelReady: Boolean,
-    externalConnected: Boolean,narrationReady: Boolean,start: ()->Unit,exit: ()->Unit,modifier: Modifier=Modifier,branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding()) {
+    externalConnected: Boolean,narrationReady: Boolean,start: ()->Unit,exit: ()->Unit,modifier: Modifier=Modifier,branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding(),
+    startsPaused: Boolean=false,openRemote: (()->Unit)?=null,remoteLabel: String?=null) {
     val accent=Color(settings.theme.accent)
     val text=Color(0xFFF4F5F7)
     Surface(modifier,shape=RoundedCornerShape(20.dp),color=Color(0xD90C1119),border=BorderStroke(1.dp,accent.copy(alpha=.25f))) {
@@ -279,13 +369,15 @@ internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhas
                 if(countdown>0) Text(countdown.toString().padStart(2,'0'),color=accent,
                     style=if(compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium)
                 if(result!=null) ResultPresentation(settings,result,imageId,compact,progress)
+                if(openRemote!=null) TextButton(onClick=openRemote,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-remote")) { Text(remoteLabel ?: "Control remoto local") }
                 if(!running) {
+                    if(startsPaused) Text("Nuevos giros en pausa",color=accent,style=MaterialTheme.typography.bodySmall)
                     error?.let { Text(it,color=Color(0xFFFFB4AB),style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center) }
                     if(settings.externalDisplay) Text(if(externalConnected) "Pantalla externa conectada" else "Sin pantalla externa compatible",
                         color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
                     if(settings.mix.narration && !narrationReady) Text("Voz local española no disponible o en preparación",
                         color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
-                    Button(onClick=start,enabled=error==null && wheelReady,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-start"),
+                    Button(onClick=start,enabled=error==null && wheelReady && !startsPaused,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-start"),
                         contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text("Iniciar demostración",textAlign=TextAlign.Center) }
                     OutlinedButton(onClick=exit,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-exit"),
                         contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text("Volver al administrador",textAlign=TextAlign.Center) }

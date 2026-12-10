@@ -6,15 +6,16 @@ import java.security.SecureRandom
 /** Transport-neutral host gate. No socket, pairing UI or TLS implementation lives here.
  * A trusted host must approve a session only after authenticated pairing.
  */
-enum class RemoteAction { START, PAUSE_STARTS, RESUME_STARTS, MUTE, UNMUTE }
+enum class RemoteAction { START, PAUSE_STARTS, RESUME_STARTS, MUTE, UNMUTE, STATUS }
 enum class RemoteDecision { ACCEPTED, NO_SESSION, EXPIRED, UNAUTHORIZED, REPLAY, BUSY, PAUSED, NOT_READY }
 
 data class HostControlState(val ready: Boolean=false,val running: Boolean=false,
     val paused: Boolean=false,val muted: Boolean=false)
 
 /** The credential is deliberately not a data class: its default representation contains no secret. */
-class RemoteCredential internal constructor(private val bytes: ByteArray) {
+class RemoteCredential internal constructor(private val bytes: ByteArray): AutoCloseable {
     fun copyForAuthenticatedTransport(): ByteArray=bytes.copyOf()
+    override fun close() { bytes.fill(0) }
     override fun toString()="RemoteCredential(redacted)"
 }
 
@@ -43,6 +44,7 @@ class RemoteSessionGate(private val elapsedMillis: ()->Long) {
     @Synchronized fun hostStart(): RemoteDecision=start()
     @Synchronized fun hostRoundFinished() { control=control.copy(running=false) }
     @Synchronized fun hostReset() { revoke();control=HostControlState() }
+    @Synchronized fun hostReleaseRemote() { revoke();control=control.copy(paused=false,muted=false) }
 
     private fun start(): RemoteDecision {
         if(control.running) return RemoteDecision.BUSY
@@ -69,6 +71,7 @@ class RemoteSessionGate(private val elapsedMillis: ()->Long) {
             RemoteAction.RESUME_STARTS -> { control=control.copy(paused=false);RemoteDecision.ACCEPTED }
             RemoteAction.MUTE -> { control=control.copy(muted=true);RemoteDecision.ACCEPTED }
             RemoteAction.UNMUTE -> { control=control.copy(muted=false);RemoteDecision.ACCEPTED }
+            RemoteAction.STATUS -> RemoteDecision.ACCEPTED
         }
     }
 }

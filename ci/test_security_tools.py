@@ -32,12 +32,12 @@ class SecurityToolsTest(unittest.TestCase):
     def test_empty_inventory_fails(self):
         with self.assertRaises(ValueError):
             scan([],lambda _: [])
-    def test_manifest_rejects_network_permission(self):
+    def test_manifest_rejects_unapproved_network_permission(self):
         manifest=Path("app/src/main/AndroidManifest.xml").read_text()
         validate("app/src/main/AndroidManifest.xml")
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/"AndroidManifest.xml"
-            path.write_text(manifest.replace("<application","<uses-permission android:name=\"android.permission.INTERNET\"/><application",1))
+            path.write_text(manifest.replace("<application","<uses-permission android:name=\"android.permission.CHANGE_WIFI_STATE\"/><application",1))
             with self.assertRaises(ValueError):
                 validate(path)
 

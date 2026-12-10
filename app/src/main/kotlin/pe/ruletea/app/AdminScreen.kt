@@ -53,7 +53,7 @@ internal fun AdminScreen(
     page: StudioPage, navigate: (StudioPage)->Unit, saveBusy: Boolean=false, saveStatus: String="",
     restoredDraft: EditorDraft?=null, draftStatus: String="", onDraftChange: (ShowSettings,EditorDraft?)->Unit={_,_->},
     backupStatus: String="", backup: (Boolean)->Unit={}, manage: ()->Unit={}, eventClosed: Boolean=false, operationsExist: Boolean=false,
-    secureBackup: (Boolean,CharArray)->Unit={_,secret->secret.fill(0.toChar())}
+    secureBackup: (Boolean,CharArray)->Unit={_,secret->secret.fill(0.toChar())},remoteClient: ()->Unit={}
 ) {
     val settings=library.active
     val initial=remember(settings) { restoredDraft?.takeIf { it.isFor(settings) } }
@@ -206,6 +206,7 @@ internal fun AdminScreen(
                         }
                         item("shortcuts") {
                             StudioCard("Herramientas de producción") {
+                                OutlinedButton(onClick=remoteClient,enabled=!dirty && !saveBusy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("open-remote-client")) { Text("Usar como mando remoto") }
                                 Button(onClick=manage,enabled=!dirty && !saveBusy,modifier=Modifier.fillMaxWidth().testTag("manage-event")) { Text("Gestionar evento y obsequios") }
                                 HorizontalDivider(color=StudioLine)
                                 StudioShortcut(StudioPage.WHEEL,"Casillas, colores e imágenes"){navigate(StudioPage.WHEEL)}
@@ -382,7 +383,7 @@ internal fun AdminScreen(
                         item("security-local") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.18.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.19.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }

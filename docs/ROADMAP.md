@@ -1,7 +1,11 @@
 # Ruletea.pe
+## v0.19.0 — mando remoto local
+- Invitación privada, TLS con certificado efímero y huella, aprobación presencial, pausa/silencio/inicio/estado y cierre de sesión. [Control remoto](REMOTE-CONTROL.md).
+- CI nuevo y pruebas físicas entre dispositivos pendientes. Siguiente lote v0.20: espectáculo cinematográfico; después interfaz, optimización, auditoría y firma.
+
 ## v0.18.0 — respaldo portable cifrado
 - Archivo .rtb por evento con configuración, operaciones, historial retenido y miniaturas. Importación sin sobrescribir; reemplaza solo demo intacta. [Respaldo cifrado](ENCRYPTED-BACKUP.md).
-- CI nuevo pendiente. Firma del propietario, transporte remoto y QA física siguen abiertos.
+- PR #29 fusionado y validado (47 JVM, 48 Android; 98,7 % líneas y 73,4 % ramas, 234 coordenadas/0 coincidencias OSV); CI main todavía en validación al iniciar v0.19.
 
 ## v0.17.0 — preparación de distribución
 - Cierre de eventos de solo lectura y rechazo de mutaciones con estado obsoleto.
