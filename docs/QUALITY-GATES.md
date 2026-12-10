@@ -20,3 +20,6 @@ La cobertura de core sube de 70 a 75 % de líneas y añade un mínimo de 60 % de
 `python3 -m unittest discover -s ci -p 'test_*.py'`
 Ver Android CI, Android Instrumented Tests y artefactos. No fusionar una revisión no validada.
 Pendientes: matriz física, pruebas del transporte remoto real, benchmark de CPU/memoria/FPS, respaldo cifrado integral y release firmado.
+
+## Evidencia v0.16 validada y v0.17
+PR #27/main: 44 tests JVM, 43 instrumentados en PR, 98,4 % líneas, 73,0 % ramas, SBOM 234 total/85 runtime, 0 coincidencias OSV. Ver RELEASE-AUDIT.md. El gate v0.17 añade lint y ensamblado release, candidato no depurable sin firma y smoke de instalación/arranque en emulador; todavía debe pasar CI. La firma manual del propietario y el QA físico son distintos.

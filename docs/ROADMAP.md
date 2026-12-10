@@ -1,8 +1,13 @@
 # Ruletea.pe
+## v0.17.0 — preparación de distribución
+- Cierre de eventos de solo lectura y rechazo de mutaciones con estado obsoleto.
+- CI release sin firma, verificación de identidad y huella, prueba de arranque en emulador y firma manual protegida. [Distribución](RELEASE.md) · [Auditoría](RELEASE-AUDIT.md).
+- Pendiente CI v0.17, credenciales del propietario, QA física, respaldo integral y control remoto real.
+
 ## v0.16.0 — seguridad y calidad
 - Cifrado autenticado de operaciones y migración de registros previos; núcleo de autorización remota sin transporte.
 - Pruebas de estrés deterministas, umbrales de cobertura y SBOM de Maven resuelto. [Quality gates](QUALITY-GATES.md).
-- CI nuevo pendiente; quedan integración remota real, QA física, respaldo integral y distribución firmada.
+- PR #27 fusionado y CI de main aprobado: 44 tests JVM, 43 instrumentados en PR, 98,4 % líneas/73,0 % ramas, 234 coordenadas/0 coincidencias OSV. Quedan integración remota real, QA física, respaldo integral y distribución firmada.
 
 ## v0.15.0 — gestión de eventos gratuitos
 - Catálogo local con fotos, participantes por alias, stock y entregas vinculadas a rondas confirmadas; cierre y reporte CSV.
@@ -63,5 +68,5 @@
 ## Pendientes
 - Ejecutar connectedDebugAndroidTest en emulador o teléfono; medir FPS y verificar pantallas externas.
 - Pruebas de accesibilidad y ciclo de vida, optimización del almacenamiento y auditoría integral.
-- Control de presentación, inventario de obsequios gratuitos y APK firmado.
+- El inventario gratuito ya existe. Quedan transporte remoto autenticado, respaldo integral y APK firmado con clave del propietario.
 No hay pagos ni apuestas. El registro local no es inviolable y no reemplaza auditoría independiente. El modo RECOVERED informa que la presentación pudo interrumpirse; no confirma que el público haya visto el resultado. No hay Chromecast nativo ni motor OpenGL.

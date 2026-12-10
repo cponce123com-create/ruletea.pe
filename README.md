@@ -2,12 +2,12 @@
 
 [![Android CI](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/android.yml/badge.svg)](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/android.yml)
 [![Instrumented tests](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/instrumented.yml/badge.svg)](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/instrumented.yml)
-[![Coverage gate: 70% line](https://img.shields.io/badge/coverage%20gate-70%25%20lines-blue)](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/android.yml)
+[![Coverage gate: 75% line / 60% branch](https://img.shields.io/badge/coverage%20gate-75%25%20lines%20%2F%2060%25%20branches-blue)](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/android.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 Estudio Android offline para demostraciones de ruleta y sorteos gratuitos. Sin pagos ni apuestas.
 
-## v0.16.0
+## v0.17.0
 Interfaz Studio (Inicio, Ruleta, Ajustes, Historial), biblioteca de hasta 20 eventos, 2–60 casillas, imágenes, temas, cámaras y materiales, audio, seis fases, salida Android Presentation, CSV e historial recuperable. PIN administrativo cifrado con Keystore; migración de credenciales anteriores sin pedir un PIN nuevo. El acceso se bloquea si no puede autenticarse el almacenamiento.
 
 Borrador recuperable y respaldo JSON de configuración (no fotos, historial ni PIN). Recursos gráficos/audio preparados de forma asíncrona y caché LRU acotada. [Pruebas de rendimiento](docs/PERFORMANCE-QA.md).
@@ -22,6 +22,8 @@ Gestión gratuita de eventos: catálogo con fotos, participantes por alias, stoc
 
 v0.16: cifrado de operaciones mediante Android Keystore, pruebas de estrés del motor, umbral de cobertura de 75 % de líneas y 60 % de ramas, y SBOM Maven en CycloneDX 1.6. [Controles de calidad](docs/QUALITY-GATES.md). La reserva de inicio local está conectada; el control remoto desde otro teléfono aún no está habilitado.
 
+v0.17: eventos cerrados de solo lectura, validación de cambios obsoletos, compilación y lint de release, candidato sin firma, prueba de arranque en emulador y flujo manual de firma. [Distribución](docs/RELEASE.md) · [Auditoría de preparación](docs/RELEASE-AUDIT.md).
+
 ## Arquitectura
 - `app`: Compose, ciclo de vida, persistencia, Keystore, recursos y presentación.
 - `core/engine`: dominio JVM, selección uniforme con SecureRandom, cronología, límites, preparación de ronda y contrato de repositorio.
@@ -33,14 +35,14 @@ Java 17, Android SDK 35, build-tools 36.0.0. Gradle Wrapper 9.4.1 versionado con
 ```bash
 ./gradlew :core:engine:test :app:lintDebug :app:assembleDebug
 ./gradlew :core:engine:jacocoTestReport :core:engine:jacocoTestCoverageVerification
-./gradlew :app:assembleDebugAndroidTest
+./gradlew :app:assembleDebugAndroidTest :app:lintRelease :app:assembleRelease
 # Con emulador o teléfono conectado:
 ./gradlew :app:connectedDebugAndroidTest
 ```
-En Windows usa `gradlew.bat`. Los informes JaCoCo HTML/XML quedan en `core/engine/build/reports/jacoco/test/`. El badge de cobertura indica el umbral exigido (75 % de líneas del dominio), no un porcentaje medido. CI muestra la medición y conserva los informes.
+En Windows usa `gradlew.bat`. Los informes JaCoCo HTML/XML quedan en `core/engine/build/reports/jacoco/test/`. El badge de cobertura indica el umbral exigido (75 % de líneas y 60 % de ramas del dominio), no un porcentaje medido. CI muestra la medición y conserva los informes.
 
 ## Seguridad y CI
-Remediación: v0.10.0 redujo OSV de 61 a 10 coincidencias de compilación. v0.10.1 incorpora constraints dirigidas al classpath del build; validación del nuevo grafo pendiente.  [línea base y plan](docs/REMEDIATION.md). El inventario incluye ámbitos y dependientes directos; el escaneo no omite hallazgos.
+Remediación: v0.10.0 redujo OSV de 61 a 10 coincidencias de compilación. v0.10.1 incorporó constraints dirigidas al classpath del build. La base v0.16.0 validada registra 44 tests JVM, 43 tests instrumentados, 98,4 % de líneas, 73,0 % de ramas y 0 coincidencias OSV de 234 coordenadas. Los resultados no certifican v0.17.0.  [línea base y plan](docs/REMEDIATION.md). El inventario incluye ámbitos y dependientes directos; el escaneo no omite hallazgos.
 
 ```bash
 python3 -m unittest discover -s ci -p 'test_*.py'
@@ -49,10 +51,10 @@ semgrep scan --config ci/semgrep.yml --error --strict --metrics=off app/src/main
 ./gradlew -I ci/dependencies.init.gradle writeResolvedDependencies
 python3 ci/scan_dependencies.py build/security/resolved-dependencies.tsv
 ```
-Android CI ejecuta tests JVM, cobertura, lint, APK debug, compilación instrumentada, validación del manifiesto de release y escaneos. El workflow instrumentado ejecuta tests en API 35 en PR y manualmente; requiere KVM. La generación del APK no implica que todos los jobs de seguridad/emulador estén aprobados. Consulta [Security](SECURITY.md).
+Android CI ejecuta tests JVM, cobertura, lint debug/release, APK debug, candidato release sin firma, compilación instrumentada, validación del manifiesto de release y escaneos. El workflow instrumentado ejecuta tests en API 35 en PR, push a main y manualmente, más instalación/arranque del release con firma temporal exclusiva del emulador; requiere KVM. La generación del APK no implica que todos los jobs de seguridad/emulador estén aprobados. Consulta [Security](SECURITY.md).
 
 ## Limitaciones
-Historial local acotado, no inviolable; RECOVERED conserva una selección de presentación interrumpida. PIN sin recuperación remota; pérdida de clave implica bloqueo. La rueda usa geometría proyectada Canvas, no motor GPU 3D. Pantallas compatibles con Android Presentation, sin Chromecast nativo. APK debug, no firmado para distribución final.
+Historial local acotado, no inviolable; RECOVERED conserva una selección de presentación interrumpida. PIN sin recuperación remota; pérdida de clave implica bloqueo. La rueda usa geometría proyectada Canvas, no motor GPU 3D. Pantallas compatibles con Android Presentation, sin Chromecast nativo. La firma del propietario requiere configuración del entorno release-signing. No hay publicación automática, control remoto de red ni respaldo integral de datos de gestión.
 
 [Roadmap](docs/ROADMAP.md) · [QA visual](docs/UI-QA.md) · [Contribuir](CONTRIBUTING.md) · [Licencia Apache-2.0](LICENSE)
 
