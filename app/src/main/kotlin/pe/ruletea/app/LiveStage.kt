@@ -1,142 +1,201 @@
 package pe.ruletea.app
 
-import android.media.AudioManager
-import android.media.ToneGenerator
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import pe.ruletea.engine.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
 import kotlin.math.*
 
+private fun ShowPhase.caption(): String=when(this) {
+    ShowPhase.INTRO -> "PRESENTACIÓN"
+    ShowPhase.LAUNCH -> "INICIO DEL GIRO"
+    ShowPhase.CRUISE -> "GIRO"
+    ShowPhase.BRAKE -> "FRENADO"
+    ShowPhase.REVEAL -> "RESULTADO"
+    ShowPhase.CELEBRATION -> "CELEBRACIÓN"
+    ShowPhase.COMPLETE -> "RESULTADO FINAL"
+}
+
 @Composable
-internal fun LiveStage(settings: ShowSettings, record: (ResultEntry)->Unit, exit: ()->Unit) {
+internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, record: (ResultEntry)->Unit, exit: ()->Unit) {
     val config=settings.wheel
     val theme=settings.theme
-    val angle=remember { Animatable(0f) }
-    val confetti=remember { Animatable(0f) }
+    val context=LocalContext.current
+    val latestRecord by rememberUpdatedState(record)
+    val latestForeground by rememberUpdatedState(foreground)
     val engine=remember { WheelEngine() }
-    val audio=remember(settings.sound) { if(settings.sound) runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,28) }.getOrNull() else null }
-    DisposableEffect(audio) { onDispose { audio?.release() } }
+    val timeline=remember(config.durationSeconds) { PresentationTimeline(ShowTiming.of(config.durationSeconds)) }
+    var audio by remember { mutableStateOf<StageAudio?>(null) }
+    DisposableEffect(settings.sound,context) {
+        val created=if(settings.sound) StageAudio.create(context.applicationContext) else null
+        audio=created
+        onDispose { created?.close();audio=null }
+    }
+    var angle by remember { mutableFloatStateOf(0f) }
+    var phaseProgress by remember { mutableFloatStateOf(0f) }
     var running by remember { mutableStateOf(false) }
-    var spinning by remember { mutableStateOf(false) }
     var round by remember { mutableIntStateOf(0) }
     var countdown by remember { mutableIntStateOf(0) }
-    var result by remember { mutableStateOf<String?>(null) }
-    var phase by remember { mutableStateOf("ESCENARIO LISTO") }
-    LaunchedEffect(spinning,audio) {
-        if(spinning && audio!=null) {
-            var last=-1
-            var time=0L
-            snapshotFlow { floor(angle.value/(360f/config.segments.size)).toInt() }.collect { index ->
-                val now=android.os.SystemClock.elapsedRealtime()
-                if(last>=0 && last!=index && now-time>=55) {
-                    runCatching { audio.startTone(ToneGenerator.TONE_PROP_BEEP,18) }
-                    time=now
-                }
-                last=index
-            }
-        }
-    }
+    var phase by remember { mutableStateOf(ShowPhase.COMPLETE) }
+    var selectedIndex by remember { mutableStateOf<Int?>(null) }
+    val result=selectedIndex?.let { config.segments[it].label }
+    val spinning=phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE
     LaunchedEffect(round) {
         if(round==0) return@LaunchedEffect
-        val timing=ShowTiming.of(config.durationSeconds)
         val selected=engine.select(config)
-        result=null
-        confetti.snapTo(0f)
-        phase="PRÓXIMO SORTEO"
-        val start=android.os.SystemClock.elapsedRealtime()
+        selectedIndex=null
+        phase=ShowPhase.INTRO
+        phaseProgress=0f
+        val initial=angle
+        val target=WheelEngine.targetAngle(initial,config.segments.size,selected)
+        val start=SystemClock.elapsedRealtime()
+        var revealed=false
+        var lastStep=-1
+        var lastSound=0L
         while(true) {
-            val remaining=timing.intro-(android.os.SystemClock.elapsedRealtime()-start)
-            if(remaining<=0) break
-            countdown=ceil(remaining/1000.0).toInt()
-            delay(minOf(remaining,100L))
+            withFrameNanos { }
+            val now=SystemClock.elapsedRealtime()
+            val frame=timeline.frame(now-start)
+            val inSpin=frame.phase==ShowPhase.LAUNCH || frame.phase==ShowPhase.CRUISE || frame.phase==ShowPhase.BRAKE
+            phase=frame.phase
+            countdown=frame.introSecondsLeft
+            phaseProgress=frame.phaseProgress
+            if(inSpin && !settings.reducedMotion) {
+                val timing=timeline.timing
+                val fraction=SpinMotion.distance(frame.spinProgress,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
+                angle=initial+(target-initial)*fraction
+                val tick=floor(angle/(360f/config.segments.size)).toInt()
+                if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground()) {
+                    audio?.tick(settings.volume/100f)
+                    lastSound=now
+                }
+                lastStep=tick
+            }
+            if(frame.phase.ordinal>=ShowPhase.REVEAL.ordinal && !revealed) {
+                angle=target%360f
+                val winner=config.segments[selected].label
+                latestRecord(ResultEntry(config.title,winner,System.currentTimeMillis(),settings.id))
+                selectedIndex=selected
+                revealed=true
+                if(frame.phase==ShowPhase.REVEAL && latestForeground()) audio?.reveal(settings.volume/100f)
+            }
+            if(frame.phase==ShowPhase.COMPLETE) break
         }
-        countdown=0
-        phase="GIRANDO"
-        spinning=true
-        val target=WheelEngine.targetAngle(angle.value,config.segments.size,selected)
-        angle.animateTo(target,tween(timing.spin.toInt(),easing=Easing {
-            SpinMotion.distance(it,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
-        }))
-        spinning=false
-        angle.snapTo(target%360f)
-        phase="REVELACIÓN"
-        val winner=config.segments[selected].label
-        record(ResultEntry(config.title,winner,System.currentTimeMillis()))
-        result=winner
-        runCatching { audio?.startTone(ToneGenerator.TONE_PROP_ACK,180) }
-        delay(timing.reveal)
-        phase="RESULTADO FINAL"
-        if(settings.effects) confetti.animateTo(1f,tween(timing.celebration.toInt(),easing=LinearEasing))
-        else delay(timing.celebration)
         running=false
     }
     BackHandler(true) { if(!running) exit() }
     Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(theme.light),Color(theme.dark))))) {
         if(settings.effects) StageLights(theme)
-        Row(Modifier.fillMaxSize().padding(horizontal=18.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-            WheelArtwork(settings,{angle.value},{spinning},Modifier.weight(1.65f).fillMaxHeight())
-            Column(Modifier.weight(1f).fillMaxHeight().padding(8.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
-                Text("RULETEA.PE",style=MaterialTheme.typography.labelLarge,color=Color(theme.accent))
-                Text(config.title,style=MaterialTheme.typography.titleLarge,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text("DEMOSTRACIÓN GRATUITA",style=MaterialTheme.typography.labelSmall)
-                Spacer(Modifier.height(10.dp))
-                Text(phase,style=MaterialTheme.typography.labelLarge,color=Color(theme.accent),textAlign=TextAlign.Center)
-                if(countdown>0) Text(countdown.toString().padStart(2,'0'),style=MaterialTheme.typography.displayMedium,color=Color(theme.accent))
-                result?.let {
-                    Text(it,style=MaterialTheme.typography.headlineMedium,color=Color(theme.accent),textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
-                }
-                if(!running) {
-                    Spacer(Modifier.height(8.dp))
-                    Button(onClick={running=true;round++}) { Text("Iniciar demostración") }
-                    TextButton(onClick=exit) { Text("Volver al administrador") }
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val compact=maxHeight<340.dp
+            Row(Modifier.fillMaxSize().padding(horizontal=if(compact) 8.dp else 18.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                WheelArtwork(settings,{angle},{spinning},Modifier.weight(1.65f).fillMaxHeight(),{selectedIndex})
+                Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal=4.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text("RULETEA.PE",style=MaterialTheme.typography.labelLarge,color=Color(theme.accent))
+                    Text(config.title,style=if(compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text("DEMOSTRACIÓN GRATUITA",style=MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.height(6.dp))
+                    Text(if(!running && result==null) "ESCENARIO LISTO" else phase.caption(),style=MaterialTheme.typography.labelLarge,color=Color(theme.accent),textAlign=TextAlign.Center)
+                    if(countdown>0) Text(countdown.toString().padStart(2,'0'),style=if(compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium,color=Color(theme.accent))
+                    if(result!=null) ResultPresentation(settings,result,compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f})
+                    if(!running) {
+                        Spacer(Modifier.height(4.dp))
+                        Button(onClick={running=true;round++},contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp)) { Text("Iniciar demostración") }
+                        TextButton(onClick=exit,contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)) { Text("Volver al administrador") }
+                    }
                 }
             }
         }
-        if(settings.effects && confetti.value>0f && confetti.value<1f) Confetti(theme,confetti.value)
+        if(settings.effects && !settings.reducedMotion && phase==ShowPhase.CELEBRATION) StageConfetti(theme,{phaseProgress})
+    }
+}
+
+@Composable
+private fun ResultPresentation(settings: ShowSettings, result: String, compact: Boolean, progress: ()->Float) {
+    val accent=Color(settings.theme.accent)
+    Surface(color=Color(settings.theme.dark).copy(alpha=0.86f),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().padding(top=6.dp)) {
+        Column(Modifier.padding(if(compact) 6.dp else 12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            if(!compact && settings.revealStyle!=RevealStyle.CLASSIC) {
+                Canvas(Modifier.fillMaxWidth().height(64.dp)) {
+                    val p=if(settings.reducedMotion || !settings.effects) 1f else progress().coerceIn(0f,1f)
+                    val c=Offset(size.width/2,size.height/2)
+                    val r=min(size.width,size.height)*0.45f
+                    when(settings.revealStyle) {
+                        RevealStyle.GIFT -> {
+                            val top=Offset(c.x-r,c.y-r*0.1f)
+                            drawRoundRect(Color(settings.theme.colors[1]),top,Size(r*2,r*0.95f),CornerRadius(r*0.09f))
+                            drawRect(accent,Offset(c.x-r*0.14f,top.y),Size(r*0.28f,r*0.95f))
+                            val y=c.y-r*0.42f-p*r*0.48f
+                            drawRoundRect(accent,Offset(c.x-r*1.08f,y),Size(r*2.16f,r*0.28f),CornerRadius(r*0.08f))
+                            drawCircle(accent,r*0.16f,Offset(c.x-r*0.2f,y-r*0.05f),style=Stroke(2f))
+                            drawCircle(accent,r*0.16f,Offset(c.x+r*0.2f,y-r*0.05f),style=Stroke(2f))
+                        }
+                        RevealStyle.SPOTLIGHT -> {
+                            drawCircle(accent.copy(alpha=0.10f),r*(0.8f+p*0.18f),c)
+                            drawCircle(accent,r*0.75f,c,style=Stroke(2f))
+                            val star=Path().apply {
+                                for(i in 0..9) {
+                                    val a=i*PI/5-PI/2
+                                    val rr=if(i%2==0) r*0.53f else r*0.23f
+                                    val x=c.x+rr*cos(a).toFloat()
+                                    val y=c.y+rr*sin(a).toFloat()
+                                    if(i==0) moveTo(x,y) else lineTo(x,y)
+                                }
+                                close()
+                            }
+                            drawPath(star,accent)
+                        }
+                        RevealStyle.CLASSIC -> Unit
+                    }
+                }
+            }
+            Text(result,style=if(compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,color=accent,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
+        }
     }
 }
 
 @Composable
 private fun StageLights(theme: StageTheme) {
     Canvas(Modifier.fillMaxSize()) {
+        val accent=Color(theme.accent)
         for(i in 0..4) {
             val x=size.width*(i+0.5f)/5
             val path=Path().apply {
-                moveTo(x,0f)
-                lineTo(x-size.width*0.17f,size.height)
-                lineTo(x+size.width*0.19f,size.height)
-                close()
+                moveTo(x,0f);lineTo(x-size.width*0.17f,size.height);lineTo(x+size.width*0.19f,size.height);close()
             }
-            drawPath(path,Brush.verticalGradient(listOf(Color(theme.accent).copy(alpha=0.09f),Color.Transparent),endY=size.height))
+            drawPath(path,Brush.verticalGradient(listOf(accent.copy(alpha=0.08f),Color.Transparent),endY=size.height))
         }
         repeat(38) { i ->
-            drawCircle(Color(theme.accent).copy(alpha=0.22f),1.2f+(i%3),Offset(size.width*((i*71%101)/101f),size.height*((i*43%97)/97f)))
+            drawCircle(accent.copy(alpha=0.20f),1.2f+(i%3),Offset(size.width*((i*71%101)/101f),size.height*((i*43%97)/97f)))
         }
     }
 }
 
 @Composable
-private fun Confetti(theme: StageTheme, progress: Float) {
+private fun StageConfetti(theme: StageTheme, progress: ()->Float) {
     Canvas(Modifier.fillMaxSize()) {
-        repeat(64) { i ->
+        val p=progress().coerceIn(0f,1f)
+        repeat(48) { i ->
             val x=size.width*((i*43%97)/97f)
-            val y=size.height*((progress*(1.2f+(i%7)*0.1f)+(i*19%100)/100f)%1f)
-            val color=Color(theme.colors[i%theme.colors.size]).copy(alpha=(1f-progress).coerceAtLeast(0f))
-            drawLine(color,Offset(x,y),Offset(x+6f,y+10f),strokeWidth=5f)
+            val y=size.height*((p*(1.2f+(i%7)*0.1f)+(i*19%100)/100f)%1f)
+            val color=Color(theme.colors[i%theme.colors.size]).copy(alpha=(1f-p)*0.65f)
+            drawLine(color,Offset(x,y),Offset(x+6f,y+10f),strokeWidth=4f)
         }
     }
 }

@@ -33,6 +33,9 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
     var theme by remember(settings.id) { mutableStateOf(settings.theme) }
     var sound by remember(settings.id) { mutableStateOf(settings.sound) }
     var effects by remember(settings.id) { mutableStateOf(settings.effects) }
+    var revealStyle by remember(settings.id) { mutableStateOf(settings.revealStyle) }
+    var reducedMotion by remember(settings.id) { mutableStateOf(settings.reducedMotion) }
+    var volume by remember(settings.id) { mutableIntStateOf(settings.volume) }
     var eventMenu by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     var pinDialog by remember { mutableStateOf(false) }
@@ -41,7 +44,7 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
     var onlyCurrent by remember { mutableStateOf(true) }
     val visibleHistory=if(onlyCurrent) history.filter { it.eventId==settings.id } else history
     val valid=title.isNotBlank() && title.trim().length<=80 && slots.size in 2..60 && slots.all { it.label.isNotBlank() && it.label.trim().length<=40 }
-    fun draft(): ShowSettings=ShowSettings(WheelConfig(title.trim(),slots.map { Segment(it.label.trim(),it.color) },seconds.roundToInt()),theme,sound,effects,settings.id)
+    fun draft(): ShowSettings=ShowSettings(WheelConfig(title.trim(),slots.map { Segment(it.label.trim(),it.color) },seconds.roundToInt()),theme,sound,effects,settings.id,revealStyle,reducedMotion,volume)
     val dirty=valid && draft()!=settings || !valid
     fun persist(next: ShowSettings=draft()): EventLibrary=EventLibrary(library.events.map { if(it.id==settings.id) next else it },settings.id)
     fun select(id: String) { save(EventLibrary(library.events,id));status="" }
@@ -98,6 +101,24 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Text("Efectos",Modifier.weight(1f)); Switch(effects,{effects=it;status=""})
                     }
+                    if(sound) {
+                        Text("Volumen: "+volume+"%")
+                        Slider(volume.toFloat(),{ volume=it.roundToInt();status="" },valueRange=0f..100f)
+                    }
+                    Text("Presentación del resultado",style=MaterialTheme.typography.titleMedium)
+                    RevealStyle.entries.forEach { style ->
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            RadioButton(selected=revealStyle==style,onClick={revealStyle=style;status=""})
+                            Text(style.display)
+                        }
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Movimiento reducido")
+                            Text("Sin giro continuo ni confeti; conserva la misma duración y resultado.",style=MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(reducedMotion,{reducedMotion=it;status=""})
+                    }
                 }
             }
             Card {
@@ -122,7 +143,7 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
             if(!valid) Text("Completa el nombre y las casillas.",color=MaterialTheme.colorScheme.error)
             Button(onClick={save(persist());status="Configuración guardada"},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text("Guardar configuración") }
             OutlinedButton(onClick={
-                title=settings.wheel.title;seconds=settings.wheel.durationSeconds.toFloat();slots=settings.wheel.segments.map { DraftSlot(it.label,it.color) };theme=settings.theme;sound=settings.sound;effects=settings.effects;status=""
+                title=settings.wheel.title;seconds=settings.wheel.durationSeconds.toFloat();slots=settings.wheel.segments.map { DraftSlot(it.label,it.color) };theme=settings.theme;sound=settings.sound;effects=settings.effects;revealStyle=settings.revealStyle;reducedMotion=settings.reducedMotion;volume=settings.volume;status=""
             },enabled=dirty,modifier=Modifier.fillMaxWidth()) { Text("Descartar cambios") }
             Button(onClick={save(persist());open()},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text("Abrir escenario a pantalla completa") }
             if(status.isNotEmpty()) Text(status)

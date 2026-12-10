@@ -15,7 +15,11 @@ enum class StageTheme(val display: String, val dark: Long, val light: Long, val 
     FESTIVAL("Festival",0xFF251338,0xFF58346F,0xFFFFD989,listOf(0xFF943F89,0xFFBD5F30,0xFF347E89,0xFF6348A8,0xFFAB465B,0xFF52733E))
 }
 
-data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme=StageTheme.CHRISTMAS, val sound: Boolean=true, val effects: Boolean=true, val id: String="legacy")
+enum class RevealStyle(val display: String) {
+    CLASSIC("Clásico"), GIFT("Regalo"), SPOTLIGHT("Tarjeta ceremonial")
+}
+
+data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme=StageTheme.CHRISTMAS, val sound: Boolean=true, val effects: Boolean=true, val id: String="legacy", val revealStyle: RevealStyle=RevealStyle.CLASSIC, val reducedMotion: Boolean=false, val volume: Int=60)
 data class ResultEntry(val event: String, val label: String, val time: Long, val eventId: String="legacy")
 data class EventLibrary(val events: List<ShowSettings>, val activeId: String) {
     val active: ShowSettings get() = events.firstOrNull { it.id==activeId } ?: events.first()
@@ -38,13 +42,13 @@ class ShowStore(private val prefs: SharedPreferences) {
             Segment(item.getString("label"),item.getLong("color"))
         },obj.getInt("seconds"))
         val theme=StageTheme.entries.firstOrNull { it.name==obj.optString("theme") } ?: StageTheme.CHRISTMAS
-        return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"))
+        return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"),RevealStyle.entries.firstOrNull { it.name==obj.optString("revealStyle") } ?: RevealStyle.CLASSIC,obj.optBoolean("reducedMotion",false),obj.optInt("volume",60).coerceIn(0,100))
     }
     private fun encode(s: ShowSettings): JSONObject {
         val a=JSONArray()
         s.wheel.segments.forEach { a.put(JSONObject().put("label",it.label).put("color",it.color)) }
         return JSONObject().put("id",s.id).put("title",s.wheel.title).put("seconds",s.wheel.durationSeconds)
-            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects)
+            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects).put("revealStyle",s.revealStyle.name).put("reducedMotion",s.reducedMotion).put("volume",s.volume)
     }
     fun library(): EventLibrary {
         val existing=runCatching {

@@ -21,7 +21,7 @@ import kotlin.math.*
 
 /** The static wheel surface is rasterized only when its size or configuration changes. */
 @Composable
-internal fun WheelArtwork(settings: ShowSettings, angle: ()->Float, moving: ()->Boolean, modifier: Modifier) {
+internal fun WheelArtwork(settings: ShowSettings, angle: ()->Float, moving: ()->Boolean, modifier: Modifier, selected: ()->Int? = {null}) {
     val theme=settings.theme
     Box(modifier.drawWithCache {
         val diameter=(min(size.width,size.height)*0.86f).roundToInt().coerceAtLeast(1)
@@ -36,11 +36,15 @@ internal fun WheelArtwork(settings: ShowSettings, angle: ()->Float, moving: ()->
             rotate(rotation,center) {
                 drawImage(artwork,dstOffset=dst,dstSize=IntSize(diameter,diameter),filterQuality=FilterQuality.Medium)
             }
-            if(settings.effects) {
+            selected()?.takeIf { it in settings.wheel.segments.indices }?.let { index ->
+                val rr=r*0.84f
+                drawArc(Color.White.copy(alpha=0.90f),-90f+index*step+rotation,step,false,Offset(center.x-rr,center.y-rr),androidx.compose.ui.geometry.Size(rr*2,rr*2),style=Stroke(max(2f,r*0.025f)))
+            }
+            if(settings.effects && !settings.reducedMotion) {
                 drawCircle(Color(theme.accent).copy(alpha=0.17f),r*1.025f,center,style=Stroke(3f))
             }
             val fraction=((rotation%step)+step)%step/step
-            val flex=if(moving()) sin(fraction*PI.toFloat())*12f else 0f
+            val flex=if(moving() && !settings.reducedMotion) sin(fraction*PI.toFloat())*12f else 0f
             val pivot=Offset(center.x,center.y-r*1.09f)
             rotate(flex,pivot) {
                 val p=Path().apply {

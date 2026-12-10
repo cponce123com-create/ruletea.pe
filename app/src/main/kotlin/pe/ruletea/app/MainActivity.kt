@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme=darkColorScheme(primary=Color(theme.accent),background=Color(theme.dark),surface=Color(theme.light))) {
                 BackHandler(stage) { }
                 LaunchedEffect(stage) { immersive(stage) }
-                if(stage) LiveStage(settings,{entry -> store.append(entry.copy(eventId=settings.id)); history=store.history() },{
+                if(stage) LiveStage(settings,{ lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },{entry -> store.append(entry.copy(eventId=settings.id)); history=store.history() },{
                     unlocked=false;stage=false
                 })
                 else if(!unlocked) PinScreen(pins) { unlocked=lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
