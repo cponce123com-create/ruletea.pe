@@ -1,44 +1,87 @@
 package pe.ruletea.app
 
+import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
+import android.util.Log
 import pe.ruletea.engine.AdminPin
+import pe.ruletea.engine.PinAttemptState
 
-class PinStore(private val prefs: SharedPreferences) {
-    fun configured(): Boolean = prefs.contains("hash") || prefs.contains("salt")
-    @Synchronized fun create(pin: String): Boolean {
-        if(configured() || !AdminPin.valid(pin)) return false
-        val salt=AdminPin.newSalt()
-        val hash=AdminPin.derive(pin,salt)
-        return prefs.edit().putString("salt",Base64.encodeToString(salt,Base64.NO_WRAP))
-            .putString("hash",Base64.encodeToString(hash,Base64.NO_WRAP)).commit()
+/** One instance per application activity. Mutating/crypto methods must run on an IO dispatcher. */
+class PinStore(
+    context: Context,
+    preferenceName: String="admin_access",
+    keyAlias: String="pe.ruletea.admin.pin.v1"
+) {
+    private val app=context.applicationContext
+    private val prefs: SharedPreferences by lazy { app.getSharedPreferences(preferenceName,Context.MODE_PRIVATE) }
+    private val vault=PinVault(keyAlias)
+    @Volatile private var credential: PinCredential?=null
+    @Volatile private var initialized=false
+    @Volatile private var failed=false
+
+    fun configured(): Boolean = credential!=null || failed
+    fun available(): Boolean = initialized && !failed
+    fun remainingSeconds(): Long = credential?.attempts?.remainingSeconds(System.currentTimeMillis().coerceAtLeast(0)) ?: 0
+
+    /** Atomically migrate the salted legacy verifier and throttling state; never store a raw PIN. */
+    @Synchronized fun initialize(): Boolean {
+        if(initialized || failed) return available()
+        return guarded {
+            if(prefs.contains(ENCRYPTED)) {
+                val encoded=checkNotNull(prefs.getString(ENCRYPTED,null))
+                credential=vault.open(encoded)
+            } else if(prefs.contains("salt") || prefs.contains("hash") || prefs.contains("failures") || prefs.contains("blockedUntil")) {
+                val salt=Base64.decode(checkNotNull(prefs.getString("salt",null)),Base64.NO_WRAP)
+                val hash=Base64.decode(checkNotNull(prefs.getString("hash",null)),Base64.NO_WRAP)
+                val attempts=PinAttemptState(prefs.getInt("failures",0),prefs.getLong("blockedUntil",0))
+                check(persist(PinCredential(salt,hash,attempts),true))
+            }
+            initialized=true
+            true
+        }
     }
-    fun remainingSeconds(): Long {
-        val remaining=prefs.getLong("blockedUntil",0)-System.currentTimeMillis()
-        return ((remaining.coerceIn(0L,60_000L)+999L)/1000L)
+
+    @Synchronized fun create(pin: String): Boolean {
+        if(!available() || configured() || !AdminPin.valid(pin)) return false
+        return guarded {
+            val salt=AdminPin.newSalt()
+            persist(PinCredential(salt,AdminPin.derive(pin,salt),PinAttemptState()),true)
+        }
     }
     @Synchronized fun verify(pin: String): Boolean {
-        if(!configured() || remainingSeconds()>0) return false
-        val ok=runCatching {
-            val salt=Base64.decode(prefs.getString("salt",""),Base64.NO_WRAP)
-            val hash=Base64.decode(prefs.getString("hash",""),Base64.NO_WRAP)
-            AdminPin.matches(pin,salt,hash)
-        }.getOrDefault(false)
-        val edit=prefs.edit()
-        if(ok) edit.remove("failures").remove("blockedUntil")
-        else {
-            val count=prefs.getInt("failures",0)+1
-            if(count>=5) edit.putInt("failures",0).putLong("blockedUntil",System.currentTimeMillis()+60_000)
-            else edit.putInt("failures",count)
+        if(!available()) return false
+        val current=credential ?: return false
+        val now=System.currentTimeMillis().coerceAtLeast(0)
+        if(current.attempts.remainingSeconds(now)>0) return false
+        return guarded {
+            val success=AdminPin.matches(pin,current.salt,current.hash)
+            val next=current.copy(attempts=current.attempts.afterAttempt(success,now))
+            // Persist failed attempts before responding; apply() could lose a lockout on process death.
+            persist(next,false) && success
         }
-        edit.commit()
-        return ok
     }
-    @Synchronized fun change(old: String, replacement: String): Boolean {
+    @Synchronized fun change(old: String,replacement: String): Boolean {
         if(!AdminPin.valid(replacement) || !verify(old)) return false
-        val salt=AdminPin.newSalt()
-        val hash=AdminPin.derive(replacement,salt)
-        return prefs.edit().putString("salt",Base64.encodeToString(salt,Base64.NO_WRAP))
-            .putString("hash",Base64.encodeToString(hash,Base64.NO_WRAP)).commit()
+        return guarded {
+            val salt=AdminPin.newSalt()
+            persist(PinCredential(salt,AdminPin.derive(replacement,salt),PinAttemptState()),false)
+        }
     }
+    private fun persist(value: PinCredential,allowKeyCreation: Boolean): Boolean {
+        val encrypted=vault.seal(value,allowKeyCreation)
+        // One durable transaction: never delete legacy credentials until the ciphertext is committed.
+        val saved=prefs.edit().putString(ENCRYPTED,encrypted)
+            .remove("salt").remove("hash").remove("failures").remove("blockedUntil").commit()
+        if(!saved) return unavailable()
+        credential=value
+        return true
+    }
+    private fun guarded(action: ()->Boolean): Boolean = try { action() } catch(_: Exception) { unavailable() }
+    private fun unavailable(): Boolean {
+        failed=true
+        Log.w("RuleteaSecurity","PIN_STORAGE_UNAVAILABLE")
+        return false
+    }
+    private companion object { const val ENCRYPTED="pin_ciphertext_v1" }
 }
