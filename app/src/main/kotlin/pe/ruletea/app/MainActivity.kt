@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
             val state by studio.state.collectAsState()
             var stage by remember { mutableStateOf(false) }
             var managing by remember { mutableStateOf(false) }
+            var remoteMode by remember { mutableStateOf(false) }
             val library=state.library
             val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveExport(it) }
             val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveImage(it) }
@@ -98,13 +99,14 @@ class MainActivity : ComponentActivity() {
                     BackHandler(stage) { }
                     if(stage) LiveStage(settings,{stageForeground},studio::beginRound,studio::finishRound,{
                         unlocked=false;stage=false;studio.recoverJournal()
-                    },state.operations?.branding ?: EventBranding())
+                    },state.operations?.branding ?: EventBranding(),allowRemote=unlocked && stageForeground)
                     else if(state.imageBusy || state.backupBusy) Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
                             CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text("Procesando almacenamiento")
                         }
                     }
                     else if(!unlocked) PinScreen(studio.pins) { unlocked=lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+                    else if(remoteMode) RemoteClientScreen(stageForeground) { remoteMode=false }
                     else if(managing && state.operations!=null) EventOperationsScreen(settings,checkNotNull(state.operations),state.history,state.operationsBusy,state.operationsStatus,studio::eventCommand,{ giftId ->
                         if(studio.prepareEventPhoto(giftId)) {
                             unlocked=false
@@ -142,7 +144,7 @@ class MainActivity : ComponentActivity() {
                                     else secureWriter.launch("ruletea-evento.rtb")
                                 } catch(_: Exception) { studio.receiveSecureBackup(null) }
                             }
-                        })
+                        },remoteClient={remoteMode=true})
                 }
             }
         }

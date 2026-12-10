@@ -46,7 +46,7 @@ internal class RemoteTlsIdentity private constructor(private val alias: String,
                 KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC,"AndroidKeyStore").apply {
                     initialize(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN)
                         .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                        .setDigests(KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_SHA384,KeyProperties.DIGEST_SHA512)
+                        .setDigests(KeyProperties.DIGEST_NONE,KeyProperties.DIGEST_SHA256,KeyProperties.DIGEST_SHA384,KeyProperties.DIGEST_SHA512)
                         .setCertificateNotBefore(Date(now-24*60*60*1000L))
                         .setCertificateNotAfter(Date(now+24*60*60*1000L))
                         .setUserAuthenticationRequired(false).build())
@@ -103,7 +103,7 @@ internal object RemoteTls {
                 throw CertificateException("Unexpected client certificate")
             }
             override fun checkServerTrusted(chain: Array<out X509Certificate>?,authType: String?) {
-                if(chain?.size!=1) throw CertificateException("Unexpected certificate chain")
+                if(chain==null || chain.size!=1) throw CertificateException("Unexpected certificate chain")
                 val cert=chain[0]
                 cert.checkValidity()
                 if(!MessageDigest.isEqual(RemoteTlsIdentity.digest(cert),pinned)) throw CertificateException("Certificate mismatch")
