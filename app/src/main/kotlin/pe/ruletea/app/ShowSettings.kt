@@ -17,6 +17,14 @@ enum class RevealStyle(val display: String) {
     CLASSIC("Clásico"), GIFT("Regalo"), SPOTLIGHT("Tarjeta ceremonial")
 }
 
+enum class StageBackground(val display: String) {
+    THEMED("Temático"), STUDIO("Estudio de luces"), CLEAN("Minimalista")
+}
+
+data class StageMix(val music: Boolean=false,val musicVolume: Int=25,val narration: Boolean=false,val narrationVolume: Int=65) {
+    init { require(musicVolume in 0..100 && narrationVolume in 0..100) }
+}
+
 enum class CameraView(val display: String,val tilt: Float) {
     FRONT("Frontal",0f), STUDIO("Estudio",18f), CINEMA("Cinemática",28f)
 }
@@ -31,7 +39,7 @@ enum class WheelFinish(val display: String,val rim: List<Long>,val sideDark: Lon
     BRONZE("Bronce",listOf(0xFF4C2D1E,0xFFFFCA99,0xFF96562E,0xFFD5A379,0xFF4C2D1E),0xFF362117,0xFFB87C4A)
 }
 
-data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme=StageTheme.CHRISTMAS, val sound: Boolean=true, val effects: Boolean=true, val id: String="legacy", val revealStyle: RevealStyle=RevealStyle.CLASSIC, val reducedMotion: Boolean=false, val volume: Int=60, val externalDisplay: Boolean=false, val cameraView: CameraView=CameraView.FRONT, val graphics: GraphicsProfile=GraphicsProfile.STANDARD, val finish: WheelFinish=WheelFinish.GOLD)
+data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme=StageTheme.CHRISTMAS, val sound: Boolean=true, val effects: Boolean=true, val id: String="legacy", val revealStyle: RevealStyle=RevealStyle.CLASSIC, val reducedMotion: Boolean=false, val volume: Int=60, val externalDisplay: Boolean=false, val cameraView: CameraView=CameraView.FRONT, val graphics: GraphicsProfile=GraphicsProfile.STANDARD, val finish: WheelFinish=WheelFinish.GOLD, val backdrop: StageBackground=StageBackground.THEMED, val mix: StageMix=StageMix())
 typealias ResultEntry = RoundRecord
 data class EventLibrary(val events: List<ShowSettings>, val activeId: String) {
     init { EventLimits.requireValid(events.map { it.id },activeId) }

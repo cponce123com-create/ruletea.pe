@@ -2,6 +2,7 @@ package pe.ruletea.app
 
 import android.app.Application
 import android.net.Uri
+import pe.ruletea.engine.*
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -32,6 +33,10 @@ class StudioViewModelInstrumentedTest {
         override suspend fun writeDraft(baseline: ShowSettings,draft: EditorDraft?)=true
         override suspend fun exportConfiguration(uri: Uri,library: EventLibrary)=false
         override suspend fun importConfiguration(uri: Uri,library: EventLibrary): Result<EventLibrary> = error("unused")
+        override suspend fun operations(eventId: String)=Result.success(EventOperations(eventId))
+        override suspend fun eventCommand(eventId: String,command: EventCommand): Result<OperationResult> = error("unused")
+        override suspend fun eventPhoto(eventId: String,giftId: String?,uri: Uri): Result<OperationResult> = error("unused")
+        override suspend fun eventReport(uri: Uri,eventId: String)=false
     }
     private fun main(action: ()->Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(action)
     @Test fun stageOpensOnlyAfterDurableSaveAndFailedSaveKeepsPreviousLibrary() = runBlocking {

@@ -1,0 +1,53 @@
+package pe.ruletea.app
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import pe.ruletea.engine.*
+import java.security.KeyStore
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class EventOperationsRepositoryTest {
+    private val context=ApplicationProvider.getApplicationContext<Context>()
+    private val name="event-repo-"+UUID.randomUUID()
+    private val alias="pe.ruletea.test."+name
+    private fun repo()=StudioRepository(context,name,name+"-pin",alias)
+    @After fun clean() {
+        context.deleteSharedPreferences(name)
+        context.deleteSharedPreferences(name+"-pin")
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+    }
+    @Test fun deliveryAndCloseUseActualJournalAndProtectEventFromDeletion() = runBlocking {
+        val repository=repo()
+        val initial=repository.initialize().getOrThrow().library
+        val event=initial.active
+        val id=event.id
+        val label=event.wheel.segments.first().label
+        val other=ShowStore.newEvent("Otro")
+        val both=EventLibrary(initial.events+other,id)
+        assertTrue(repository.save(both))
+        assertTrue(repository.eventCommand(id,EventCommand.AddGift(EventGift("g",label,1))).getOrThrow() is OperationResult.Saved)
+        assertTrue(repository.eventCommand(id,EventCommand.Register(FreeParticipant("p","Alias"))).getOrThrow() is OperationResult.Saved)
+        val delivery=EventCommand.Deliver("real","g","p",200)
+        assertEquals(OperationResult.Rejected(OperationError.ROUND),repository.eventCommand(id,delivery).getOrThrow())
+        assertFalse(repository.begin(RoundRecord("Evento",label,100,other.id,"wrong")))
+        assertTrue(repository.begin(RoundRecord(event.wheel.title,label,100,id,"real")))
+        assertTrue(repository.finish("real").ok)
+        assertTrue(repository.eventCommand(id,delivery).getOrThrow() is OperationResult.Saved)
+        assertEquals(OperationResult.Rejected(OperationError.DUPLICATE),repository.eventCommand(id,delivery).getOrThrow())
+        assertTrue(repository.eventCommand(id,EventCommand.Close(300)).getOrThrow() is OperationResult.Saved)
+        assertFalse(repository.begin(RoundRecord(event.wheel.title,label,400,id,"later")))
+        assertFalse(repository.save(EventLibrary(listOf(other),other.id)))
+        val reopened=repo().initialize().getOrThrow()
+        assertTrue(reopened.operations.closed)
+        assertEquals(1,reopened.operations.deliveries.size)
+        assertEquals(0,reopened.operations.available(reopened.operations.gifts.first()))
+        assertEquals(both,reopened.library)
+    }
+}

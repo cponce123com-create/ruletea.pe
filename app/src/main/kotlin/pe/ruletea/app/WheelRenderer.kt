@@ -123,7 +123,7 @@ internal class WheelRenderer(
         canvas.rotate(flex,0f,pointerPivot)
         canvas.save()
         canvas.translate(0.014f,0.015f)
-        paint.color=0x88000000
+        paint.color=0x88000000.toInt()
         canvas.drawPath(pointer,paint)
         canvas.restore()
         paint.color=Color.WHITE

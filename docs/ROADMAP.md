@@ -1,4 +1,14 @@
 # Ruletea.pe
+## v0.15.0 — gestión de eventos gratuitos
+- Catálogo local con fotos, participantes por alias, stock y entregas vinculadas a rondas confirmadas; cierre y reporte CSV.
+- Identidad pública, logotipo y bienvenida; mejor manejo de desconexión de Presentation. Diseño de control remoto autenticado, transporte pendiente. [Gestión de eventos](EVENT-OPERATIONS.md).
+- Validación CI y pruebas físicas pendientes.
+
+## v0.14.0 — escenario audiovisual
+- Corrige el error de tipo ARGB de v0.13.0 en WheelRenderer.kt, línea 126.
+- Composición adaptable y panel de resultado, tres fondos con cinco temáticas, salida externa read-only, música original, TTS español local y tres volúmenes. [Escenario y audio](STAGE-AV.md).
+- Pruebas adicionales de geometría, WAV, persistencia, fondos y panel. CI y QA física pendientes. Siguiente lote 51–60: gestión de eventos y obsequios gratuitos, personalización y control local.
+
 ## v0.13.0 — editor avanzado y motor gráfico
 - Edición múltiple, ordenación por arrastre visible y destino numérico, HEX/RGB, separación de etiquetas, paleta y zoom/rotación de vista previa.
 - Materiales, canto, puntero y sombra refinados con Canvas. OpenGL ES diferido hasta mediciones físicas. [Editor y gráficos](EDITOR-GRAPHICS.md).

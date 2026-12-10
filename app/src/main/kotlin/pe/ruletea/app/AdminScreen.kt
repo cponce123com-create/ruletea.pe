@@ -52,7 +52,7 @@ internal fun AdminScreen(
     pickImage: (Int)->Unit, imageStatus: String, cleanupImages: ()->Unit, journalStatus: String,
     page: StudioPage, navigate: (StudioPage)->Unit, saveBusy: Boolean=false, saveStatus: String="",
     restoredDraft: EditorDraft?=null, draftStatus: String="", onDraftChange: (ShowSettings,EditorDraft?)->Unit={_,_->},
-    backupStatus: String="", backup: (Boolean)->Unit={}
+    backupStatus: String="", backup: (Boolean)->Unit={}, manage: ()->Unit={}, eventClosed: Boolean=false, operationsExist: Boolean=false
 ) {
     val settings=library.active
     val initial=remember(settings) { restoredDraft?.takeIf { it.isFor(settings) } }
@@ -61,6 +61,8 @@ internal fun AdminScreen(
     var seconds by remember(settings) { mutableFloatStateOf(initialValue.wheel.durationSeconds.toFloat()) }
     var slots by remember(settings) { mutableStateOf(initialValue.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) }) }
     var theme by remember(settings) { mutableStateOf(initialValue.theme) }
+    var backdrop by remember(settings) { mutableStateOf(initialValue.backdrop) }
+    var mix by remember(settings) { mutableStateOf(initialValue.mix) }
     var sound by remember(settings) { mutableStateOf(initialValue.sound) }
     var effects by remember(settings) { mutableStateOf(initialValue.effects) }
     var revealStyle by remember(settings) { mutableStateOf(initialValue.revealStyle) }
@@ -92,7 +94,7 @@ internal fun AdminScreen(
     val activity=remember(history,settings.id) { StudioActivitySummary.from(history,settings.id) }
     val valid=title.isNotBlank() && title.trim().length<=80 && slots.size in 2..60 && slots.all { it.label.isNotBlank() && it.label.trim().length<=40 }
     fun draft()=ShowSettings(WheelConfig(title.trim().ifBlank { settings.wheel.title },slots.map { Segment(it.label.trim(),it.color,it.imageId) },seconds.roundToInt()),
-        theme,sound,effects,settings.id,revealStyle,reducedMotion,volume,externalDisplay,cameraView,graphics,finish)
+        theme,sound,effects,settings.id,revealStyle,reducedMotion,volume,externalDisplay,cameraView,graphics,finish,backdrop,mix)
     val dirty=!valid || title!=settings.wheel.title || draft()!=settings
     fun notifyDraft() {
         status=""
@@ -105,7 +107,7 @@ internal fun AdminScreen(
         slots=settings.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) }
         theme=settings.theme;sound=settings.sound;effects=settings.effects;revealStyle=settings.revealStyle
         reducedMotion=settings.reducedMotion;volume=settings.volume;externalDisplay=settings.externalDisplay
-        cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;status="";bulkMode=false;selectedKeys=emptySet();onDraftChange(settings,null)
+        cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;backdrop=settings.backdrop;mix=settings.mix;status="";bulkMode=false;selectedKeys=emptySet();onDraftChange(settings,null)
     }
     val filtered=remember(slots,query) { slots.withIndex().filter { (i,s) -> query.isBlank() || s.label.contains(query.trim(),ignoreCase=true) || (i+1).toString()==query.trim() } }
     val selectedCount=slots.count { it.key in selectedKeys }
@@ -174,15 +176,18 @@ internal fun AdminScreen(
                                     val event=settings.copy(id=UUID.randomUUID().toString(),wheel=settings.wheel.copy(title=settings.wheel.title.take(72)+" (copia)"))
                                     save(EventLibrary(library.events+event,event.id))
                                 },enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("Duplicar evento") }
-                                TextButton(onClick={deleteDialog=true},enabled=!dirty && library.events.size>1,modifier=Modifier.heightIn(min=48.dp)) {
+                                TextButton(onClick={deleteDialog=true},enabled=!dirty && library.events.size>1 && !operationsExist,modifier=Modifier.heightIn(min=48.dp)) {
                                     Text("Eliminar evento",color=if(library.events.size>1 && !dirty) MaterialTheme.colorScheme.error else StudioMuted)
                                 }
+                                if(operationsExist) Text("El evento tiene registros de gestión y no se puede eliminar.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                                 if(library.events.size>=ShowStore.MAX_EVENTS) Text("Has alcanzado el límite de 20 eventos.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                                 if(dirty) Text("Guarda o descarta los cambios antes de cambiar de evento.",style=MaterialTheme.typography.bodySmall,color=StudioGold)
                             }
                         }
                         item("shortcuts") {
                             StudioCard("Herramientas de producción") {
+                                Button(onClick=manage,enabled=!dirty && !saveBusy,modifier=Modifier.fillMaxWidth().testTag("manage-event")) { Text("Gestionar evento y obsequios") }
+                                HorizontalDivider(color=StudioLine)
                                 StudioShortcut(StudioPage.WHEEL,"Casillas, colores e imágenes"){navigate(StudioPage.WHEEL)}
                                 HorizontalDivider(color=StudioLine)
                                 StudioShortcut(StudioPage.SETTINGS,"Temas, sonido y presentación"){navigate(StudioPage.SETTINGS)}
@@ -303,6 +308,7 @@ internal fun AdminScreen(
                                     theme.colors.forEach { color -> Box(Modifier.weight(1f).height(20.dp).background(Color(color),RoundedCornerShape(5.dp))) }
                                 }
                                 OutlinedButton(onClick={slots=slots.mapIndexed { i,s -> s.copy(color=theme.colors[i%theme.colors.size]) };notifyDraft()},modifier=Modifier.fillMaxWidth()) { Text("Aplicar paleta a casillas") }
+                                StudioChoice("Fondo del escenario",backdrop,StageBackground.entries.toList(),{it.display},{backdrop=it;notifyDraft()})
                                 StudioChoice("Ángulo de cámara",cameraView,CameraView.entries.toList(),{it.display},{cameraView=it;notifyDraft()})
                                 StudioChoice("Acabado",finish,WheelFinish.entries.toList(),{it.display},{finish=it;notifyDraft()})
                                 StudioChoice("Calidad gráfica",graphics,GraphicsProfile.entries.toList(),{it.display},{graphics=it;notifyDraft()})
@@ -313,8 +319,18 @@ internal fun AdminScreen(
                             StudioCard("Audio y efectos") {
                                 StudioSwitch("Sonidos del escenario",sound,{sound=it;notifyDraft()})
                                 if(sound) {
-                                    Text("Volumen · "+volume+"%",style=MaterialTheme.typography.labelLarge,color=StudioGold)
+                                    Text("Volumen de efectos · "+volume+"%",style=MaterialTheme.typography.labelLarge,color=StudioGold)
                                     Slider(volume.toFloat(),{volume=it.roundToInt();notifyDraft()},valueRange=0f..100f)
+                                }
+                                StudioSwitch("Música ambiental",mix.music,{mix=mix.copy(music=it);notifyDraft()},"Melodía ambiental original, solo durante la demostración.")
+                                if(mix.music) {
+                                    Text("Volumen de música · "+mix.musicVolume+"%",color=StudioGold,style=MaterialTheme.typography.labelLarge)
+                                    Slider(mix.musicVolume.toFloat(),{mix=mix.copy(musicVolume=it.roundToInt());notifyDraft()},valueRange=0f..100f)
+                                }
+                                StudioSwitch("Narración en español",mix.narration,{mix=mix.copy(narration=it);notifyDraft()},"Requiere una voz española local instalada. No se envían nombres, etiquetas ni historial al motor de voz.")
+                                if(mix.narration) {
+                                    Text("Volumen de voz · "+mix.narrationVolume+"%",color=StudioGold,style=MaterialTheme.typography.labelLarge)
+                                    Slider(mix.narrationVolume.toFloat(),{mix=mix.copy(narrationVolume=it.roundToInt());notifyDraft()},valueRange=0f..100f)
                                 }
                                 HorizontalDivider(color=StudioLine)
                                 StudioSwitch("Iluminación y confeti",effects,{effects=it;notifyDraft()})
@@ -339,7 +355,7 @@ internal fun AdminScreen(
                         item("security-local") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
-                                Text("Ruletea.pe · v0.13.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("Ruletea.pe · v0.15.0 · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
                     }
@@ -380,8 +396,8 @@ internal fun AdminScreen(
                             shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Guardar") }
                     }
                     val launchAction: @Composable (Modifier)->Unit = { modifier ->
-                        Button(onClick={open(persist())},enabled=valid && journalStatus.isBlank(),modifier=modifier.heightIn(min=48.dp).testTag("studio-launch"),
-                            shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Abrir escenario") }
+                        Button(onClick={open(persist())},enabled=valid && journalStatus.isBlank() && !eventClosed,modifier=modifier.heightIn(min=48.dp).testTag("studio-launch"),
+                            shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text(if(eventClosed) "Evento cerrado" else "Abrir escenario") }
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         if(maxWidth<300.dp || LocalDensity.current.fontScale>=1.4f) {

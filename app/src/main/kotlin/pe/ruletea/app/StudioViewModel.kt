@@ -2,6 +2,7 @@ package pe.ruletea.app
 
 import android.app.Application
 import android.net.Uri
+import pe.ruletea.engine.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +27,10 @@ internal data class StudioState(
     val draft: EditorDraft?=null,
     val draftStatus: String="",
     val backupBusy: Boolean=false,
-    val backupStatus: String=""
+    val backupStatus: String="",
+    val operations: EventOperations?=null,
+    val operationsBusy: Boolean=false,
+    val operationsStatus: String=""
 )
 
 /** Owns saved Studio state and serializes UI-originated storage operations.
@@ -45,6 +49,8 @@ internal class StudioViewModel(
     private var draftRevision=0L
     private var backupTarget: EventLibrary?=null
     private var restoring=false
+    private var photoTarget: Pair<String,String?>?=null
+    private var reportTarget: String?=null
     private var pendingExport: List<ResultEntry> = emptyList()
 
     init {
@@ -53,7 +59,7 @@ internal class StudioViewModel(
             mutable.update { previous ->
                 boot.fold({ value -> previous.copy(library=value.library,history=value.history,
                     journalStatus=if(value.recovered) "" else RECOVERY_ERROR,
-                    draft=value.draft,draftStatus=if(value.draftWarning) "No se pudo leer el borrador anterior." else if(value.draft!=null) "Borrador recuperado" else "") },
+                    draft=value.draft,operations=value.operations,draftStatus=if(value.draftWarning) "No se pudo leer el borrador anterior." else if(value.draft!=null) "Borrador recuperado" else "") },
                     { previous.copy(startupFailed=true) })
             }
         }
@@ -64,13 +70,17 @@ internal class StudioViewModel(
 
     fun save(value: EventLibrary,openAfter: Boolean=false) {
         val current=mutable.value
-        if(current.library==null || current.saveBusy || current.imageBusy || current.backupBusy || (openAfter && current.journalStatus.isNotEmpty())) return
+        if(current.library==null || current.saveBusy || current.imageBusy || current.backupBusy || current.operationsBusy || (openAfter && current.journalStatus.isNotEmpty())) return
+        if(openAfter && current.operations?.closed==true) {
+            mutable.update { it.copy(saveStatus="El evento está cerrado; no se pueden iniciar rondas.") };return
+        }
         draftRevision++
         mutable.update { it.copy(saveBusy=true,saveStatus="",openRequested=false) }
         viewModelScope.launch {
-            val ok=draftMutex.withLock { repository.save(value) }
+            val ops=repository.operations(value.activeId).getOrNull()
+            val ok=ops!=null && (!openAfter || !ops.closed) && draftMutex.withLock { repository.save(value) }
             mutable.update {
-                if(ok) it.copy(library=value,saveBusy=false,saveStatus="Configuración guardada",openRequested=openAfter,draft=null,draftStatus="")
+                if(ok) it.copy(library=value,operations=ops,saveBusy=false,saveStatus="Configuración guardada",openRequested=openAfter,draft=null,draftStatus="")
                 else it.copy(saveBusy=false,saveStatus="No se pudo guardar. Revisa el almacenamiento y vuelve a intentar.")
             }
         }
@@ -104,7 +114,7 @@ internal class StudioViewModel(
         val current=mutable.value
         val event=current.library?.active ?: return false
         val slot=event.wheel.segments.getOrNull(index) ?: return false
-        if(current.imageBusy || current.saveBusy || current.backupBusy || current.draft!=null) return false
+        if(current.imageBusy || current.saveBusy || current.backupBusy || current.operationsBusy || current.draft!=null) return false
         imageTarget=ImageTarget(event.id,index,slot)
         mutable.update { it.copy(imageBusy=true,imageStatus="") }
         return true
@@ -177,7 +187,7 @@ internal class StudioViewModel(
     fun prepareBackup(restore: Boolean): Boolean {
         val current=mutable.value
         val library=current.library ?: return false
-        if(current.backupBusy || current.imageBusy || current.saveBusy || current.draft!=null) return false
+        if(current.backupBusy || current.imageBusy || current.saveBusy || current.operationsBusy || current.draft!=null) return false
         restoring=restore;backupTarget=library
         mutable.update { it.copy(backupBusy=true,backupStatus="") }
         return true
@@ -202,6 +212,66 @@ internal class StudioViewModel(
                 val ok=repository.exportConfiguration(uri,library)
                 mutable.update { it.copy(backupBusy=false,backupStatus=if(ok) "Respaldo de configuración exportado" else "No se pudo exportar el respaldo") }
             }
+        }
+    }
+
+    private fun operationsReady(current: StudioState): Boolean =
+        current.library!=null && current.operations?.eventId==current.library.activeId &&
+            !current.operationsBusy && !current.saveBusy && !current.imageBusy && !current.backupBusy && current.draft==null
+
+    fun eventCommand(command: EventCommand) {
+        val current=mutable.value
+        if(!operationsReady(current) || current.operations?.closed!=false) return
+        val id=checkNotNull(current.operations).eventId
+        mutable.update { it.copy(operationsBusy=true,operationsStatus="") }
+        viewModelScope.launch { finishOperation(draftMutex.withLock { repository.eventCommand(id,command) }) }
+    }
+    private fun finishOperation(result: Result<OperationResult>) {
+        mutable.update { state ->
+            when(val value=result.getOrNull()) {
+                is OperationResult.Saved -> state.copy(operations=value.value,operationsBusy=false,operationsStatus="Cambios guardados")
+                is OperationResult.Rejected -> state.copy(operationsBusy=false,operationsStatus=when(value.error) {
+                    OperationError.CLOSED -> "El evento está cerrado."
+                    OperationError.LIMIT -> "Límite de registros alcanzado."
+                    OperationError.DUPLICATE -> "El registro ya existe."
+                    OperationError.MISSING -> "El registro ya no está disponible."
+                    OperationError.INVALID -> "Datos no válidos."
+                    OperationError.STOCK -> "Cantidad insuficiente o inferior a las entregas."
+                    OperationError.ROUND -> "La ronda no está confirmada o no corresponde al obsequio."
+                })
+                null -> state.copy(operationsBusy=false,operationsStatus="No se pudo confirmar la operación. Revisa el almacenamiento.")
+            }
+        }
+    }
+    fun prepareEventPhoto(giftId: String?): Boolean {
+        val current=mutable.value
+        if(!operationsReady(current) || current.operations?.closed!=false) return false
+        photoTarget=checkNotNull(current.operations).eventId to giftId
+        mutable.update { it.copy(operationsBusy=true,operationsStatus="") }
+        return true
+    }
+    fun receiveEventPhoto(uri: Uri?) {
+        val target=photoTarget;photoTarget=null
+        if(uri==null || target==null) {
+            mutable.update { it.copy(operationsBusy=false,operationsStatus="Selección cancelada") };return
+        }
+        viewModelScope.launch { finishOperation(draftMutex.withLock { repository.eventPhoto(target.first,target.second,uri) }) }
+    }
+    fun prepareEventReport(): Boolean {
+        val current=mutable.value
+        if(!operationsReady(current)) return false
+        reportTarget=checkNotNull(current.operations).eventId
+        mutable.update { it.copy(operationsBusy=true,operationsStatus="") }
+        return true
+    }
+    fun receiveEventReport(uri: Uri?) {
+        val target=reportTarget;reportTarget=null
+        if(uri==null || target==null) {
+            mutable.update { it.copy(operationsBusy=false,operationsStatus="Exportación cancelada") };return
+        }
+        viewModelScope.launch {
+            val ok=repository.eventReport(uri,target)
+            mutable.update { it.copy(operationsBusy=false,operationsStatus=if(ok) "Reporte exportado" else "No se pudo exportar") }
         }
     }
 

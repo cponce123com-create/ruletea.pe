@@ -1,0 +1,263 @@
+package pe.ruletea.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import pe.ruletea.engine.*
+import java.util.UUID
+
+private enum class OpsTab(val title: String) { GIFTS("Obsequios"), PEOPLE("Participantes"), DELIVERIES("Entregas"), BRAND("Marca y cierre") }
+
+@Composable
+internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,history: List<ResultEntry>,
+    busy: Boolean,status: String,command: (EventCommand)->Unit,pickPhoto: (String?)->Unit,export: ()->Unit,back: ()->Unit) {
+    var tab by remember(ops.eventId) { mutableStateOf(OpsTab.GIFTS) }
+    var addGift by remember { mutableStateOf(false) }
+    var addPerson by remember { mutableStateOf(false) }
+    var quantityGift by remember { mutableStateOf<EventGift?>(null) }
+    var deliveryRound by remember { mutableStateOf<RoundRecord?>(null) }
+    var brandDialog by remember { mutableStateOf(false) }
+    var closeDialog by remember { mutableStateOf(false) }
+    var query by remember(tab) { mutableStateOf("") }
+    val listState=rememberLazyListState()
+    LaunchedEffect(tab) { listState.scrollToItem(0) }
+    val editable=!busy && !ops.closed
+    val candidates=remember(history,ops) { history.filter { round ->
+        round.eventId==ops.eventId && round.status==RoundStatus.REVEALED && round.roundId.isNotBlank() &&
+            ops.deliveries.none { it.roundId==round.roundId } && ops.gifts.any { it.label==round.label && ops.available(it)>0 }
+    } }
+    BackHandler { if(!busy) back() }
+    Surface(Modifier.fillMaxSize(),color=StudioBackground) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                TextButton(onClick=back,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Atrás") }
+                StudioBrand(Modifier.weight(1f))
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("Gestión de evento",style=MaterialTheme.typography.headlineSmall)
+                Text(settings.wheel.title,style=MaterialTheme.typography.titleMedium,color=StudioMuted)
+                StudioStatus(if(ops.closed) "EVENTO CERRADO" else "EVENTO GRATUITO",warning=ops.closed)
+                Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    OpsTab.entries.chunked(2).forEach { group ->
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            group.forEach { item ->
+                                FilterChip(selected=tab==item,onClick={tab=item},label={Text(item.title)},modifier=Modifier.weight(1f).testTag("ops-"+item.name))
+                            }
+                        }
+                    }
+                }
+                if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(status.isNotBlank()) Text(status,style=MaterialTheme.typography.bodySmall,color=StudioGold,modifier=Modifier.testTag("ops-status"))
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("ops-list"),state=listState,contentPadding=PaddingValues(16.dp),
+                verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                item("metrics") {
+                    StudioCard("Resumen del evento") {
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            StudioMetric(ops.gifts.sumOf { ops.available(it) }.toString(),"Disponibles",Modifier.weight(1f))
+                            StudioMetric(ops.participants.size.toString(),"Participantes",Modifier.weight(1f))
+                        }
+                        StudioMetric(ops.deliveries.size.toString(),"Entregas",Modifier.fillMaxWidth())
+                    }
+                }
+                when(tab) {
+                    OpsTab.GIFTS -> {
+                        item("add") {
+                            StudioCard("Catálogo de obsequios","La etiqueta debe coincidir exactamente con un resultado de la ruleta.") {
+                                Button(onClick={addGift=true},enabled=editable && ops.gifts.size<EventOperations.GIFT_LIMIT,
+                                    modifier=Modifier.fillMaxWidth().testTag("ops-add-gift")) { Text("Agregar obsequio") }
+                                OutlinedTextField(query,{query=it.take(60)},label={Text("Buscar obsequio")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                            }
+                        }
+                        if(ops.gifts.isEmpty()) item("empty"){ Text("Todavía no hay obsequios registrados.",color=StudioMuted) }
+                        items(ops.gifts.filter { it.label.contains(query,ignoreCase=true) },key={it.id}) { gift ->
+                            StudioCard(gift.label) {
+                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    if(gift.imageId!=null) AssetThumbnail(gift.imageId,Modifier.size(64.dp),true)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(ops.available(gift).toString()+" disponibles",style=MaterialTheme.typography.titleMedium,color=StudioGold)
+                                        Text("Total: "+gift.quantity+" · Entregadas: "+ops.delivered(gift.id),style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                    }
+                                }
+                                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick={quantityGift=gift},enabled=editable,modifier=Modifier.weight(1f)) { Text("Cantidad") }
+                                    OutlinedButton(onClick={pickPhoto(gift.id)},enabled=editable,modifier=Modifier.weight(1f)) { Text("Foto") }
+                                }
+                                if(gift.imageId!=null) TextButton(onClick={command(EventCommand.SetPhoto(gift.id,null))},enabled=editable) { Text("Quitar foto") }
+                                if(settings.wheel.segments.none { it.label==gift.label }) Text("No hay una casilla con esta etiqueta en la configuración actual.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                            }
+                        }
+                    }
+                    OpsTab.PEOPLE -> {
+                        item("people-add") {
+                            StudioCard("Participantes gratuitos","Registra únicamente un alias o nombre breve. Sin DNI, teléfono, correo ni pago.") {
+                                Button(onClick={addPerson=true},enabled=editable && ops.participants.size<EventOperations.PARTICIPANT_LIMIT,
+                                    modifier=Modifier.fillMaxWidth().testTag("ops-add-person")){ Text("Registrar participante") }
+                                OutlinedTextField(query,{query=it.take(60)},label={Text("Buscar participante")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                            }
+                        }
+                        if(ops.participants.isEmpty()) item("empty-people"){ Text("No hay participantes.",color=StudioMuted) }
+                        items(ops.participants.filter { it.alias.contains(query,ignoreCase=true) || it.id.contains(query,ignoreCase=true) },key={it.id}) { person ->
+                            StudioCard(person.alias,"Código: "+person.id) {
+                                Text(ops.deliveries.count { it.participantId==person.id }.toString()+" entregas registradas",style=MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    OpsTab.DELIVERIES -> {
+                        item("delivery-intro") {
+                            StudioCard("Registrar entregas","Una entrega por ronda confirmada, con coincidencia de etiqueta y stock disponible.") {
+                                Text("La asignación al participante la registra el administrador después del resultado. No selecciona ganadores ni modifica el sorteo.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                if(ops.participants.isEmpty()) Text("Registra primero un participante.",color=StudioGold)
+                                if(candidates.isEmpty()) Text("No hay rondas elegibles en el historial disponible.",color=StudioMuted)
+                            }
+                        }
+                        if(!ops.closed) items(candidates,key={it.roundId}) { round ->
+                            StudioCard(round.label,"Ronda: "+round.roundId.take(12)) {
+                                Button(onClick={deliveryRound=round},enabled=editable && ops.participants.isNotEmpty(),modifier=Modifier.fillMaxWidth()){ Text("Registrar entrega") }
+                            }
+                        }
+                        item("delivery-history"){ Text("Entregas guardadas · "+ops.deliveries.size,style=MaterialTheme.typography.titleMedium) }
+                        items(ops.deliveries.asReversed(),key={it.roundId}) { delivery ->
+                            StudioCard(delivery.resultLabel,"Ronda: "+delivery.roundId.take(12)) {
+                                Text("Entregado a: "+(ops.participants.firstOrNull { it.id==delivery.participantId }?.alias ?: delivery.participantId))
+                                Text("Registro local confirmado",style=MaterialTheme.typography.bodySmall,color=StudioTeal)
+                            }
+                        }
+                    }
+                    OpsTab.BRAND -> {
+                        item("branding") {
+                            StudioCard("Identidad pública","Solo estos campos se muestran en el escenario; los alias y el catálogo permanecen en administración.") {
+                                if(ops.branding.logoId!=null) AssetThumbnail(ops.branding.logoId,Modifier.fillMaxWidth().height(84.dp))
+                                Text(ops.branding.organizer.ifBlank { "Sin organizador" },style=MaterialTheme.typography.titleMedium)
+                                if(ops.branding.sponsor.isNotBlank()) Text("Patrocina: "+ops.branding.sponsor)
+                                if(ops.branding.welcome.isNotBlank()) Text(ops.branding.welcome,color=StudioMuted)
+                                OutlinedButton(onClick={brandDialog=true},enabled=editable,modifier=Modifier.fillMaxWidth()) { Text("Editar mensajes") }
+                                OutlinedButton(onClick={pickPhoto(null)},enabled=editable,modifier=Modifier.fillMaxWidth()) { Text("Cargar logotipo") }
+                                if(ops.branding.logoId!=null) TextButton(onClick={command(EventCommand.Branding(ops.branding.copy(logoId=null)))},enabled=editable){ Text("Quitar logotipo") }
+                            }
+                        }
+                        item("report") {
+                            StudioCard("Reporte y cierre","Reporte CSV de stock, entregas, códigos de participantes y estado del evento. No exporta alias ni fotografías.") {
+                                OutlinedButton(onClick=export,enabled=!busy,modifier=Modifier.fillMaxWidth().testTag("ops-report")){ Text("Exportar reporte CSV") }
+                                Button(onClick={closeDialog=true},enabled=editable,modifier=Modifier.fillMaxWidth().testTag("ops-close")){ Text("Cerrar evento") }
+                                Text(if(ops.closed) "El evento permanece disponible para consulta y exportación." else "El cierre bloquea nuevas rondas y operaciones. Completa las entregas antes de cerrar.",
+                                    style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if(addGift) GiftEditor(settings,ops,{addGift=false}) { gift -> addGift=false;command(EventCommand.AddGift(gift)) }
+    if(addPerson) AliasDialog({addPerson=false}) { alias ->
+        addPerson=false;command(EventCommand.Register(FreeParticipant(UUID.randomUUID().toString(),alias)))
+    }
+    quantityGift?.let { gift ->
+        QuantityEditor(gift,ops.delivered(gift.id),{quantityGift=null}) { quantity ->
+            quantityGift=null;command(EventCommand.SetQuantity(gift.id,quantity))
+        }
+    }
+    deliveryRound?.let { round ->
+        val gift=ops.gifts.firstOrNull { it.label==round.label && ops.available(it)>0 }
+        if(gift!=null && ops.participants.isNotEmpty()) DeliveryEditor(round,gift,ops.participants,{deliveryRound=null}) { person ->
+            deliveryRound=null;command(EventCommand.Deliver(round.roundId,gift.id,person.id,System.currentTimeMillis()))
+        }
+    }
+    if(brandDialog) BrandingEditor(ops.branding,{brandDialog=false}){value->brandDialog=false;command(EventCommand.Branding(value))}
+    if(closeDialog) AlertDialog(onDismissRequest={closeDialog=false},title={Text("¿Cerrar evento?")},
+        text={Text("Esta acción bloquea nuevas demostraciones, cambios de inventario y entregas. El reporte seguirá disponible. No existe reapertura en esta versión.")},
+        confirmButton={TextButton(onClick={closeDialog=false;command(EventCommand.Close(System.currentTimeMillis()))}){Text("Confirmar cierre")}},
+        dismissButton={TextButton(onClick={closeDialog=false}){Text("Cancelar")}})
+}
+
+@Composable
+private fun GiftEditor(settings: ShowSettings,ops: EventOperations,close: ()->Unit,save: (EventGift)->Unit) {
+    val labels=settings.wheel.segments.map { it.label }.distinct().filter { label ->
+        label==label.trim() && label.none { it.isISOControl() } && ops.gifts.none { it.label==label }
+    }
+    var label by remember { mutableStateOf(labels.firstOrNull().orEmpty()) }
+    var quantity by remember { mutableStateOf("1") }
+    val count=quantity.toIntOrNull()
+    AlertDialog(onDismissRequest=close,title={Text("Nuevo obsequio")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            if(labels.isEmpty()) Text("No hay etiquetas válidas sin un obsequio registrado.")
+            else StudioChoice("Etiqueta de la rueda",label,labels,{it},{label=it})
+            OutlinedTextField(quantity,{quantity=it.filter(Char::isDigit).take(5)},label={Text("Cantidad total")},
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth().testTag("ops-gift-quantity"))
+            Text("Podrás agregar una fotografía después de guardar.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+        }
+    },confirmButton={TextButton(onClick={save(EventGift(UUID.randomUUID().toString(),label,checkNotNull(count)))},
+        enabled=label in labels && count!=null && count in 1..10000,modifier=Modifier.testTag("ops-confirm-gift")){Text("Guardar")}},
+        dismissButton={TextButton(onClick=close){Text("Cancelar")}})
+}
+
+@Composable
+private fun QuantityEditor(gift: EventGift,delivered: Int,close: ()->Unit,save: (Int)->Unit) {
+    var quantity by remember { mutableStateOf(gift.quantity.toString()) }
+    val count=quantity.toIntOrNull()
+    AlertDialog(onDismissRequest=close,title={Text("Cantidad de "+gift.label)},text={
+        Column {
+            Text("Entregadas: "+delivered+". El total no puede ser menor.")
+            OutlinedTextField(quantity,{quantity=it.filter(Char::isDigit).take(5)},label={Text("Cantidad total")},
+                keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
+        }
+    },confirmButton={TextButton(onClick={save(checkNotNull(count))},enabled=count!=null && count in maxOf(1,delivered)..10000){Text("Guardar")}},
+        dismissButton={TextButton(onClick=close){Text("Cancelar")}})
+}
+
+@Composable
+private fun AliasDialog(close: ()->Unit,save: (String)->Unit) {
+    var alias by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest=close,title={Text("Participante gratuito")},text={
+        OutlinedTextField(alias,{alias=it.filterNot(Char::isISOControl).take(60)},label={Text("Alias o nombre breve")},singleLine=true,
+            modifier=Modifier.fillMaxWidth().testTag("ops-alias"))
+    },confirmButton={TextButton(onClick={save(alias.trim())},enabled=alias.isNotBlank(),modifier=Modifier.testTag("ops-confirm-person")){Text("Registrar")}},
+        dismissButton={TextButton(onClick=close){Text("Cancelar")}})
+}
+
+@Composable
+private fun DeliveryEditor(round: RoundRecord,gift: EventGift,people: List<FreeParticipant>,close: ()->Unit,save: (FreeParticipant)->Unit) {
+    var person by remember { mutableStateOf<FreeParticipant?>(null) }
+    var search by remember { mutableStateOf("") }
+    val matches=people.filter { it.alias.contains(search,ignoreCase=true) || it.id.contains(search,ignoreCase=true) }
+    AlertDialog(onDismissRequest=close,title={Text("Confirmar entrega")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+            Text("Resultado: "+round.label+" · Obsequio: "+gift.label)
+            Text("Selecciona a quien recibió físicamente el obsequio.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+            OutlinedTextField(search,{search=it.take(60)},label={Text("Buscar alias o código")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            if(matches.isNotEmpty()) StudioChoice("Participante",person?.takeIf { it in matches },listOf<FreeParticipant?>(null)+matches.take(30),
+                { it?.let { p -> p.alias+" · "+p.id.take(8) } ?: "Seleccionar" },{person=it})
+            if(matches.size>30) Text("Refina la búsqueda para ver todos los resultados.",style=MaterialTheme.typography.bodySmall)
+            if(person!=null && person !in matches) Text("Vuelve a seleccionar un participante.")
+        }
+    },confirmButton={TextButton(onClick={save(checkNotNull(person))},enabled=person!=null && person in matches){Text("Confirmar entrega")}},
+        dismissButton={TextButton(onClick=close){Text("Cancelar")}})
+}
+
+@Composable
+private fun BrandingEditor(initial: EventBranding,close: ()->Unit,save: (EventBranding)->Unit) {
+    var organizer by remember { mutableStateOf(initial.organizer) }
+    var sponsor by remember { mutableStateOf(initial.sponsor) }
+    var welcome by remember { mutableStateOf(initial.welcome) }
+    AlertDialog(onDismissRequest=close,title={Text("Identidad del evento")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(organizer,{organizer=it.filterNot(Char::isISOControl).take(60)},label={Text("Organizador")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(sponsor,{sponsor=it.filterNot(Char::isISOControl).take(60)},label={Text("Patrocinador")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            OutlinedTextField(welcome,{welcome=it.filterNot(Char::isISOControl).take(100)},label={Text("Bienvenida")},modifier=Modifier.fillMaxWidth())
+        }
+    },confirmButton={TextButton(onClick={save(EventBranding(organizer.trim(),sponsor.trim(),welcome.trim(),initial.logoId))}){Text("Guardar")}},
+        dismissButton={TextButton(onClick=close){Text("Cancelar")}})
+}
