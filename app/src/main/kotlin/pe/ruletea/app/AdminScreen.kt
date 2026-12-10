@@ -1,8 +1,5 @@
 package pe.ruletea.app
 
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,18 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import pe.ruletea.engine.Csv
 import pe.ruletea.engine.Segment
 import pe.ruletea.engine.WheelConfig
 import java.text.DateFormat
-import java.time.Instant
 import java.util.Date
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -34,7 +25,7 @@ import kotlin.math.roundToInt
 private data class DraftSlot(val label: String, val color: Long, val key: String=UUID.randomUUID().toString())
 
 @Composable
-internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins: PinStore, save: (EventLibrary)->Unit, open: ()->Unit, lock: ()->Unit) {
+internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins: PinStore, save: (EventLibrary)->Unit, open: ()->Unit, lock: ()->Unit, export: (List<ResultEntry>)->Unit, exportStatus: String) {
     val settings=library.active
     var title by remember(settings.id) { mutableStateOf(settings.wheel.title) }
     var seconds by remember(settings.id) { mutableFloatStateOf(settings.wheel.durationSeconds.toFloat()) }
@@ -49,31 +40,11 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
     var status by remember { mutableStateOf("") }
     var onlyCurrent by remember { mutableStateOf(true) }
     val visibleHistory=if(onlyCurrent) history.filter { it.eventId==settings.id } else history
-    val context=LocalContext.current
-    val scope=rememberCoroutineScope()
     val valid=title.isNotBlank() && title.trim().length<=80 && slots.size in 2..60 && slots.all { it.label.isNotBlank() && it.label.trim().length<=40 }
     fun draft(): ShowSettings=ShowSettings(WheelConfig(title.trim(),slots.map { Segment(it.label.trim(),it.color) },seconds.roundToInt()),theme,sound,effects,settings.id)
     val dirty=valid && draft()!=settings || !valid
     fun persist(next: ShowSettings=draft()): EventLibrary=EventLibrary(library.events.map { if(it.id==settings.id) next else it },settings.id)
     fun select(id: String) { save(EventLibrary(library.events,id));status="" }
-    val exporter=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { response ->
-        val uri=response.data?.data
-        if(response.resultCode==android.app.Activity.RESULT_OK && uri!=null) {
-            val data=visibleHistory.toList()
-            scope.launch {
-                val ok=withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openOutputStream(uri,"wt")?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                            writer.write("\uFEFF")
-                            writer.write(Csv.row(listOf("Evento","Resultado","Fecha UTC","ID evento"))+"\r\n")
-                            data.forEach { writer.write(Csv.row(listOf(it.event,it.label,Instant.ofEpochMilli(it.time).toString(),it.eventId))+"\r\n") }
-                        } ?: error("No se pudo abrir el archivo")
-                    }.isSuccess
-                }
-                status=if(ok) "Historial exportado" else "No se pudo exportar"
-            }
-        }
-    }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
@@ -167,11 +138,8 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
                         Text(it.event+" · "+DateFormat.getDateTimeInstance().format(Date(it.time)),style=MaterialTheme.typography.bodySmall)
                         HorizontalDivider()
                     }
-                    OutlinedButton(onClick={
-                        exporter.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE);type="text/csv";putExtra(Intent.EXTRA_TITLE,"ruletea-historial.csv")
-                        })
-                    },enabled=visibleHistory.isNotEmpty()) { Text("Exportar historial CSV") }
+                    OutlinedButton(onClick={export(visibleHistory)},enabled=visibleHistory.isNotEmpty()) { Text("Exportar historial CSV") }
+                    if(exportStatus.isNotEmpty()) Text(exportStatus)
                     Text("Hasta 100 resultados locales en total. El historial no es inviolable.",style=MaterialTheme.typography.bodySmall)
                 }
             }
