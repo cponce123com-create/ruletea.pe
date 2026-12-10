@@ -20,7 +20,21 @@ enum class RevealStyle(val display: String) {
     CLASSIC("Clásico"), GIFT("Regalo"), SPOTLIGHT("Tarjeta ceremonial")
 }
 
-data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme=StageTheme.CHRISTMAS, val sound: Boolean=true, val effects: Boolean=true, val id: String="legacy", val revealStyle: RevealStyle=RevealStyle.CLASSIC, val reducedMotion: Boolean=false, val volume: Int=60, val externalDisplay: Boolean=false)
+enum class CameraView(val display: String,val tilt: Float) {
+    FRONT("Frontal",0f), STUDIO("Estudio",18f), CINEMA("Cinemática",28f)
+}
+
+enum class GraphicsProfile(val display: String,val textureLimit: Int,val sides: Int) {
+    ECO("Económico",640,36), STANDARD("Equilibrado",960,64), DETAIL("Detalle",1400,96)
+}
+
+enum class WheelFinish(val display: String,val rim: List<Long>,val sideDark: Long,val sideLight: Long) {
+    GOLD("Dorado",listOf(0xFF80501D,0xFFFFE8AB,0xFFB17B2A,0xFFFFE8AB,0xFF80501D),0xFF3E2710,0xFFD8A452),
+    SILVER("Plateado",listOf(0xFF424952,0xFFF2F5F8,0xFF818B97,0xFFE9EFF5,0xFF424952),0xFF272E36,0xFFC5CFDC),
+    BRONZE("Bronce",listOf(0xFF4C2D1E,0xFFFFCA99,0xFF96562E,0xFFD5A379,0xFF4C2D1E),0xFF362117,0xFFB87C4A)
+}
+
+data class ShowSettings(val wheel: WheelConfig, val theme: StageTheme=StageTheme.CHRISTMAS, val sound: Boolean=true, val effects: Boolean=true, val id: String="legacy", val revealStyle: RevealStyle=RevealStyle.CLASSIC, val reducedMotion: Boolean=false, val volume: Int=60, val externalDisplay: Boolean=false, val cameraView: CameraView=CameraView.FRONT, val graphics: GraphicsProfile=GraphicsProfile.STANDARD, val finish: WheelFinish=WheelFinish.GOLD)
 data class ResultEntry(val event: String, val label: String, val time: Long, val eventId: String="legacy")
 data class EventLibrary(val events: List<ShowSettings>, val activeId: String) {
     val active: ShowSettings get() = events.firstOrNull { it.id==activeId } ?: events.first()
@@ -43,13 +57,13 @@ class ShowStore(private val prefs: SharedPreferences) {
             Segment(item.getString("label"),item.getLong("color"),item.optString("image","").takeIf(AssetRules::validId))
         },obj.getInt("seconds"))
         val theme=StageTheme.entries.firstOrNull { it.name==obj.optString("theme") } ?: StageTheme.CHRISTMAS
-        return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"),RevealStyle.entries.firstOrNull { it.name==obj.optString("revealStyle") } ?: RevealStyle.CLASSIC,obj.optBoolean("reducedMotion",false),obj.optInt("volume",60).coerceIn(0,100),obj.optBoolean("externalDisplay",false))
+        return ShowSettings(wheel,theme,obj.optBoolean("sound",true),obj.optBoolean("effects",true),obj.optString("id","legacy"),RevealStyle.entries.firstOrNull { it.name==obj.optString("revealStyle") } ?: RevealStyle.CLASSIC,obj.optBoolean("reducedMotion",false),obj.optInt("volume",60).coerceIn(0,100),obj.optBoolean("externalDisplay",false),CameraView.entries.firstOrNull { it.name==obj.optString("cameraView") } ?: CameraView.FRONT,GraphicsProfile.entries.firstOrNull { it.name==obj.optString("graphics") } ?: GraphicsProfile.STANDARD,WheelFinish.entries.firstOrNull { it.name==obj.optString("finish") } ?: WheelFinish.GOLD)
     }
     private fun encode(s: ShowSettings): JSONObject {
         val a=JSONArray()
         s.wheel.segments.forEach { a.put(JSONObject().put("label",it.label).put("color",it.color).put("image",it.imageId)) }
         return JSONObject().put("id",s.id).put("title",s.wheel.title).put("seconds",s.wheel.durationSeconds)
-            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects).put("revealStyle",s.revealStyle.name).put("reducedMotion",s.reducedMotion).put("volume",s.volume).put("externalDisplay",s.externalDisplay)
+            .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects).put("revealStyle",s.revealStyle.name).put("reducedMotion",s.reducedMotion).put("volume",s.volume).put("externalDisplay",s.externalDisplay).put("cameraView",s.cameraView.name).put("graphics",s.graphics.name).put("finish",s.finish.name)
     }
     fun library(): EventLibrary {
         val existing=runCatching {

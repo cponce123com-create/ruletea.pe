@@ -37,6 +37,9 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
     var reducedMotion by remember(settings.id) { mutableStateOf(settings.reducedMotion) }
     var volume by remember(settings.id) { mutableIntStateOf(settings.volume) }
     var externalDisplay by remember(settings.id) { mutableStateOf(settings.externalDisplay) }
+    var cameraView by remember(settings.id) { mutableStateOf(settings.cameraView) }
+    var graphics by remember(settings.id) { mutableStateOf(settings.graphics) }
+    var finish by remember(settings.id) { mutableStateOf(settings.finish) }
     var eventMenu by remember { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     var pinDialog by remember { mutableStateOf(false) }
@@ -45,7 +48,7 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
     var onlyCurrent by remember { mutableStateOf(true) }
     val visibleHistory=if(onlyCurrent) history.filter { it.eventId==settings.id } else history
     val valid=title.isNotBlank() && title.trim().length<=80 && slots.size in 2..60 && slots.all { it.label.isNotBlank() && it.label.trim().length<=40 }
-    fun draft(): ShowSettings=ShowSettings(WheelConfig(title.trim(),slots.map { Segment(it.label.trim(),it.color,it.imageId) },seconds.roundToInt()),theme,sound,effects,settings.id,revealStyle,reducedMotion,volume,externalDisplay)
+    fun draft(): ShowSettings=ShowSettings(WheelConfig(title.trim(),slots.map { Segment(it.label.trim(),it.color,it.imageId) },seconds.roundToInt()),theme,sound,effects,settings.id,revealStyle,reducedMotion,volume,externalDisplay,cameraView,graphics,finish)
     val dirty=valid && draft()!=settings || !valid
     fun persist(next: ShowSettings=draft()): EventLibrary=EventLibrary(library.events.map { if(it.id==settings.id) next else it },settings.id)
     fun select(id: String) { save(EventLibrary(library.events,id));status="" }
@@ -106,6 +109,27 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
                         Text("Volumen: "+volume+"%")
                         Slider(volume.toFloat(),{ volume=it.roundToInt();status="" },valueRange=0f..100f)
                     }
+                    Text("Geometría y acabado de la rueda",style=MaterialTheme.typography.titleMedium)
+                    CameraView.entries.forEach { view ->
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            RadioButton(selected=cameraView==view,onClick={cameraView=view;status=""})
+                            Text(view.display)
+                        }
+                    }
+                    WheelFinish.entries.forEach { material ->
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            RadioButton(selected=finish==material,onClick={finish=material;status=""})
+                            Text(material.display)
+                        }
+                    }
+                    Text("Calidad gráfica",style=MaterialTheme.typography.titleMedium)
+                    GraphicsProfile.entries.forEach { profile ->
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            RadioButton(selected=graphics==profile,onClick={graphics=profile;status=""})
+                            Text(profile.display)
+                        }
+                    }
+                    Text("El perfil económico reduce la resolución del disco y su geometría lateral.",style=MaterialTheme.typography.bodySmall)
                     Text("Presentación del resultado",style=MaterialTheme.typography.titleMedium)
                     RevealStyle.entries.forEach { style ->
                         Row(verticalAlignment=Alignment.CenterVertically) {
@@ -160,7 +184,7 @@ internal fun AdminScreen(library: EventLibrary, history: List<ResultEntry>, pins
             if(!valid) Text("Completa el nombre y las casillas.",color=MaterialTheme.colorScheme.error)
             Button(onClick={save(persist());status="Configuración guardada"},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text("Guardar configuración") }
             OutlinedButton(onClick={
-                title=settings.wheel.title;seconds=settings.wheel.durationSeconds.toFloat();slots=settings.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) };theme=settings.theme;sound=settings.sound;effects=settings.effects;revealStyle=settings.revealStyle;reducedMotion=settings.reducedMotion;volume=settings.volume;externalDisplay=settings.externalDisplay;status=""
+                title=settings.wheel.title;seconds=settings.wheel.durationSeconds.toFloat();slots=settings.wheel.segments.map { DraftSlot(it.label,it.color,imageId=it.imageId) };theme=settings.theme;sound=settings.sound;effects=settings.effects;revealStyle=settings.revealStyle;reducedMotion=settings.reducedMotion;volume=settings.volume;externalDisplay=settings.externalDisplay;cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;status=""
             },enabled=dirty,modifier=Modifier.fillMaxWidth()) { Text("Descartar cambios") }
             Button(onClick={save(persist());open()},enabled=valid,modifier=Modifier.fillMaxWidth()) { Text("Abrir escenario a pantalla completa") }
             if(status.isNotEmpty()) Text(status)
