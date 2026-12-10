@@ -50,10 +50,18 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window,false)
+        window.statusBarColor=android.graphics.Color.TRANSPARENT
+        window.navigationBarColor=android.graphics.Color.TRANSPARENT
+        WindowCompat.getInsetsController(window,window.decorView).apply {
+            isAppearanceLightStatusBars=false
+            isAppearanceLightNavigationBars=false
+        }
         val recovered=store.recoverPending()
         setContent {
             var library by remember { mutableStateOf(store.library()) }
             var stage by remember { mutableStateOf(false) }
+            var adminPage by remember { mutableStateOf(StudioPage.HOME) }
             var history by remember { mutableStateOf(store.history()) }
             var journalStatus by remember { mutableStateOf(if(recovered) "" else "No se pudo recuperar el registro. Revisa el almacenamiento antes de iniciar otra ronda.") }
             val scope=rememberCoroutineScope()
@@ -98,7 +106,7 @@ class MainActivity : ComponentActivity() {
             val settings=library.active
             val theme=settings.theme
             fun update(value: EventLibrary) { store.saveLibrary(value);library=value }
-            MaterialTheme(colorScheme=darkColorScheme(primary=Color(theme.accent),background=Color(theme.dark),surface=Color(theme.light))) {
+            MaterialTheme(colorScheme=if(stage) darkColorScheme(primary=Color(theme.accent),background=Color(theme.dark),surface=Color(theme.light),onPrimary=Color(0xFF30200C)) else StudioColors) {
                 BackHandler(stage) { }
                 LaunchedEffect(stage) { immersive(stage) }
                 if(stage) LiveStage(settings,{ lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) },{ entry ->
@@ -141,7 +149,7 @@ class MainActivity : ComponentActivity() {
                             imageBusy=false
                         }
                     }
-                },journalStatus)
+                },journalStatus,adminPage,{adminPage=it})
             }
         }
     }

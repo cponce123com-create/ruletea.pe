@@ -1,0 +1,20 @@
+# Ruletea.pe v0.8.0 — verificación visual y funcional
+Rediseño del administrador a partir de capturas reales de v0.7.0. Se mantiene el escenario, motor, almacén local, PIN y registro de rondas.
+
+## Lista de comprobación en dispositivo (pendiente de ejecutar)
+- Iniciar con PIN existente y crear PIN en una instalación limpia.
+- Verificar márgenes de estado, notch, teclado y navegación con gestos.
+- Revisar las cuatro pestañas en anchos de 320, 360, 411 y 600 dp; fuente normal y ampliada.
+- Confirmar que Guardar y Abrir escenario son accesibles sin desplazarse hasta el final.
+- Cambiar duración/tema, navegar entre pestañas y volver: los cambios deben mantenerse hasta guardar o descartar.
+- Nuevo, duplicar, cambiar y eliminar evento; advertencia con cambios sin guardar.
+- Buscar por texto/número, añadir, editar, recolorear, reordenar y borrar una casilla; límites 2–60.
+- Importar y quitar foto, regresar del selector protegido por PIN y revisar el mismo editor.
+- Ajustes de cámara, materiales, calidad, audio, efectos, estilo de resultado, movimiento reducido y pantalla externa.
+- Exportar CSV, filtrar historial, mostrar estado recuperado.
+- Abrir escenario, completar ronda y regresar al administrador; no debe aparecer un control administrativo en la pantalla externa.
+- Revisar rendimiento del editor de 60 casillas y dispositivo horizontal.
+- Confirmar que la actualización conserva eventos, imágenes, historial y PIN anteriores.
+
+## Decisiones
+Interfaz administrativa de fondo oscuro independiente de la temática del escenario, navegación inferior de cuatro destinos, listado diferido de casillas/resultados, edición contextual, ajustes agrupados y acciones persistentes. El estilo del escenario público conserva su configuración.

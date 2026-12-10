@@ -1,6 +1,12 @@
 package pe.ruletea.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -27,27 +33,39 @@ internal fun PinScreen(store: PinStore, unlock: ()->Unit) {
     var remaining by remember { mutableLongStateOf(store.remainingSeconds()) }
     val scope=rememberCoroutineScope()
     LaunchedEffect(Unit) { while(true) { remaining=store.remainingSeconds(); delay(500) } }
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-            Text("RULETEA.PE",style=MaterialTheme.typography.headlineLarge,color=MaterialTheme.colorScheme.primary)
-            Text(if(setup) "Configura tu PIN administrativo" else "Acceso administrativo",style=MaterialTheme.typography.titleLarge)
-            Text(if(setup) "Elige entre 6 y 10 dígitos. Conserva tu PIN: no existe recuperación remota." else "Introduce tu PIN para editar eventos y configuraciones.")
-            PinField(pin,{pin=it;error=""},"PIN",!busy)
-            if(setup) PinField(confirmation,{confirmation=it;error=""},"Repetir PIN",!busy)
-            if(remaining>0) Text("Demasiados intentos. Vuelve a intentar en "+remaining+" s.",color=MaterialTheme.colorScheme.error)
-            if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error)
-            Button(onClick={
-                busy=true
-                val input=pin
-                scope.launch {
-                    val ok=withContext(Dispatchers.Default) { runCatching { if(setup) store.create(input) else store.verify(input) }.getOrDefault(false) }
-                    pin=""; confirmation=""; busy=false
-                    if(ok) unlock() else error="No se pudo validar el PIN."
+    Surface(Modifier.fillMaxSize(),color=StudioBackground) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(StudioRaised,StudioBackground))).safeDrawingPadding().imePadding(),contentAlignment=Alignment.Center) {
+            Column(Modifier.widthIn(max=460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                StudioMark(Modifier.size(82.dp))
+                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text("RULETEA.PE",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold,color=StudioText)
+                    Text("ESTUDIO DE EVENTOS",fontSize=11.sp,letterSpacing=2.sp,color=StudioGold,fontWeight=FontWeight.Medium)
                 }
-            },enabled=!busy && remaining==0L && AdminPin.valid(pin) && (!setup || pin==confirmation),modifier=Modifier.fillMaxWidth()) {
-                Text(if(busy) "Verificando..." else if(setup) "Crear PIN y continuar" else "Desbloquear")
+                StudioCard {
+                    Text(if(setup) "Crea tu PIN" else "Bienvenido al estudio",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold)
+                    Text(if(setup) "Protege la configuración con 6 a 10 dígitos. Guarda el PIN: no tiene recuperación remota." else "Introduce tu PIN para gestionar tus eventos.",style=MaterialTheme.typography.bodyMedium,color=StudioMuted)
+                    PinField(pin,{pin=it;error=""},"PIN administrativo",!busy)
+                    if(setup) PinField(confirmation,{confirmation=it;error=""},"Repetir PIN",!busy)
+                    if(remaining>0) Text("Acceso bloqueado temporalmente · "+remaining+" s",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                    if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                    Button(onClick={
+                        busy=true
+                        val input=pin
+                        scope.launch {
+                            val ok=withContext(Dispatchers.Default) { runCatching { if(setup) store.create(input) else store.verify(input) }.getOrDefault(false) }
+                            pin="";confirmation="";busy=false
+                            if(ok) unlock() else error="No se pudo validar el PIN."
+                        }
+                    },enabled=!busy && remaining==0L && AdminPin.valid(pin) && (!setup || pin==confirmation),
+                        modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),shape=RoundedCornerShape(12.dp)) {
+                        if(busy) { CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp);Spacer(Modifier.width(10.dp)) }
+                        Text(if(busy) "Verificando" else if(setup) "Crear PIN y continuar" else "Entrar al estudio")
+                    }
+                }
+                Text("●  ACCESO LOCAL PROTEGIDO",style=MaterialTheme.typography.labelSmall,color=StudioTeal,fontWeight=FontWeight.SemiBold)
+                Text("Sin cuenta en línea · Sin recuperación remota",style=MaterialTheme.typography.bodySmall,color=StudioMuted,textAlign=TextAlign.Center)
             }
-            Text("Protección local del administrador. No sustituye la seguridad del sistema Android.",style=MaterialTheme.typography.bodySmall)
         }
     }
 }

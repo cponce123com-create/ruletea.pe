@@ -1,4 +1,9 @@
 # Ruletea.pe
+## v0.8.0 — Studio UI
+- Administrador rediseñado con Inicio, Ruleta, Ajustes e Historial; acciones persistentes, buscador y editor contextual, navegación, tarjetas uniformes, PIN renovado e icono de aplicación.
+- Paleta administrativa independiente del tema del escenario; mantiene todas las funciones anteriores.
+- [Lista de verificación visual y funcional](UI-QA.md), pendiente de ejecución en dispositivo.
+
 ## v0.7.0 — fiabilidad local
 - Registra el resultado de cada demostración antes del inicio visual, con identificador de ronda y una única ronda pendiente.
 - Finalización idempotente; si el proceso se interrumpe, el registro pendiente se recupera sin una nueva selección y se marca RECOVERED. El CSV incluye ID y estado.
