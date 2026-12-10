@@ -29,6 +29,9 @@ class StudioViewModelInstrumentedTest {
         override suspend fun importImage(uri: Uri,target: ImageTarget,library: EventLibrary): Result<EventLibrary> = error("unused")
         override suspend fun cleanup(library: EventLibrary): Result<ImageAssets.Cleanup> = error("unused")
         override suspend fun export(uri: Uri,data: List<ResultEntry>)=false
+        override suspend fun writeDraft(baseline: ShowSettings,draft: EditorDraft?)=true
+        override suspend fun exportConfiguration(uri: Uri,library: EventLibrary)=false
+        override suspend fun importConfiguration(uri: Uri,library: EventLibrary): Result<EventLibrary> = error("unused")
     }
     private fun main(action: ()->Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(action)
     @Test fun stageOpensOnlyAfterDurableSaveAndFailedSaveKeepsPreviousLibrary() = runBlocking {

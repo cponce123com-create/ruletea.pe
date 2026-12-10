@@ -63,6 +63,8 @@ class MainActivity : ComponentActivity() {
             val library=state.library
             val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveExport(it) }
             val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveImage(it) }
+            val backupWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { studio.receiveBackup(it) }
+            val backupReader=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveBackup(it) }
             LaunchedEffect(state.openRequested) {
                 if(state.openRequested) {
                     if(unlocked && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) stage=true
@@ -87,7 +89,7 @@ class MainActivity : ComponentActivity() {
                     if(stage) LiveStage(settings,{lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)},studio::beginRound,studio::finishRound,{
                         unlocked=false;stage=false;studio.recoverJournal()
                     })
-                    else if(state.imageBusy) Surface(Modifier.fillMaxSize()) {
+                    else if(state.imageBusy || state.backupBusy) Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
                             CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text("Procesando almacenamiento")
                         }
@@ -101,7 +103,16 @@ class MainActivity : ComponentActivity() {
                             unlocked=false
                             try { imagePicker.launch("image/*") } catch(_: Exception) { studio.cancelImage("No hay selector de imágenes disponible") }
                         }
-                    },state.imageStatus,studio::cleanupImages,state.journalStatus,state.page,studio::navigate,state.saveBusy,state.saveStatus)
+                    },state.imageStatus,studio::cleanupImages,state.journalStatus,state.page,studio::navigate,state.saveBusy,state.saveStatus,
+                        state.draft,state.draftStatus,studio::updateDraft,state.backupStatus,{restore ->
+                            if(studio.prepareBackup(restore)) {
+                                unlocked=false
+                                try {
+                                    if(restore) backupReader.launch("application/json")
+                                    else backupWriter.launch("ruletea-eventos.json")
+                                } catch(_: Exception) { studio.cancelBackup() }
+                            }
+                        })
                 }
             }
         }

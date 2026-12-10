@@ -20,6 +20,7 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
     },45))
     private fun decode(obj: JSONObject): ShowSettings {
         val a=obj.getJSONArray("segments")
+        require(a.length() in 2..60)
         val wheel=WheelConfig(obj.getString("title"),List(a.length()) { i ->
             val item=a.getJSONObject(i)
             Segment(item.getString("label"),item.getLong("color"),item.optString("image","").takeIf(AssetRules::validId))
@@ -55,7 +56,55 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
     }
     fun saveLibrary(library: EventLibrary) { libraryEditor(library).apply() }
     /** Confirm the saved reference set on disk before deleting private thumbnails. */
-    fun confirmLibrary(library: EventLibrary): Boolean=runCatching { libraryEditor(library).commit() }.getOrDefault(false)
+    @Synchronized fun confirmLibrary(library: EventLibrary): Boolean=runCatching { libraryEditor(library).commit() }.getOrDefault(false)
+
+    /** Save and remove the draft in one durable transaction, not two independent writes. */
+    @Synchronized internal fun confirmEditorSave(library: EventLibrary): Boolean=runCatching {
+        libraryEditor(library).remove("editorDraftV1").commit()
+    }.getOrDefault(false)
+
+    @Synchronized internal fun readDraft(library: EventLibrary): EditorDraft? {
+        val raw=prefs.getString("editorDraftV1",null) ?: return null
+        require(raw.length<=128*1024)
+        val obj=JSONObject(raw)
+        require(obj.getInt("version")==1)
+        val draft=EditorDraft(decode(obj.getJSONObject("baseline")),obj.getString("title"),decode(obj.getJSONObject("value")))
+        return draft.takeIf { it.isFor(library.active) && it.dirty }
+    }
+    @Synchronized internal fun writeDraft(baseline: ShowSettings,draft: EditorDraft?): Boolean=runCatching {
+        if(library().active!=baseline) return false
+        val edit=prefs.edit()
+        if(draft==null || !draft.dirty) edit.remove("editorDraftV1")
+        else {
+            require(draft.isFor(baseline))
+            val raw=JSONObject().put("version",1).put("baseline",encode(baseline)).put("title",draft.title)
+                .put("value",encode(draft.value)).toString()
+            require(raw.length<=128*1024)
+            edit.putString("editorDraftV1",raw)
+        }
+        edit.commit()
+    }.getOrDefault(false)
+
+    /** Portable settings-only format: deliberately excludes PIN, photos, history and round state. */
+    internal fun exportConfiguration(library: EventLibrary): String {
+        val array=JSONArray()
+        library.events.forEach { event ->
+            array.put(encode(event.copy(wheel=event.wheel.copy(segments=event.wheel.segments.map { it.copy(imageId=null) }))))
+        }
+        return JSONObject().put("format","ruletea-events").put("version",1).put("events",array).toString()
+    }
+    @Synchronized internal fun importConfiguration(raw: String,library: EventLibrary): EventLibrary {
+        require(raw.length<=512*1024)
+        val root=JSONObject(raw)
+        require(root.getString("format")=="ruletea-events" && root.getInt("version")==1)
+        val array=root.getJSONArray("events")
+        require(array.length() in 1..MAX_EVENTS && array.length()+library.events.size<=MAX_EVENTS)
+        val imported=List(array.length()) { index ->
+            val source=decode(array.getJSONObject(index))
+            source.copy(id=UUID.randomUUID().toString(),wheel=source.wheel.copy(segments=source.wheel.segments.map { it.copy(imageId=null) }))
+        }
+        return EventLibrary(library.events+imported,library.activeId)
+    }
     private fun decodeResult(item: JSONObject): ResultEntry=ResultEntry(
         item.getString("event"),item.getString("label"),item.getLong("time"),item.optString("eventId","legacy"),
         item.optString("roundId",""),if(item.has("status")) RoundStatus.valueOf(item.getString("status")) else RoundStatus.REVEALED
