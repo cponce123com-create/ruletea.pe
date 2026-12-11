@@ -99,7 +99,10 @@ class MainActivity : ComponentActivity() {
                     BackHandler(stage) { }
                     if(stage) LiveStage(settings,{stageForeground},studio::beginRound,studio::finishRound,{
                         unlocked=false;stage=false;studio.recoverJournal()
-                    },state.operations?.branding ?: EventBranding(),allowRemote=unlocked && stageForeground)
+                    },state.operations?.branding ?: EventBranding(),allowRemote=unlocked && stageForeground,
+                        people=state.operations?.participants.orEmpty(),beginFor=studio::beginRoundFor,
+                        assignWinner={studio.eventCommand(it)},operations=state.operations,
+                        operationsBusy=state.operationsBusy,operationsStatus=state.operationsStatus)
                     else if(state.imageBusy || state.backupBusy) Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
                             CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text("Procesando almacenamiento")
