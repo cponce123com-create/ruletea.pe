@@ -142,8 +142,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
             focus?.close();audio?.stop();narrator?.stop()
         }
     }
-    LaunchedEffect(audio,focused,running,inForeground,settings.mix,remoteMuted) {
-        val level=if(focused && running && inForeground && settings.mix.music && !remoteMuted) settings.mix.musicVolume/100f else 0f
+    LaunchedEffect(audio,focused,running,inForeground,settings.mix,remoteMuted,phase) {
+        val level=if(focused && running && inForeground && settings.mix.music && !remoteMuted) settings.mix.musicVolume/100f*CinematicMotion.musicGain(phase) else 0f
         audio?.music(level)
     }
     val result=selectedIndex?.let { config.segments[it].label }
@@ -159,7 +159,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
         val controller=external ?: return@LaunchedEffect
         snapshotFlow {
             ExternalFrame(angle,if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE,if(running || selectedIndex!=null) phase.ordinal else -1,
-                displayPlan?.kind?.stageLabel() ?: "RULETA",displayPlan?.fixedPrize)
+                displayPlan?.kind?.stageLabel() ?: "RULETA",displayPlan?.fixedPrize,
+                CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA))
         }.collect { controller.update(it) }
     }
     LaunchedEffect(round) {
@@ -208,11 +209,11 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 }
                 if(inSpin && !settings.reducedMotion) {
                     val timing=timeline.timing
-                    val fraction=SpinMotion.distance(frame.spinProgress,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
+                    val fraction=CinematicMotion.distance(frame.spinProgress,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
                     angle=initial+(target-initial)*fraction
                     val tick=floor(angle/(360f/config.segments.size)).toInt()
                     if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground() && focused && settings.sound && !remoteMuted) {
-                        audio?.tick(settings.volume/100f)
+                        audio?.tick(settings.volume/100f,CinematicMotion.tickPitch(frame.phase,frame.phaseProgress))
                         lastSound=now
                     }
                     lastStep=tick
@@ -360,20 +361,22 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     }
     val phaseText=if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && result==null) "ESCENARIO LISTO" else phase.caption()
     Box(Modifier.fillMaxSize()) {
-        StageBackdrop(settings)
+        StageBackdrop(settings) { CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA) }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)) {
             val wide=maxWidth.value/maxHeight.value.coerceAtLeast(1f)>=1.15f
             val compact=maxHeight<340.dp
             val wheel: @Composable (Modifier)->Unit = { modifier ->
                 Box(modifier,contentAlignment=Alignment.Center) {
                     key(displayPlan) {
-                        WheelArtwork(stageSettings,{angle},{spinning},Modifier.fillMaxSize(),{selectedIndex},onReady={wheelReady=it})
+                        WheelArtwork(stageSettings,{angle},{spinning},Modifier.fillMaxSize(),{selectedIndex},onReady={wheelReady=it},cue={
+                            CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA)
+                        })
                     }
                 }
             }
             val panel: @Composable (Modifier)->Unit = { modifier ->
                 StagePanel(stageSettings,phaseText,phase,running,countdown,result,selectedIndex?.let { config.segments[it].imageId },
-                    compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f},
+                    compact,{CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,false).reveal},
                     storageError,wheelReady,externalConnected,narrationReady,
                     {
                         refreshReady()
@@ -409,7 +412,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 panel(Modifier.weight(1.05f).fillMaxWidth())
             }
         }
-        if(settings.effects && !settings.reducedMotion && phase==ShowPhase.CELEBRATION) StageConfetti(theme,{phaseProgress})
+        if(settings.effects && !settings.reducedMotion && phase==ShowPhase.CELEBRATION && result!=null) StageCelebration(settings,{phaseProgress})
     }
 }
 
@@ -526,19 +529,6 @@ private fun ResultPresentation(settings: ShowSettings, result: String, imageId: 
                 }
             }
             Text(result,style=if(compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,color=accent,textAlign=TextAlign.Center,maxLines=4,overflow=TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun StageConfetti(theme: StageTheme, progress: ()->Float) {
-    Canvas(Modifier.fillMaxSize()) {
-        val p=progress().coerceIn(0f,1f)
-        repeat(48) { i ->
-            val x=size.width*((i*43%97)/97f)
-            val y=size.height*((p*(1.2f+(i%7)*0.1f)+(i*19%100)/100f)%1f)
-            val color=Color(theme.colors[i%theme.colors.size]).copy(alpha=(1f-p)*0.65f)
-            drawLine(color,Offset(x,y),Offset(x+6f,y+10f),strokeWidth=4f)
         }
     }
 }

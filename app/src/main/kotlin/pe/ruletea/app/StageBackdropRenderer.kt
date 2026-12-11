@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.RectF
+import pe.ruletea.engine.CinematicCue
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -28,6 +29,7 @@ internal class StageBackdropRenderer(private val settings: ShowSettings,private 
     }
     private val beam=LinearGradient(0f,0f,0f,h,alpha(accent,23),Color.TRANSPARENT,Shader.TileMode.CLAMP)
     private val unit=minOf(w,h)
+    private val spotlight=RadialGradient(0f,0f,unit*.78f,intArrayOf(alpha(accent,100),alpha(accent,28),Color.TRANSPARENT),floatArrayOf(0f,.45f,1f),Shader.TileMode.CLAMP)
     private val marks=List(28) { i -> (w*((i*71%101)/101f)) to (h*((i*43%97)/97f)) }
     private val petals=List(12) { i ->
         val x=if(i%2==0) w*0.035f else w*0.965f
@@ -45,11 +47,17 @@ internal class StageBackdropRenderer(private val settings: ShowSettings,private 
     private val border=RectF(w*.018f,h*.022f,w*.982f,h*.978f)
     private fun alpha(color: Int,value: Int)=(color and 0x00FFFFFF) or (value.coerceIn(0,255) shl 24)
 
-    fun draw(canvas: Canvas) {
+    fun draw(canvas: Canvas,cue: CinematicCue=CinematicCue()) {
         paint.style=Paint.Style.FILL;paint.color=Color.WHITE;paint.shader=base
         canvas.drawRect(0f,0f,w,h,paint)
         paint.shader=null
         if(!settings.effects || settings.backdrop==StageBackground.CLEAN) return
+        if(cue.light>0f && settings.graphics!=GraphicsProfile.ECO) {
+            canvas.save();canvas.translate(w*(.20f+.60f*cue.sweep),h*.38f)
+            paint.color=Color.WHITE;paint.shader=spotlight;paint.alpha=(cue.light*190f).toInt().coerceIn(0,255)
+            canvas.drawCircle(0f,0f,unit*.78f,paint)
+            paint.shader=null;paint.alpha=255;canvas.restore()
+        }
         paint.color=Color.WHITE;paint.shader=beam
         beams.forEach { canvas.drawPath(it,paint) }
         paint.shader=null
@@ -88,9 +96,9 @@ internal class StageBackdropRenderer(private val settings: ShowSettings,private 
 }
 
 @Composable
-internal fun StageBackdrop(settings: ShowSettings) {
+internal fun StageBackdrop(settings: ShowSettings,cue: ()->CinematicCue={CinematicCue()}) {
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().drawWithCache {
         val renderer=if(size.width>0f && size.height>0f) StageBackdropRenderer(settings,size.width,size.height) else null
-        onDrawBehind { drawIntoCanvas { renderer?.draw(it.nativeCanvas) } }
+        onDrawBehind { drawIntoCanvas { renderer?.draw(it.nativeCanvas,cue()) } }
     })
 }

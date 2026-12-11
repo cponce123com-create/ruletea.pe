@@ -17,11 +17,12 @@ import android.view.View
 import android.view.WindowManager
 import kotlin.math.min
 import pe.ruletea.engine.StageLayout
+import pe.ruletea.engine.CinematicCue
 import pe.ruletea.engine.EventBranding
 import kotlinx.coroutines.*
 
 /** Read-only snapshot. The presentation cannot start or select a round. */
-internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false,val phaseIndex: Int=-1,val modeLabel: String="RULETA DE PREMIOS",val fixedPrize: String?=null)
+internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false,val phaseIndex: Int=-1,val modeLabel: String="RULETA DE PREMIOS",val fixedPrize: String?=null,val cue: CinematicCue=CinematicCue())
 
 internal class ExternalStageController(
     private val context: Context,
@@ -109,6 +110,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     private val brandLine=listOf(branding.organizer,branding.sponsor.takeIf { it.isNotBlank() }?.let { "Patrocina: "+it }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
     private var photoId: String?=null
     private var backdrop: StageBackdropRenderer?=null
+    private val celebration=StageCelebrationRenderer(settings)
     private val panelRect=RectF()
     private var diameter=0f
     private var centerX=0f
@@ -188,9 +190,9 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        backdrop?.draw(canvas) ?: canvas.drawColor(settings.theme.dark.toInt())
+        backdrop?.draw(canvas,frame.cue) ?: canvas.drawColor(settings.theme.dark.toInt())
         val accent=settings.theme.accent.toInt()
-        renderer?.draw(canvas,frame.angle,frame.selected,frame.moving)
+        renderer?.draw(canvas,frame.angle,frame.selected,frame.moving,frame.cue)
         paint.shader=null;paint.style=Paint.Style.FILL;paint.color=0xD90C1119.toInt()
         canvas.drawRoundRect(panelRect,panelHeight*.045f,panelHeight*.045f,paint)
         paint.style=Paint.Style.STROKE;paint.strokeWidth=(panelHeight*.003f).coerceAtLeast(1f)
@@ -233,6 +235,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
                 canvas.drawBitmap(it,null,RectF(panelX-ww/2,y-hh/2,panelX+ww/2,y+hh/2),paint)
             }
             label(canvas,if(frame.fixedPrize!=null) result+" · "+frame.fixedPrize else result,panelX,panelY+panelHeight*(if(photo==null) 0.26f else 0.39f),titleSize*1.24f,accent)
+            celebration.draw(canvas,width.toFloat(),height.toFloat(),frame.cue.celebration)
         }
     }
     override fun onDetachedFromWindow() {

@@ -25,19 +25,19 @@ internal class StageAudio private constructor(private val pool: SoundPool,privat
         chime=pool.load(files[1].absolutePath,1)
         ambient=pool.load(files[2].absolutePath,1)
     }
-    private fun play(id: Int,volume: Float,loop: Int=0): Int {
+    private fun play(id: Int,volume: Float,loop: Int=0,rate: Float=1f): Int {
         if(closed || volume<=0f || id==0 || id !in ready) return 0
         val level=volume.coerceIn(0f,1f)
-        return runCatching { pool.play(id,level,level,if(loop==0) 2 else 1,loop,1f) }.getOrDefault(0)
+        return runCatching { pool.play(id,level,level,if(loop==0) 2 else 1,loop,rate.coerceIn(.5f,2f)) }.getOrDefault(0)
     }
     private fun stopStream(stream: Int) { if(stream!=0) runCatching { pool.stop(stream) } }
     private fun ensureAmbient() {
         if(wantedAmbient<=0f) { stopStream(ambientStream);ambientStream=0 }
         else if(ambientStream==0) ambientStream=play(ambient,wantedAmbient,-1)
     }
-    @Synchronized fun tick(volume: Float) {
+    @Synchronized fun tick(volume: Float,rate: Float=1f) {
         if(closed) return
-        stopStream(tickStream);tickStream=play(click,volume*0.48f)
+        stopStream(tickStream);tickStream=play(click,volume*0.48f,rate=rate)
     }
     @Synchronized fun reveal(volume: Float) {
         if(closed) return
