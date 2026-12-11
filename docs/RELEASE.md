@@ -1,4 +1,4 @@
-# Distribución Android — v0.17.0
+# Distribución Android — candidato v1.0.0
 
 ## Tres APK diferentes
 - Debug: artifact ruletea-debug de Android CI. Útil para pruebas; firmado con clave de depuración del runner.
@@ -31,3 +31,6 @@ La instrumentación API 36 ejecuta una prueba de instalación/arranque de releas
 - https://developer.android.com/studio/publish/app-signing
 - https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments
 - https://cli.github.com/manual/gh_run_download
+
+## Puerta de publicación v1.0.0
+Identidad prevista: pe.ruletea.app, versión 1.0.0, código 28, minSdk 26, targetSdk 36. El workflow de firma obtiene el candidato exacto de main y exige ambas verificaciones en verde; las pruebas nuevas de Python comprueban revisión, versión, hash, certificado y alineación con herramientas simuladas (no sustituyen apksigner real). Firma para QA no equivale a autorización de publicación. Antes de crear un GitHub Release público, completa [V1-RELEASE-QA.md](V1-RELEASE-QA.md) para el APK exacto, incluida la prueba de actualización o migración segura desde una instalación de prueba. Si no está configurado el entorno, el propietario debe hacerlo mediante Settings > Environments > release-signing; después ejecuta Actions > Signed Android Release > Run workflow en main. Nunca uses una clave efímera de CI como clave de distribución. Si no hay una clave anterior, establece una nueva exclusivamente en el equipo del propietario y custódiala offline. No borres datos para resolver un conflicto de firma. El respaldo por evento no conserva PIN ni todos los registros históricos globales expulsados; revisa cada evento antes de cambiar de certificado.

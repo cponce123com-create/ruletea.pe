@@ -76,5 +76,8 @@ Orientación EXIF, sesión de giro retenida al recrear la Activity, espera de PI
 ## Fase 3 — interfaz y flujo guiado
 Inicio con acción principal, Eventos/Ganadores/Más, asistente Modalidad > Premios > Participantes > Revisar, registro masivo local con advertencias de homónimos, y escenario con controles discretos. Las comprobaciones usan el plan de sorteo existente. Ver [QA y decisiones](docs/PHASE-3-QA.md).
 
-## v0.24.0 — optimización y auditoría (candidato)
+## v0.24.0 — optimización y auditoría (validada en CI)
 Gestor de ganadores con índices locales y búsqueda por número original; confirmación durable antes de cerrar la inscripción masiva. Auditoría y criterios de salida para APK firmado: [RELEASE-AUDIT](docs/RELEASE-AUDIT.md). Aún no es la versión definitiva ni una certificación de QA física.
+
+## v1.0.0 — candidato de distribución
+La identidad de compilación pasa a 1.0.0 (versionCode 28), manteniendo pe.ruletea.app, minSdk 26 y targetSdk 36. No es una publicación definitiva: requiere CI de esta revisión, firma con el certificado del propietario y comprobación en dispositivo físico. La base 0.24.0 superó 74 pruebas JVM, 72 instrumentadas y cobertura del motor de 98,6 % líneas / 74,6 % ramas; 234 coordenadas Maven sin coincidencias OSV y SAST sin hallazgos. Consulta [distribución](docs/RELEASE.md) y [registro de aceptación](docs/V1-RELEASE-QA.md).
