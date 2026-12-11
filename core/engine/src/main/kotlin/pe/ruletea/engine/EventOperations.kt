@@ -66,10 +66,11 @@ sealed interface OperationResult {
     data class Rejected(val error: OperationError): OperationResult
 }
 
-/** Offline event administration. Never selects a round or modifies the wheel's probabilities. */
+/** Offline event administration. Inventory restricts eligible slots; selection stays uniform within the plan. */
 data class EventOperations(val eventId: String,val gifts: List<EventGift> = emptyList(),
     val participants: List<FreeParticipant> = emptyList(),val deliveries: List<GiftDelivery> = emptyList(),
-    val branding: EventBranding=EventBranding(),val closedAt: Long?=null,val winners: List<WinnerRound> = emptyList(),val drawRules: DrawRules=DrawRules()) {
+    val branding: EventBranding=EventBranding(),val closedAt: Long?=null,val winners: List<WinnerRound> = emptyList(),val drawRules: DrawRules=DrawRules(),
+    val legacyAwards: List<RoundRecord> = emptyList()) {
     companion object { const val GIFT_LIMIT=60;const val PARTICIPANT_LIMIT=500;const val DELIVERY_LIMIT=500;const val WINNER_LIMIT=500 }
     init {
         require(eventId.isNotBlank() && gifts.size<=GIFT_LIMIT && participants.size<=PARTICIPANT_LIMIT && deliveries.size<=DELIVERY_LIMIT)
@@ -102,11 +103,22 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
         val awaiting=winners.filter { w -> w.kind==DrawKind.MIXED_PERSON && w.round.status==RoundStatus.REVEALED &&
             w.round.roundId !in linkedIds }
         require(awaiting.size<=1 && (awaiting.isEmpty() || drawRules.mode==DrawMode.MIXED))
+        require(legacyAwards.size<=RoundLedger.LIMIT)
+        val legacyIds=legacyAwards.map { it.roundId }.filter { it.isNotBlank() }
+        require(legacyIds.distinct().size==legacyIds.size)
+        require(legacyAwards.all { row -> row.eventId==eventId && row.status==RoundStatus.REVEALED &&
+            row.event.length in 1..80 && row.label.isNotBlank() && row.label.length<=40 && row.time>=0 &&
+            (row.roundId.isEmpty() || safeId(row.roundId)) &&
+            (winnersById[row.roundId]?.round?.let { it==row } ?: true) })
+        val legacyById=legacyAwards.filter { it.roundId.isNotBlank() }.associateBy { it.roundId }
+        require(deliveries.all { d -> legacyById[d.roundId]?.let { it.label==d.resultLabel } ?: true })
         require(closedAt==null || (closedAt>=0 && winners.none { it.round.status==RoundStatus.PENDING } && awaiting.isEmpty()))
     }
+    private val stockByGift by lazy { inventoryByGift() }
+    fun stock(gift: EventGift): PrizeStock = checkNotNull(stockByGift[gift.id])
     val closed get()=closedAt!=null
-    val hasData get()=gifts.isNotEmpty() || participants.isNotEmpty() || deliveries.isNotEmpty() || branding!=EventBranding() || closed || winners.isNotEmpty() || drawRules!=DrawRules()
-    fun canCapture(id: String)=!closed && winners.size<WINNER_LIMIT && winners.none { it.round.roundId==id || it.round.status==RoundStatus.PENDING } && deliveries.none { it.roundId==id }
+    val hasData get()=gifts.isNotEmpty() || participants.isNotEmpty() || deliveries.isNotEmpty() || branding!=EventBranding() || closed || winners.isNotEmpty() || drawRules!=DrawRules() || legacyAwards.isNotEmpty()
+    fun canCapture(id: String)=!closed && winners.size<WINNER_LIMIT && winners.none { it.round.roundId==id || it.round.status==RoundStatus.PENDING } && deliveries.none { it.roundId==id } && legacyAwards.none { it.roundId==id }
 
     fun awaitingMixedPrize(): WinnerRound? {
         val linked=winners.asSequence().filter { it.kind==DrawKind.MIXED_PRIZE }.map { it.linkedRoundId }.toHashSet()
@@ -129,6 +141,7 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
     fun giftForLabel(label: String?): EventGift? = gifts.firstOrNull { it.matches(label) }
     fun resolvedPrizeLabel(label: String): String=giftForLabel(label)?.label ?: label
     fun isPrizeActive(label: String): Boolean=giftForLabel(label)?.retired!=true
+    fun isPrizeDrawable(label: String): Boolean=giftForLabel(label)?.let { !it.retired && stock(it).availableForDraw>0 } ?: true
 
     /** Repository calls this before motion, in the same transaction as the pending journal. */
     fun startWinner(round: RoundRecord,person: FreeParticipant?,selection: DrawSelection?=null): EventOperations {
@@ -145,12 +158,12 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
         require(person?.retired!=true && (person==null || existing!=null || participants.size<PARTICIPANT_LIMIT))
         val people=if(person!=null && existing==null) participants+person else participants
         val selected=if(selection==null) {
-            require(isPrizeActive(round.label))
+            require(isPrizeDrawable(round.label))
             WinnerRound(round,person?.id)
         } else {
             require(person==null && participants.getOrNull(selection.ticket-1)?.id==selection.participantId)
-            require(selection.fixedPrize?.let(::isPrizeActive)!=false)
-            if(selection.kind==DrawKind.MIXED_PRIZE) require(isPrizeActive(round.label))
+            require(selection.fixedPrize?.let(::isPrizeDrawable)!=false)
+            if(selection.kind==DrawKind.MIXED_PRIZE) require(isPrizeDrawable(round.label))
             if(selection.kind!=DrawKind.MIXED_PRIZE) {
                 val eligible=eligibleParticipants()
                 require(eligible.size in 2..FREE_WHEEL_LIMIT && eligible.any { it.index+1==selection.ticket && it.value.id==selection.participantId })
@@ -175,10 +188,12 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
 
     fun confirmedRound(id: String,history: List<RoundRecord>): RoundRecord? =
         (winners.firstOrNull { it.round.roundId==id }?.round
+            ?: legacyAwards.singleOrNull { it.roundId.isNotBlank() && it.roundId==id }
             ?: history.singleOrNull { it.eventId==eventId && it.roundId==id })
             ?.takeIf { it.roundId.isNotBlank() && it.status==RoundStatus.REVEALED }
 
     fun delivered(giftId: String)=deliveries.count { it.giftId==giftId }
+    /** Physical stock; use stock().availableForDraw for eligible prizes. */
     fun available(gift: EventGift)=gift.quantity-delivered(gift.id)
     fun referencedImages()=(gifts.mapNotNull { it.imageId }+listOfNotNull(branding.logoId)).toSet()
     fun apply(command: EventCommand,history: List<RoundRecord> = emptyList()): OperationResult {
@@ -188,7 +203,7 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
         val next=when(command) {
             is EventCommand.SetDrawRules -> {
                 if(winners.any { it.round.status==RoundStatus.PENDING } || awaitingMixedPrize()!=null) return reject(OperationError.ROUND)
-                if(command.rules.fixedPrize?.let(::isPrizeActive)==false) return reject(OperationError.INVALID)
+                if(command.rules.fixedPrize?.let(::isPrizeDrawable)==false) return reject(OperationError.INVALID)
                 copy(drawRules=command.rules)
             }
             is EventCommand.AddGift -> {
@@ -200,7 +215,7 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
             is EventCommand.EditGift -> {
                 val gift=gifts.find { it.id==command.giftId } ?: return reject(OperationError.MISSING)
                 if(!safeText(command.label,40)) return reject(OperationError.INVALID)
-                if(command.quantity !in 1..10000 || command.quantity<delivered(gift.id)) return reject(OperationError.STOCK)
+                if(command.quantity !in 1..10000 || command.quantity<stock(gift).minimumQuantity) return reject(OperationError.STOCK)
                 if(gifts.any { it.id!=gift.id && it.matches(command.label) }) return reject(OperationError.DUPLICATE)
                 val previous=gift.allLabels-command.label
                 if(previous.size>60) return reject(OperationError.LIMIT)
@@ -212,7 +227,7 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
             }
             is EventCommand.SetQuantity -> {
                 val gift=gifts.find { it.id==command.giftId } ?: return reject(OperationError.MISSING)
-                if(command.quantity !in 1..10000 || command.quantity<delivered(gift.id)) return reject(OperationError.STOCK)
+                if(command.quantity !in 1..10000 || command.quantity<stock(gift).minimumQuantity) return reject(OperationError.STOCK)
                 copy(gifts=gifts.map { if(it.id==gift.id) it.copy(quantity=command.quantity) else it })
             }
             is EventCommand.SetPhoto -> {
@@ -287,13 +302,15 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
     }
     /** Codes only: participant aliases are not included in the exported report. */
     fun report(title: String): List<List<String>> = buildList {
-        add(listOf("Tipo","Evento","ID","Etiqueta","Cantidad total","Entregadas","Disponibles","ID participante","ID ronda","Fecha UTC ms","Estado","Modalidad","Número gratuito","Ronda vinculada"))
+        add(listOf("Tipo","Evento","ID","Etiqueta","Cantidad total","Entregadas","Disponibles","ID participante","ID ronda","Fecha UTC ms","Estado","Modalidad","Número gratuito","Ronda vinculada","Reservadas","Adjudicadas pendientes","Disponibles para sortear","Faltantes","Histórico sin ID"))
         add(listOf("EVENTO",title,eventId,"","","","","","",closedAt?.toString() ?: "",if(closed) "CERRADO" else "ABIERTO"))
         val deliveredCounts=deliveries.groupingBy { it.giftId }.eachCount()
         val deliveredRounds=deliveries.mapTo(HashSet()) { it.roundId }
         gifts.forEach { gift ->
             val count=deliveredCounts[gift.id] ?: 0
-            add(listOf("OBSEQUIO",title,gift.id,gift.label,gift.quantity.toString(),count.toString(),(gift.quantity-count).toString(),"","","",if(gift.retired) "RETIRADO" else "ACTIVO"))
+            val stock=stock(gift)
+            add(listOf("OBSEQUIO",title,gift.id,gift.label,gift.quantity.toString(),count.toString(),(gift.quantity-count).toString(),"","","",if(gift.retired) "RETIRADO" else "ACTIVO","","","",
+                stock.reserved.toString(),stock.awarded.toString(),stock.availableForDraw.toString(),stock.shortage.toString(),stock.withoutId.toString()))
         }
         participants.forEachIndexed { index,person -> add(listOf("PARTICIPANTE",title,person.id,"","","","","","","",if(person.retired) "RETIRADO" else "REGISTRADO","",(index+1).toString(),"")) }
         winners.forEach { w ->
@@ -307,6 +324,10 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
             }
             add(listOf("RESULTADO",title,"",w.prizeLabel ?: w.round.label,"","","",w.participantId.orEmpty(),w.round.roundId,w.round.time.toString(),state,w.kind.name,w.ticket?.toString().orEmpty(),w.linkedRoundId.orEmpty()))
         }
+        val archivedIds=winners.mapTo(HashSet()) { it.round.roundId }
+        legacyAwards.filter { it.roundId.isBlank() || it.roundId !in archivedIds }.forEach { row ->
+            add(listOf("RESULTADO HISTÓRICO",title,"",row.label,"","","","",row.roundId,row.time.toString(),if(row.roundId in deliveredRounds) "ENTREGADO" else if(row.roundId.isBlank()) "SIN ID" else "SIN ASIGNAR"))
+        }
         deliveries.forEach { add(listOf("ENTREGA",title,it.giftId,it.resultLabel,"","1","",it.participantId,it.roundId,it.time.toString(),"ENTREGADO")) }
-    }.map { row -> row+List(14-row.size){""} }
+    }.map { row -> row+List(19-row.size){""} }
 }

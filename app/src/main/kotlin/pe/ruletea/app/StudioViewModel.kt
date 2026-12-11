@@ -277,7 +277,7 @@ internal class StudioViewModel(
                     OperationError.DUPLICATE -> "El registro o la etiqueta ya existe. Revisa los datos antes de guardar."
                     OperationError.MISSING -> "El registro ya no está disponible. Vuelve a la lista y selecciona uno válido."
                     OperationError.INVALID -> "No se aceptaron los datos. Revisa nombres, cantidades y el premio activo."
-                    OperationError.STOCK -> "Cantidad insuficiente o inferior a las entregas. Ajusta el total del obsequio."
+                    OperationError.STOCK -> "No hay unidades suficientes o el nuevo total es inferior a los compromisos. Ajusta la cantidad del obsequio."
                     OperationError.ROUND -> "La ronda no está confirmada o no corresponde al obsequio. Revisa el resultado antes de continuar."
                 })
                 null -> state.copy(operationsBusy=false,operationRevision=state.operationRevision+1,operationsStatus="No se pudo confirmar la operación. Revisa el almacenamiento y los registros antes de volver a intentar.")

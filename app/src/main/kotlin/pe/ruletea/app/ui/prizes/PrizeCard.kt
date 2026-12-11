@@ -12,15 +12,21 @@ import pe.ruletea.engine.*
 @Composable
 internal fun PrizeCard(gift: EventGift,ops: EventOperations,settings: ShowSettings,editable: Boolean,
     edit: ()->Unit,photo: ()->Unit,retire: ()->Unit,clearPhoto: ()->Unit) {
+    val stock=ops.stock(gift)
     StudioCard(gift.label) {
         if(gift.retired) StudioStatus("RETIRADO",warning=true)
+        else if(stock.availableForDraw==0) StudioStatus("AGOTADO PARA SORTEAR",warning=true)
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             if(gift.imageId!=null) AssetThumbnail(gift.imageId,Modifier.size(64.dp),true)
             Column(Modifier.weight(1f)) {
-                Text(ops.available(gift).toString()+" disponibles",style=MaterialTheme.typography.titleMedium,color=StudioGold)
-                Text("Total: "+gift.quantity+" · Entregadas: "+ops.delivered(gift.id),style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                Text(stock.availableForDraw.toString()+" disponibles para sortear",style=MaterialTheme.typography.titleMedium,color=StudioGold)
+                Text("Total: "+stock.total+" · Entregadas: "+stock.delivered,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                Text("Adjudicadas sin entregar: "+stock.awarded+" · Reservadas: "+stock.reserved,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
             }
         }
+        if(stock.shortage>0) Text("Faltan "+stock.shortage+" unidades para cubrir los premios ya adjudicados. Aumenta el total; no se borrarán resultados.",color=StudioGold,modifier=Modifier.testTag("gift-shortage-"+gift.id))
+        if(stock.withoutId>0) Text(stock.withoutId.toString()+" premios históricos sin ID cuentan en el inventario, pero no se pueden vincular a una entrega.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+        if(gift.imageId!=null) Text("Foto predeterminada de las casillas sin foto propia.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             OutlinedButton(onClick=edit,enabled=editable,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("ops-edit-gift-"+gift.id)) { Text("Editar") }
             OutlinedButton(onClick=photo,enabled=editable,modifier=Modifier.weight(1f).heightIn(min=48.dp)) { Text("Foto") }

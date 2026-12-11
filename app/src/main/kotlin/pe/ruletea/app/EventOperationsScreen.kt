@@ -99,7 +99,7 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                 if(guideStep==null && (tab==OpsTab.MODE || tab==OpsTab.WINNERS)) item("metrics") {
                     StudioCard("Resumen del evento") {
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            StudioMetric(ops.gifts.filterNot { it.retired }.sumOf { ops.available(it) }.toString(),"Disponibles",Modifier.weight(1f))
+                            StudioMetric(ops.gifts.filterNot { it.retired }.sumOf { ops.stock(it).availableForDraw }.toString(),"Para sortear",Modifier.weight(1f))
                             StudioMetric(ops.participants.size.toString(),"Participantes",Modifier.weight(1f))
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -129,11 +129,11 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                     }
                     OpsTab.GIFTS -> {
                         item("add") {
-                            StudioCard("Premios y obsequios","Retirar un obsequio lo excluye de futuros giros. Las entregas previas permanecen.") {
+                            StudioCard("Premios y obsequios","Los obsequios retirados o agotados salen del próximo giro. Sus resultados y entregas se conservan.") {
                                 val activeSlots=ops.prizeSegments(settings.wheel)
-                                Text(activeSlots.size.toString()+" casillas activas",color=StudioTeal)
+                                Text(activeSlots.size.toString()+" casillas elegibles para sortear",color=StudioTeal)
                                 if(activeSlots.isNotEmpty()) Text(activeSlots.take(4).joinToString(" · ") { it.label }+if(activeSlots.size>4) " · y "+(activeSlots.size-4)+" más" else "",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
-                                Text("El inventario de obsequios es opcional. Para crear un premio nuevo, añade primero su casilla.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("El inventario es opcional. Si registras un obsequio, cada premio confirmado consume una unidad aunque todavía no se entregue. Las casillas sin inventario siguen siendo repetibles.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                                 if(editCasillas!=null) OutlinedButton(onClick=editCasillas,enabled=editable,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("setup-edit-wheel")) { Text("Diseño de casillas") }
                                 if(guideStep==SetupStep.PRIZES && ops.setupIssue(SetupStep.PRIZES,settings.wheel)==SetupIssue.FIXED_PRIZE && chooseMode!=null) OutlinedButton(onClick=chooseMode,enabled=editable,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("Elegir otro premio establecido") }
                                 Button(onClick={addGift=true},enabled=editable && ops.gifts.size<EventOperations.GIFT_LIMIT,
@@ -249,7 +249,7 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
         addPerson=false;command(EventCommand.Register(FreeParticipant(UUID.randomUUID().toString(),alias)))
     }
     editGift?.let { gift ->
-        EditGiftDialog(gift,ops.delivered(gift.id),{editGift=null}) { label,quantity ->
+        EditGiftDialog(gift,ops.stock(gift),{editGift=null}) { label,quantity ->
             editGift=null;command(EventCommand.EditGift(gift.id,label,quantity))
         }
     }
@@ -373,7 +373,7 @@ private fun GiftEditor(settings: ShowSettings,ops: EventOperations,close: ()->Un
             else StudioChoice("Etiqueta de la rueda",label,labels,{it},{label=it})
             OutlinedTextField(quantity,{quantity=it.filter(Char::isDigit).take(5)},label={Text("Cantidad total")},
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth().testTag("ops-gift-quantity"))
-            Text("Podrás agregar una fotografía después de guardar.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+            Text("Se contabilizarán también los premios anteriores con esta etiqueta. Podrás agregar una foto predeterminada después de guardar.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
         }
     },confirmButton={TextButton(onClick={save(EventGift(UUID.randomUUID().toString(),label,checkNotNull(count)))},
         enabled=label in labels && count!=null && count in 1..10000,modifier=Modifier.testTag("ops-confirm-gift")){Text("Guardar")}},
@@ -381,18 +381,18 @@ private fun GiftEditor(settings: ShowSettings,ops: EventOperations,close: ()->Un
 }
 
 @Composable
-private fun EditGiftDialog(gift: EventGift,delivered: Int,close: ()->Unit,save: (String,Int)->Unit) {
+private fun EditGiftDialog(gift: EventGift,stock: PrizeStock,close: ()->Unit,save: (String,Int)->Unit) {
     var label by remember(gift.id) { mutableStateOf(gift.label) }
     var quantity by remember(gift.id) { mutableStateOf(gift.quantity.toString()) }
     val count=quantity.toIntOrNull()
     AlertDialog(onDismissRequest=close,title={Text("Editar obsequio")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(label,{label=it.filterNot(Char::isISOControl).take(40)},label={Text("Nombre del obsequio")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("ops-edit-gift-label"))
-            Text("Entregadas: "+delivered+". El total no puede ser menor. Se conservan las etiquetas anteriores de los resultados.")
+            Text("Comprometidas: "+stock.committed+" · Entregadas: "+stock.delivered+". El total no puede reducir compromisos existentes. Si hay faltantes históricos, puedes reponerlos en varios pasos. Se conservan las etiquetas anteriores.")
             OutlinedTextField(quantity,{quantity=it.filter(Char::isDigit).take(5)},label={Text("Cantidad total")},
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
         }
-    },confirmButton={TextButton(onClick={save(label.trim(),checkNotNull(count))},enabled=label.isNotBlank() && count!=null && count in maxOf(1,delivered)..10000,
+    },confirmButton={TextButton(onClick={save(label.trim(),checkNotNull(count))},enabled=label.isNotBlank() && count!=null && count in stock.minimumQuantity..10000,
         modifier=Modifier.testTag("ops-save-gift")){Text("Guardar")}},
         dismissButton={TextButton(onClick=close){Text("Cancelar")}})
 }

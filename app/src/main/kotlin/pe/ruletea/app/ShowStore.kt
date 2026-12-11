@@ -162,6 +162,10 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
             persistLedger(next) { edit -> stage(edit,next.history.first()) }
         }
     }.getOrElse { Log.w("RuleteaStorage","ROUND_RECOVERY_UNAVAILABLE");false }
+    @Synchronized internal fun migrationHistory(): List<ResultEntry> {
+        check(!ledgerWriteFailed)
+        return ledger().history
+    }
     @Synchronized internal fun backupHistory(): List<ResultEntry> {
         check(!ledgerWriteFailed)
         val current=ledger()

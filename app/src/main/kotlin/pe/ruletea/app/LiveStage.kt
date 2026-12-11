@@ -139,6 +139,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
         audio?.music(level)
     }
     val result=selectedIndex?.let { config.segments[it].label }
+    val resultPhoto=selectedIndex?.let { displayPlan?.fixedPrizeImageId ?: config.segments[it].imageId }
     val spinning=phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE
     var external by remember { mutableStateOf<ExternalStageController?>(null) }
     var externalConnected by remember { mutableStateOf(false) }
@@ -152,7 +153,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
         snapshotFlow {
             ExternalFrame(angle,if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE,if(running || selectedIndex!=null) phase.ordinal else -1,
                 displayPlan?.kind?.stageLabel() ?: "RULETA",displayPlan?.fixedPrize,
-                CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA))
+                CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA),
+                selectedIndex?.let { displayPlan?.fixedPrizeImageId ?: config.segments.getOrNull(it)?.imageId })
         }.collect { controller.update(it) }
     }
     LaunchedEffect(running,session) {
@@ -305,7 +307,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
                 }
             }
             val panel: @Composable (Modifier)->Unit = { modifier ->
-                StagePanel(stageSettings,phaseText,phase,running,countdown,result,selectedIndex?.let { config.segments[it].imageId },
+                StagePanel(stageSettings,phaseText,phase,running,countdown,result,resultPhoto,
                     compact,{CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,false).reveal},
                     storageError,wheelReady,externalConnected,narrationReady,
                     {

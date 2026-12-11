@@ -81,3 +81,6 @@ Gestor de ganadores con índices locales y búsqueda por número original; confi
 
 ## v1.0.0 — candidato de distribución
 La identidad de compilación pasa a 1.0.0 (versionCode 28), manteniendo pe.ruletea.app, minSdk 26 y targetSdk 36. No es una publicación definitiva: requiere CI de esta revisión, firma con el certificado del propietario y comprobación en dispositivo físico. La base 0.24.0 superó 74 pruebas JVM, 72 instrumentadas y cobertura del motor de 98,6 % líneas / 74,6 % ramas; 234 coordenadas Maven sin coincidencias OSV y SAST sin hallazgos. Consulta [distribución](docs/RELEASE.md) y [registro de aceptación](docs/V1-RELEASE-QA.md).
+
+## v1.0.1 — inventario y fotografías (candidato)
+Los obsequios con inventario reservan una unidad en la misma escritura que la ronda pendiente. Una confirmación adjudica la unidad; una recuperación sin confirmación libera la reserva sin repetir el giro. Entregar no descuenta dos veces. Las casillas agotadas o retiradas se excluyen del próximo plan, las fotos propias prevalecen y el catálogo ofrece una foto predeterminada. Los premios sin inventario permanecen repetibles. Consulta [gestión de eventos](docs/EVENT-OPERATIONS.md) y [remediación v1.1](docs/V1.1-REMEDIATION.md).

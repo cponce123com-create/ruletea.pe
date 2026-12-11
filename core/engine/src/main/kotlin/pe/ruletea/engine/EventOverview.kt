@@ -13,7 +13,7 @@ class EventOverview(private val ops: EventOperations,history: List<RoundRecord>)
     val delivered=ops.deliveries.associateBy { it.roundId }
     private val giftCounts=ops.deliveries.groupingBy { it.giftId }.eachCount()
     private val gifts=ops.gifts.flatMap { gift -> gift.allLabels.map { it to gift } }.toMap()
-    val rounds=(ops.winners.map { it.round }+history.filter { it.eventId==ops.eventId && it.roundId.isNotBlank() })
+    val rounds=(ops.winners.map { it.round }+ops.legacyAwards.filter { it.roundId.isNotBlank() }+history.filter { it.eventId==ops.eventId && it.roundId.isNotBlank() })
         .distinctBy { it.roundId }.sortedByDescending { it.time }
     private val roundIds=rounds.mapTo(HashSet()) { it.roundId }
     private val legacy=ops.deliveries.filter { it.roundId !in roundIds }

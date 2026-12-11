@@ -67,7 +67,8 @@ internal class StudioRepository(
         check(pins.initialize())
         val library=store.library()
         // Eagerly migrate and authenticate every existing event before offering the administrator.
-        library.events.forEach { eventStore.read(it.id) }
+        val historical=store.migrationHistory()
+        library.events.forEach { eventStore.reconcile(it.id,historical) }
         val recovered=recoverRounds()
         val activeOperations=eventStore.read(library.activeId)
         val draft=runCatching { store.readDraft(library) }
@@ -90,7 +91,7 @@ internal class StudioRepository(
     override suspend fun begin(record: ResultEntry): Boolean=beginFor(record,null)
     override suspend fun beginFor(record: ResultEntry,person: FreeParticipant?): Boolean=io("ROUND_BEGIN_FAILED") {
         val event=store.library().active
-        val ops=eventStore.read(event.id)
+        val ops=eventStore.reconcile(event.id,store.migrationHistory())
         val plan=ops.drawPlan(event.wheel)
         if(event.id!=record.eventId || record.roundId.isBlank() || record.time<0 || plan==null ||
             plan.options.none { it.recordLabel==record.label } || !ops.canCapture(record.roundId) ||

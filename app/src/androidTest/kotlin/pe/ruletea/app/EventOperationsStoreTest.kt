@@ -90,4 +90,22 @@ class EventOperationsStoreTest {
         assertEquals(encrypted,prefs.getString("eventOpsV2:e",null))
         assertEquals(roster,operations().read("e").participants)
     }
+    @Test fun v4MigrationRetainsLegacyAwardsInEncryptedV5Record() {
+        val store=operations()
+        val id="legacy-event"
+        val gift=EventGift("gift","Premio",1)
+        val original=EventOperations(id,gifts=listOf(gift))
+        val json=org.json.JSONObject(store.encode(original)).put("version",4)
+        json.remove("legacyAwards")
+        val encrypted=EventOperationsVault(alias).seal(id,json.toString(),true)
+        assertTrue(prefs.edit().putString("eventOpsV2:"+id,encrypted).commit())
+        val row=RoundRecord("Evento","Premio",1,id,"old")
+        val migrated=store.reconcile(id,listOf(row))
+        assertEquals(listOf(row),migrated.legacyAwards)
+        assertEquals(0,migrated.stock(gift).availableForDraw)
+        assertEquals(migrated,operations().read(id))
+        assertEquals(migrated,store.reconcile(id,listOf(row)))
+        val clear=EventOperationsVault(alias).open(id,checkNotNull(prefs.getString("eventOpsV2:"+id,null)))
+        assertEquals(5,org.json.JSONObject(clear).getInt("version"))
+    }
 }

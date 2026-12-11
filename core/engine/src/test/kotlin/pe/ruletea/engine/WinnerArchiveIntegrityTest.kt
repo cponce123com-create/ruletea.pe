@@ -24,7 +24,8 @@ class WinnerArchiveIntegrityTest {
         assertEquals(500,report.count { it.first()=="RESULTADO" })
         assertEquals(250,report.count { it.first()=="ENTREGA" })
         assertEquals(250,report.count { it.first()=="RESULTADO" && it[10]=="ENTREGADO" })
-        assertTrue(report.all { it.size==14 })
+        assertTrue(report.all { it.size==19 })
+        assertEquals(listOf("0","0","0","0","0"),report.single { it.first()=="OBSEQUIO" }.takeLast(5))
         assertFalse(report.flatten().contains(person.alias))
     }
 

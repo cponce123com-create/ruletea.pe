@@ -26,6 +26,7 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
         require(history.all { it.eventId==event.id && it.time>=0 && it.event.length in 1..80 &&
             it.label.length in 1..40 && (it.roundId.isEmpty() || validId(it.roundId)) })
         val rounds=history.filter { it.roundId.isNotEmpty() }.associateBy { it.roundId }
+        value.legacyAwards.filter { it.roundId.isNotBlank() }.forEach { row -> rounds[row.roundId]?.let { require(it==row) } }
         value.winners.forEach { winner ->
             require(winner.round.status!=RoundStatus.PENDING)
             rounds[winner.round.roundId]?.let { require(it==winner.round) }
@@ -42,8 +43,8 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
     fun write(output: OutputStream,expected: EventLibrary,password: CharArray) {
         check(show.library()==expected)
         val event=expected.active
-        val value=ops.read(event.id)
         val history=show.backupHistory().filter { it.eventId==event.id }
+        val value=ops.read(event.id).reconcileLegacyAwards(history)
         validate(event,value,history)
         val ids=references(event,value)
         val rows=JSONArray().apply { history.forEach { put(show.encodeResult(it)) } }
@@ -70,10 +71,11 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
             val root=JSONObject(String(frames.first(),Charsets.UTF_8))
             require(root.getString("format")=="ruletea-event-backup" && root.getInt("version")==1)
             val event=show.decode(root.getJSONObject("event"))
-            val operations=ops.decode(event.id,root.getJSONObject("operations").toString())
+            val decoded=ops.decode(event.id,root.getJSONObject("operations").toString())
             val rows=root.getJSONArray("history")
             require(rows.length()<=RoundLedger.LIMIT)
             val history=List(rows.length()) { show.decodeResult(rows.getJSONObject(it)) }
+            val operations=decoded.reconcileLegacyAwards(history)
             validate(event,operations,history)
             val idsJson=root.getJSONArray("images")
             require(idsJson.length()==frames.size-1)
@@ -85,8 +87,8 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
             // Preserve IDs to make a repeat import detectable. No replacement of an actual event.
             if(!pristine && (expected.events.any { it.id==event.id } || existing.any { it.eventId==event.id })) throw BackupConflict()
             if(!pristine && expected.events.size>=EventLimits.MAX_EVENTS) throw BackupConflict()
-            val importedIds=(history.map { it.roundId }.filter { it.isNotBlank() }+operations.deliveries.map { it.roundId }+operations.winners.map { it.round.roundId }).toSet()
-            val occupied=(existing.map { it.roundId }.filter { it.isNotBlank() }+currentOps.flatMap { value -> value.deliveries.map { it.roundId }+value.winners.map { it.round.roundId } }).toSet()
+            val importedIds=(history.map { it.roundId }.filter { it.isNotBlank() }+operations.deliveries.map { it.roundId }+operations.winners.map { it.round.roundId }+operations.legacyAwards.map { it.roundId }.filter { it.isNotBlank() }).toSet()
+            val occupied=(existing.map { it.roundId }.filter { it.isNotBlank() }+currentOps.flatMap { value -> value.deliveries.map { it.roundId }+value.winners.map { it.round.roundId }+value.legacyAwards.map { it.roundId }.filter { it.isNotBlank() } }).toSet()
             if(importedIds.any { it in occupied }) throw BackupConflict()
             val next=EventLibrary((if(pristine) emptyList() else expected.events)+event,event.id)
             val merge=RoundLedger.mergeForRestore(existing,history)
@@ -98,7 +100,10 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
             val merged=merge.retained
             // The encrypted archive is authenticated in full. Files are content-addressed and never overwrite.
             assets.restoreImages(ids.zip(frames.drop(1)).toMap())
-            val saved=show.restoreEvent(expected,next,merged) { editor -> ops.stageRestored(editor,operations,pristine) }
+            val saved=show.restoreEvent(expected,next,merged) { editor ->
+                if(!pristine) currentOps.forEach { ops.stageReconciled(editor,it,existing) }
+                ops.stageRestored(editor,operations,pristine)
+            }
             if(!saved) { ops.markUnconfirmed();throw BackupWriteUnconfirmed() }
             return RestoredEvent(next,merged,operations,merge.discarded.size)
         } finally { frames.forEach { it.fill(0) } }
