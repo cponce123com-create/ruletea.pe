@@ -34,12 +34,15 @@ class StudioNavigationTest {
             }
         }
         compose.onNodeWithTag("studio-launch").assertIsDisplayed().assertIsEnabled()
-        compose.onNodeWithText("Ruleta",ignoreCase=false).performClick()
+        compose.onNodeWithTag("studio-nav-1").performClick()
+        compose.onNodeWithTag("studio-page-heading").assertTextContains("Mis eventos")
+        compose.onNodeWithTag("studio-nav-3").performClick()
+        compose.onNodeWithText("Producción",substring=false).assertExists()
+        compose.onNodeWithTag("studio-list").performScrollToNode(hasTestTag("more-wheel"))
+        compose.onNodeWithTag("more-wheel").performClick()
         compose.onNodeWithText("Editor de ruleta",substring=false).assertExists()
         compose.onNodeWithTag("studio-launch").assertIsDisplayed()
-        compose.onNodeWithText("Ajustes",ignoreCase=false).performClick()
-        compose.onNodeWithText("Producción",substring=false).assertExists()
-        compose.onNodeWithText("Historial",ignoreCase=false).performClick()
+        compose.onNodeWithTag("studio-nav-2").performClick()
         compose.onNodeWithText("Resultados registrados",substring=false).assertExists()
         compose.onNodeWithTag("studio-launch").performClick()
         compose.runOnIdle { assertTrue(launched.get()) }
@@ -59,6 +62,8 @@ class StudioNavigationTest {
         }
         compose.onNodeWithTag("studio-launch").assertIsNotEnabled()
         compose.onNodeWithTag("studio-draw-block").assertExists()
+        compose.onNodeWithTag("studio-list").performScrollToNode(hasTestTag("studio-quick-access"))
+        compose.onNodeWithTag("studio-quick-access").performClick()
         compose.onNodeWithTag("studio-list").performScrollToNode(hasTestTag("flow-mode"))
         compose.onNodeWithTag("flow-mode").performClick()
         compose.runOnIdle { assertEquals(OpsTab.MODE,requested.get()) }

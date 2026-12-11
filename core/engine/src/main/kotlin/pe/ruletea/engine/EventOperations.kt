@@ -50,6 +50,7 @@ sealed interface EventCommand {
     data class SetQuantity(val giftId: String,val quantity: Int): EventCommand
     data class SetPhoto(val giftId: String,val imageId: String?): EventCommand
     data class Register(val participant: FreeParticipant): EventCommand
+    data class RegisterBatch(val participants: List<FreeParticipant>): EventCommand
     data class EditParticipant(val participantId: String,val alias: String): EventCommand
     data class SetParticipantRetired(val participantId: String,val retired: Boolean): EventCommand
     data class EditGift(val giftId: String,val label: String,val quantity: Int): EventCommand
@@ -224,6 +225,14 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
                 if(command.participant.retired) return reject(OperationError.INVALID)
                 if(participants.any { it.id==command.participant.id }) return reject(OperationError.DUPLICATE)
                 copy(participants=participants+command.participant)
+            }
+            is EventCommand.RegisterBatch -> {
+                val batch=command.participants
+                if(batch.isEmpty() || batch.any { it.retired }) return reject(OperationError.INVALID)
+                if(batch.size>PARTICIPANT_LIMIT-participants.size) return reject(OperationError.LIMIT)
+                val ids=participants.mapTo(HashSet()) { it.id }
+                if(batch.any { !ids.add(it.id) }) return reject(OperationError.DUPLICATE)
+                copy(participants=participants+batch)
             }
             is EventCommand.EditParticipant -> {
                 if(participants.none { it.id==command.participantId }) return reject(OperationError.MISSING)

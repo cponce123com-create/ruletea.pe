@@ -7,7 +7,7 @@
 
 Estudio Android local, sin servicios en la nube, para organizar eventos de premios y sorteos gratuitos. Sin pagos ni apuestas.
 
-## Fase 1 — lógica de eventos (candidato en revisión)
+## Fase 1 — lógica de eventos
 Edición y retiro sin eliminación de participantes y obsequios, números permanentes, exclusión de ganadores por defecto y límite de 60 elegibles por giro. La restauración permite combinar historiales mayores de 100 rondas con revisión y confirmación explícita antes de recortar el historial general. Conserva los registros de gestión de cada evento. [Detalles de respaldo](docs/ENCRYPTED-BACKUP.md).
 
 ## v0.19.1
@@ -70,5 +70,8 @@ Historial local acotado, no inviolable; RECOVERED conserva una selección de pre
 
 Los archivos del Gradle Wrapper conservan sus avisos originales; véase `gradle/wrapper/UPSTREAM-LICENSE.txt`.
 
-## Fase 2 — correcciones técnicas (candidato)
+## Fase 2 — correcciones técnicas
 Orientación EXIF, sesión de giro retenida al recrear la Activity, espera de PIN creciente basada en tiempo transcurrido, retorno breve de selectores, exportación a documentos nuevos con verificación de contenido y SDK objetivo 36. Consultar las condiciones y pruebas físicas en docs/PHASE-2-QA.md.
+
+## Fase 3 — interfaz y flujo guiado (candidato)
+Inicio con acción principal, Eventos/Ganadores/Más, asistente Modalidad > Premios > Participantes > Revisar, registro masivo local con advertencias de homónimos, y escenario con controles discretos. Las comprobaciones usan el plan de sorteo existente. Ver [QA y decisiones](docs/PHASE-3-QA.md).

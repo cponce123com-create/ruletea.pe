@@ -77,4 +77,17 @@ class EventOperationsStoreTest {
         assertEquals(restored,store.decode("e",store.encode(restored)))
         assertFalse(checkNotNull(prefs.getString("eventOpsV2:e",null)).contains("Ana María"))
     }
+    @Test fun batchPersistsInOneEncryptedRecordAndRejectedBatchDoesNotChangeIt() {
+        val store=operations()
+        val roster=listOf(FreeParticipant("a","Ana privada"),FreeParticipant("b","Luis privado"))
+        val result=store.apply("e",EventCommand.RegisterBatch(roster),emptyList())
+        assertTrue(result is OperationResult.Saved)
+        val encrypted=checkNotNull(prefs.getString("eventOpsV2:e",null))
+        assertFalse(encrypted.contains("Ana privada"))
+        assertEquals(roster,operations().read("e").participants)
+        assertEquals(OperationResult.Rejected(OperationError.DUPLICATE),
+            store.apply("e",EventCommand.RegisterBatch(listOf(FreeParticipant("c","Otra"),roster[0])),emptyList()))
+        assertEquals(encrypted,prefs.getString("eventOpsV2:e",null))
+        assertEquals(roster,operations().read("e").participants)
+    }
 }

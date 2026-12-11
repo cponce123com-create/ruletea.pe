@@ -4,6 +4,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.app.KeyguardManager
 import pe.ruletea.engine.EventBranding
+import pe.ruletea.engine.SetupStep
+import pe.ruletea.engine.setupIssue
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -93,7 +95,24 @@ class MainActivity : ComponentActivity() {
             var managing by rememberSaveable { mutableStateOf(false) }
             var managerTab by rememberSaveable { mutableStateOf(OpsTab.GIFTS) }
             var remoteMode by rememberSaveable { mutableStateOf(false) }
+            var guide by rememberSaveable { mutableStateOf<SetupStep?>(null) }
+            var guideEditing by rememberSaveable { mutableStateOf(false) }
+            var guideEditPage by rememberSaveable { mutableStateOf(StudioPage.WHEEL) }
+            var guideEventId by rememberSaveable { mutableStateOf<String?>(null) }
+            fun goToGuide(step: SetupStep) {
+                guide=step;guideEditing=false;guideEventId=state.library?.activeId
+                managing=step!=SetupStep.REVIEW
+                managerTab=when(step) { SetupStep.MODE -> OpsTab.MODE; SetupStep.PRIZES -> OpsTab.GIFTS; SetupStep.PEOPLE -> OpsTab.PEOPLE; SetupStep.REVIEW -> OpsTab.MODE }
+            }
+            fun leaveGuide() { guide=null;guideEditing=false;guideEventId=null;managing=false;studio.navigate(StudioPage.HOME) }
+            fun guideBack() {
+                val step=guide
+                if(step==null || step==SetupStep.MODE) leaveGuide()
+                else goToGuide(SetupStep.entries[step.ordinal-1])
+            }
+            fun editInGuide(page: StudioPage) { guideEditing=true;guideEditPage=page;managing=false;studio.navigate(page) }
             val library=state.library
+            LaunchedEffect(library?.activeId) { if(guide!=null && library!=null && guideEventId!=library.activeId) leaveGuide() }
             val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { pickerResult("history-export");studio.receiveExport(it) }
             val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pickerResult("wheel-image");studio.receiveImage(it) }
             val backupWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { pickerResult("config-write");studio.receiveBackup(it) }
@@ -104,7 +123,7 @@ class MainActivity : ComponentActivity() {
             val eventReport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { pickerResult("event-report");studio.receiveEventReport(it) }
             LaunchedEffect(state.openRequested) {
                 if(state.openRequested) {
-                    if(unlocked && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) studio.openStage()
+                    if(unlocked && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && studio.openStage()) leaveGuide()
                     studio.consumeOpenRequest()
                 }
             }
@@ -138,6 +157,7 @@ class MainActivity : ComponentActivity() {
                         RestoreHistoryDialog(checkNotNull(state.backupReview),studio::cancelRestoreReview,studio::confirmRestoreReview)
                     }
                     else if(remoteMode) RemoteClientScreen(stageForeground) { remoteMode=false }
+                    else if(guide==SetupStep.REVIEW && !guideEditing && state.operations!=null) SetupReview(settings,checkNotNull(state.operations),state.journalStatus,state.saveBusy || state.operationsBusy,::guideBack,::goToGuide,{editInGuide(StudioPage.SETTINGS)},{studio.save(library,openAfter=true)},draftPending=state.draft!=null,saveStatus=state.saveStatus)
                     else if(managing && state.operations!=null) EventOperationsScreen(settings,checkNotNull(state.operations),state.history,state.operationsBusy,state.operationsStatus,studio::eventCommand,{ giftId ->
                         if(studio.prepareEventPhoto(giftId)) {
                             launchPicker("event-image",{eventPhoto.launch(arrayOf("image/*"))},{studio.receiveEventPhoto(null)})
@@ -146,7 +166,10 @@ class MainActivity : ComponentActivity() {
                         if(studio.prepareEventReport()) {
                             launchPicker("event-report",{eventReport.launch("ruletea-reporte-evento.csv")},{studio.receiveEventReport(null)})
                         }
-                    },{managing=false},initialTab=managerTab)
+                    },{if(guide!=null) guideBack() else managing=false},initialTab=managerTab,guideStep=guide,
+                        guideNext={guide?.let { step -> if(step!=SetupStep.REVIEW && !state.operationsBusy && state.operations?.setupIssue(step,settings.wheel)==null) goToGuide(SetupStep.entries[step.ordinal+1]) }},
+                        editCasillas=if(guide==SetupStep.PRIZES) ({editInGuide(StudioPage.WHEEL)}) else null,
+                        chooseMode=if(guide==SetupStep.PRIZES) ({goToGuide(SetupStep.MODE)}) else null)
                     else AdminScreen(library,state.history,studio.pins,{studio.save(it)}, {studio.save(it,openAfter=true)}, {unlocked=false;studio.pickerGate.cancel()}, {data ->
                         studio.prepareExport(data)
                         launchPicker("history-export",{exporter.launch("ruletea-historial.csv")},{studio.receiveExport(null)})
@@ -154,7 +177,7 @@ class MainActivity : ComponentActivity() {
                         if(studio.prepareImage(index)) {
                             launchPicker("wheel-image",{imagePicker.launch(arrayOf("image/*"))},{studio.cancelImage("No hay selector de imágenes disponible")})
                         }
-                    },state.imageStatus,studio::cleanupImages,state.journalStatus,state.page,studio::navigate,state.saveBusy,state.saveStatus,
+                    },state.imageStatus,studio::cleanupImages,state.journalStatus,if(guideEditing) guideEditPage else state.page,studio::navigate,state.saveBusy,state.saveStatus,
                         state.draft,state.draftStatus,studio::updateDraft,state.backupStatus,{restore ->
                             if(studio.prepareBackup(restore)) {
                                 launchPicker(if(restore) "config-read" else "config-write",{
@@ -170,7 +193,8 @@ class MainActivity : ComponentActivity() {
                                     else secureWriter.launch("ruletea-evento.rtb")
                                 },{studio.receiveSecureBackup(null)})
                             }
-                        },remoteClient={remoteMode=true},operations=state.operations,openManager={tab -> managerTab=tab;managing=true})
+                        },remoteClient={remoteMode=true},operations=state.operations,openManager={tab -> guide=null;guideEditing=false;managerTab=tab;managing=true},
+                        configure={goToGuide(SetupStep.MODE)},returnToGuide=if(guideEditing) ({guide?.let { goToGuide(it) }}) else null)
                 }
             }
         }

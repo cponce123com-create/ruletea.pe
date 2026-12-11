@@ -34,4 +34,18 @@ class StagePanelUiTest {
         compose.onNodeWithTag("stage-confirmed").performScrollTo().assertExists()
         compose.onNodeWithText("Resultado de prueba").assertExists()
     }
+    @Test fun optionalControlsAreDiscreetAndRemainReachable() {
+        val settings=ShowStore.newEvent()
+        var remoteOpened by mutableStateOf(false)
+        compose.setContent { StudioTheme {
+            StagePanel(settings,"ESCENARIO LISTO",ShowPhase.COMPLETE,false,0,null,null,true,{1f},null,true,false,false,{},{},
+                Modifier.fillMaxSize(),openRemote={remoteOpened=true},choosePerson={})
+        } }
+        compose.onNodeWithTag("stage-start").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("stage-remote").assertDoesNotExist()
+        compose.onNodeWithTag("stage-admin-tools").performScrollTo().performClick()
+        compose.onNodeWithTag("stage-remote").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(remoteOpened) }
+        compose.onNodeWithTag("stage-choose-person").performScrollTo().assertIsEnabled()
+    }
 }

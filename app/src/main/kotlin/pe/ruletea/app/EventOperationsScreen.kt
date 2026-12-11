@@ -15,6 +15,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import pe.ruletea.engine.*
 import java.util.UUID
 
@@ -22,10 +29,17 @@ internal enum class OpsTab(val title: String) { MODE("Modalidad"), GIFTS("Obsequ
 
 @Composable
 internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,history: List<ResultEntry>,
-    busy: Boolean,status: String,command: (EventCommand)->Unit,pickPhoto: (String?)->Unit,export: ()->Unit,back: ()->Unit,initialTab: OpsTab=OpsTab.GIFTS) {
+    busy: Boolean,status: String,command: (EventCommand)->Unit,pickPhoto: (String?)->Unit,export: ()->Unit,back: ()->Unit,initialTab: OpsTab=OpsTab.GIFTS,
+    guideStep: SetupStep?=null,guideNext: ()->Unit={},editCasillas: (()->Unit)?=null,chooseMode: (()->Unit)?=null) {
     var tab by remember(ops.eventId,initialTab) { mutableStateOf(initialTab) }
     var addGift by remember { mutableStateOf(false) }
     var addPerson by remember { mutableStateOf(false) }
+    var batchDialog by remember { mutableStateOf(false) }
+    val savedMode=ops.modeDraft(settings)
+    var modeDraft by remember(ops.eventId,ops.drawRules,settings.wheel,guideStep) { mutableStateOf(savedMode) }
+    val modeDirty=guideStep==SetupStep.MODE && modeDraft!=savedMode
+    var leaveModeDialog by remember { mutableStateOf(false) }
+    fun requestBack() { if(!busy) { if(modeDirty) leaveModeDialog=true else back() } }
     var editGift by remember { mutableStateOf<EventGift?>(null) }
     var editPerson by remember { mutableStateOf<FreeParticipant?>(null) }
     var retireGift by remember { mutableStateOf<EventGift?>(null) }
@@ -49,36 +63,40 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
     val participantLimit=EventOperations.PARTICIPANT_LIMIT
     val eligible=remember(ops) { ops.eligibleParticipants().map { it.value.id }.toSet() }
     val confirmedWinners=remember(ops) { ops.confirmedWinnerIds() }
+    val deliveryCounts=remember(ops.deliveries) { ops.deliveries.groupingBy { it.participantId }.eachCount() }
+    val filteredPeople=remember(ops.participants,query) { ops.participants.withIndex().filter { entry ->
+        entry.value.alias.contains(query,true) || entry.value.id.contains(query,true) || (entry.index+1).toString().padStart(2,'0').contains(query)
+    } }
     val candidates=remember(rounds,ops) { rounds.filter { round ->
         round.eventId==ops.eventId && round.status==RoundStatus.REVEALED && round.roundId.isNotBlank() &&
             ops.deliveries.none { it.roundId==round.roundId } && ops.gifts.any { it.matches(prizeOf(round)) && ops.available(it)>0 }
     } }
-    BackHandler { if(!busy) back() }
+    BackHandler { requestBack() }
     Surface(Modifier.fillMaxSize(),color=StudioBackground) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
-                TextButton(onClick=back,enabled=!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Atrás") }
+                TextButton(onClick={requestBack()},enabled=!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Atrás") }
                 StudioBrand(Modifier.weight(1f))
             }
             Column(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("Gestión de evento",style=MaterialTheme.typography.headlineSmall)
+                if(guideStep!=null) SetupProgress(guideStep) else Text("Gestión de evento",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.semantics { heading() })
                 Text(settings.wheel.title,style=MaterialTheme.typography.titleMedium,color=StudioMuted,maxLines=2)
                 Text(ops.drawRules.mode.displayName()+" · "+if(ops.closed) "Cerrado" else "Abierto",style=MaterialTheme.typography.labelMedium,color=if(ops.closed) StudioGold else StudioTeal)
-                Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                if(guideStep==null) Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     OpsTab.entries.chunked(2).forEach { group ->
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             group.forEach { item ->
-                                FilterChip(selected=tab==item,onClick={tab=item},label={Text(item.title)},modifier=Modifier.weight(1f).testTag("ops-"+item.name))
+                                FilterChip(selected=tab==item,onClick={tab=item},label={Text(item.title)},modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("ops-"+item.name))
                             }
                         }
                     }
                 }
                 if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if(status.isNotBlank()) Text(status,style=MaterialTheme.typography.bodySmall,color=StudioGold,modifier=Modifier.testTag("ops-status"))
+                if(status.isNotBlank()) Text(status,style=MaterialTheme.typography.bodySmall,color=StudioGold,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }.testTag("ops-status"))
             }
             LazyColumn(Modifier.weight(1f).widthIn(max=760.dp).fillMaxWidth().align(Alignment.CenterHorizontally).testTag("ops-list"),state=listState,contentPadding=PaddingValues(16.dp),
                 verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                if(tab==OpsTab.MODE || tab==OpsTab.WINNERS) item("metrics") {
+                if(guideStep==null && (tab==OpsTab.MODE || tab==OpsTab.WINNERS)) item("metrics") {
                     StudioCard("Resumen del evento") {
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             StudioMetric(ops.gifts.filterNot { it.retired }.sumOf { ops.available(it) }.toString(),"Disponibles",Modifier.weight(1f))
@@ -93,7 +111,9 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                 }
                 when(tab) {
                     OpsTab.MODE -> {
-                        item("draw-mode") {
+                        if(guideStep==SetupStep.MODE) item("guided-mode") {
+                            ModeChoices(settings,ops,editable && ops.awaitingMixedPrize()==null,modeDraft,{modeDraft=it}) { command(EventCommand.SetDrawRules(it)) }
+                        } else item("draw-mode") {
                             StudioCard("Modalidad de sorteo",ops.drawRules.mode.displayName()) {
                                 Text(ops.drawRules.mode.description())
                                 ops.drawRules.fixedPrize?.let { Text("Premio establecido: "+ops.resolvedPrizeLabel(it),color=StudioGold) }
@@ -109,7 +129,13 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                     }
                     OpsTab.GIFTS -> {
                         item("add") {
-                            StudioCard("Catálogo de obsequios","Retirar un obsequio lo excluye de futuros giros. Las entregas previas permanecen.") {
+                            StudioCard("Premios y obsequios","Retirar un obsequio lo excluye de futuros giros. Las entregas previas permanecen.") {
+                                val activeSlots=ops.prizeSegments(settings.wheel)
+                                Text(activeSlots.size.toString()+" casillas activas",color=StudioTeal)
+                                if(activeSlots.isNotEmpty()) Text(activeSlots.take(4).joinToString(" · ") { it.label }+if(activeSlots.size>4) " · y "+(activeSlots.size-4)+" más" else "",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                Text("El inventario de obsequios es opcional. Para crear un premio nuevo, añade primero su casilla.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                if(editCasillas!=null) OutlinedButton(onClick=editCasillas,enabled=editable,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("setup-edit-wheel")) { Text("Diseño de casillas") }
+                                if(guideStep==SetupStep.PRIZES && ops.setupIssue(SetupStep.PRIZES,settings.wheel)==SetupIssue.FIXED_PRIZE && chooseMode!=null) OutlinedButton(onClick=chooseMode,enabled=editable,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("Elegir otro premio establecido") }
                                 Button(onClick={addGift=true},enabled=editable && ops.gifts.size<EventOperations.GIFT_LIMIT,
                                     modifier=Modifier.fillMaxWidth().testTag("ops-add-gift")) { Text("Agregar obsequio") }
                                 OutlinedTextField(query,{query=it.take(60)},label={Text("Buscar obsequio")},singleLine=true,modifier=Modifier.fillMaxWidth())
@@ -117,46 +143,27 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                         }
                         if(ops.gifts.isEmpty()) item("empty"){ Text("Todavía no hay obsequios registrados.",color=StudioMuted) }
                         items(ops.gifts.filter { it.label.contains(query,ignoreCase=true) },key={it.id}) { gift ->
-                            StudioCard(gift.label) {
-                                if(gift.retired) StudioStatus("RETIRADO",warning=true)
-                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    if(gift.imageId!=null) AssetThumbnail(gift.imageId,Modifier.size(64.dp),true)
-                                    Column(Modifier.weight(1f)) {
-                                        Text(ops.available(gift).toString()+" disponibles",style=MaterialTheme.typography.titleMedium,color=StudioGold)
-                                        Text("Total: "+gift.quantity+" · Entregadas: "+ops.delivered(gift.id),style=MaterialTheme.typography.bodySmall,color=StudioMuted)
-                                    }
-                                }
-                                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(onClick={editGift=gift},enabled=editable,modifier=Modifier.weight(1f).testTag("ops-edit-gift-"+gift.id)) { Text("Editar") }
-                                    OutlinedButton(onClick={pickPhoto(gift.id)},enabled=editable,modifier=Modifier.weight(1f)) { Text("Foto") }
-                                }
-                                OutlinedButton(onClick={retireGift=gift},enabled=editable,modifier=Modifier.fillMaxWidth().testTag("ops-retire-gift-"+gift.id)) { Text(if(gift.retired) "Reactivar" else "Retirar obsequio") }
-                                if(gift.imageId!=null) TextButton(onClick={command(EventCommand.SetPhoto(gift.id,null))},enabled=editable) { Text("Quitar foto") }
-                                if(settings.wheel.segments.none { gift.matches(it.label) }) Text("No hay una casilla con esta etiqueta en la configuración actual.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
-                            }
+                            PrizeCard(gift,ops,settings,editable,{editGift=gift},{pickPhoto(gift.id)},{retireGift=gift},{command(EventCommand.SetPhoto(gift.id,null))})
                         }
                     }
                     OpsTab.PEOPLE -> {
                         item("people-add") {
                             StudioCard("Participantes gratuitos","Registra únicamente un alias o nombre breve. Sin DNI, teléfono, correo ni pago.") {
-                                Text("Registrados: "+ops.participants.size+" · Elegibles: "+eligible.size)
+                                Text("Registrados: "+ops.participants.size+" · Elegibles: "+eligible.size+if(ops.drawRules.mode==DrawMode.PRIZES) "" else " / 60",modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                                 if(ops.drawRules.mode!=DrawMode.PRIZES) Text("Máximo 60 elegibles por giro; los números de todos se conservan.",color=StudioMuted)
+                                else Text("Puedes omitir este paso si no necesitas registrar ganadores por nombre.",color=StudioMuted)
                                 Button(onClick={addPerson=true},enabled=editable && ops.participants.size<participantLimit,
                                     modifier=Modifier.fillMaxWidth().testTag("ops-add-person")){ Text("Registrar participante") }
-                                OutlinedTextField(query,{query=it.take(60)},label={Text("Buscar participante")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                                OutlinedButton(onClick={batchDialog=true},enabled=editable && ops.participants.size<participantLimit,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("ops-batch-add")) { Text("Pegar lista de nombres") }
+                                OutlinedTextField(query,{query=it.take(60)},label={Text("Buscar por nombre o número")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("ops-people-search"))
                             }
                         }
                         if(ops.participants.isEmpty()) item("empty-people"){ Text("No hay participantes.",color=StudioMuted) }
-                        items(ops.participants.filter { p -> p.alias.contains(query,true) || p.id.contains(query,true) ||
-                            (ops.participants.indexOf(p)+1).toString().padStart(2,'0').contains(query) },key={it.id}) { person ->
-                            StudioCard(person.alias,"Número gratuito: "+(ops.participants.indexOf(person)+1).toString().padStart(2,'0')) {
-                                Text(when { person.retired -> "Retirado";person.id !in eligible -> "Excluido: ya ganó";person.id in confirmedWinners -> "Ya ganó · elegible";else -> "Elegible" },color=if(person.id in eligible) StudioTeal else StudioMuted)
-                                Text(ops.deliveries.count { it.participantId==person.id }.toString()+" entregas registradas",style=MaterialTheme.typography.bodySmall)
-                                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(onClick={editPerson=person},enabled=editable,modifier=Modifier.weight(1f).testTag("ops-edit-person-"+person.id)) { Text("Editar") }
-                                    OutlinedButton(onClick={retirePerson=person},enabled=editable,modifier=Modifier.weight(1f).testTag("ops-retire-person-"+person.id)) { Text(if(person.retired) "Reactivar" else "Retirar") }
-                                }
-                            }
+                        if(ops.participants.isNotEmpty() && filteredPeople.isEmpty()) item("no-people-match") { Text("No se encontraron participantes. Cambia el nombre o número de búsqueda.",color=StudioMuted) }
+                        items(filteredPeople,key={it.value.id}) { entry ->
+                            val person=entry.value
+                            ParticipantCard(person,entry.index+1,person.id in eligible,person.id in confirmedWinners,
+                                deliveryCounts[person.id] ?: 0,editable,{editPerson=person},{retirePerson=person})
                         }
                     }
                     OpsTab.DELIVERIES -> {
@@ -206,20 +213,8 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                         },key={it.roundId}) { r ->
                             val delivery=ops.deliveries.firstOrNull { it.roundId==r.roundId }
                             val participant=assigned[r.roundId]?.participantId ?: delivery?.participantId
-                            StudioCard(prizeOf(r) ?: r.label,"Ronda: "+r.roundId.take(12)) {
-                                Text(statusOf(r),color=StudioGold)
-                                assigned[r.roundId]?.let { w ->
-                                    if(w.ticket!=null) Text("Número: "+w.ticket.toString().padStart(2,'0'))
-                                    w.linkedRoundId?.let { linked -> Text("Vinculado a: "+linked.take(12),style=MaterialTheme.typography.bodySmall) }
-                                }
-                                if(r.status==RoundStatus.RECOVERED) Text("Presentación no confirmada; no adjudicable.")
-                                if(participant!=null && r.status==RoundStatus.REVEALED)
-                                    Text(ops.participants.firstOrNull { it.id==participant }?.alias ?: participant)
-                                if(editable && r.status==RoundStatus.REVEALED && participant==null)
-                                    Button(onClick={assignRound=r},modifier=Modifier.fillMaxWidth().testTag("ops-assign-"+r.roundId)) { Text("Registrar ganador") }
-                                if(editable && r in candidates && participant!=null)
-                                    OutlinedButton(onClick={deliveryRound=r},modifier=Modifier.fillMaxWidth()) { Text("Registrar entrega") }
-                            }
+                            WinnerCard(r,prizeOf(r) ?: r.label,statusOf(r),assigned[r.roundId],participant,
+                                ops.participants.firstOrNull { it.id==participant }?.alias,editable,r in candidates,{assignRound=r},{deliveryRound=r})
                         }
                         items(ops.deliveries.filter { d -> rounds.none { it.roundId==d.roundId } }.filter { d ->
                             (winnerFilter=="Todos" || winnerFilter=="Entregado") &&
@@ -254,8 +249,11 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                     }
                 }
             }
+            if(guideStep!=null) SetupNext(guideStep,ops.setupIssue(guideStep,settings.wheel),busy,guideNext,unsaved=modeDirty)
         }
     }
+    if(leaveModeDialog) ConfirmStudio("Descartar modalidad sin guardar","Se conservará la modalidad guardada. ¿Quieres salir de este paso?","Descartar",{leaveModeDialog=false},{leaveModeDialog=false;modeDraft=savedMode;back()})
+    if(batchDialog) ParticipantBatchDialog(ops,{batchDialog=false}) { batch -> batchDialog=false;command(batch) }
     if(modeDialog) DrawModeEditor(settings,ops,{modeDialog=false}) { rules ->
         modeDialog=false;command(EventCommand.SetDrawRules(rules))
     }
@@ -307,7 +305,7 @@ internal fun DrawMode.displayName(): String=when(this) {
     DrawMode.NUMBERS -> "Números gratuitos"
     DrawMode.MIXED -> "Mixta"
 }
-private fun DrawMode.description(): String=when(this) {
+internal fun DrawMode.description(): String=when(this) {
     DrawMode.PRIZES -> "Gira por un premio; el organizador puede registrar al ganador."
     DrawMode.PARTICIPANTS -> "Una casilla por participante. El nombre o alias se mostrará públicamente en el escenario."
     DrawMode.NUMBERS -> "Una casilla por número gratuito asignado; la identidad se conserva en administración."
