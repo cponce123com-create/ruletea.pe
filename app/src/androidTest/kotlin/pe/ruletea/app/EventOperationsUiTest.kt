@@ -102,4 +102,34 @@ class EventOperationsUiTest {
         compose.onNodeWithTag("setup-launch").assertIsEnabled().performClick()
         compose.runOnIdle { assertTrue(opened) }
     }
+    @Test fun batchDialogWaitsForDurableAcknowledgementAndRetainsListOnFailure() {
+        val settings=ShowStore.newEvent()
+        var ops by mutableStateOf(EventOperations(settings.id))
+        var busy by mutableStateOf(false)
+        var status by mutableStateOf("")
+        var revision by mutableStateOf(0L)
+        var open by mutableStateOf(true)
+        var attempt: EventCommand.RegisterBatch?=null
+        compose.setContent { StudioTheme {
+            if(open) ParticipantBatchDialog(ops,{open=false},{attempt=it;busy=true},busy,status,revision)
+        } }
+        compose.onNodeWithTag("batch-names").performTextInput("Ana\nLuis")
+        compose.onNodeWithTag("batch-names").performImeAction()
+        compose.onNodeWithTag("batch-confirm").performClick()
+        compose.onNodeWithTag("batch-confirm").performClick()
+        compose.onNodeWithTag("batch-saving").assertExists()
+        compose.onNodeWithTag("batch-confirm").assertIsNotEnabled()
+        compose.runOnIdle { status="No se confirmó el registro";busy=false;revision++ }
+        compose.onNodeWithTag("batch-failure").assertExists()
+        compose.onNodeWithText("1. Ana").assertExists()
+        compose.onNodeWithTag("batch-confirm").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            val batch=checkNotNull(attempt)
+            assertEquals(listOf("Ana","Luis"),batch.participants.map { it.alias })
+            ops=assertIsSaved(ops.apply(batch));status="Cambios guardados";busy=false;revision++
+        }
+        compose.onNodeWithTag("batch-confirm").assertDoesNotExist()
+        compose.runOnIdle { assertFalse(open);assertEquals(2,ops.participants.size) }
+    }
+    private fun assertIsSaved(result: OperationResult)= (result as OperationResult.Saved).value
 }

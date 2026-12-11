@@ -17,3 +17,6 @@ StageAssetsTest comprueba identidad de caché, límites y retención segura. Reg
 6. Medir arranque frío con Android Studio/Perfetto y documentar mediana/p95; usar FrameTimeline para jank (API compatible).
 7. Comparar con v0.10.1 en el mismo equipo y misma configuración.
 Metas: 60 FPS en dispositivo de referencia, p95 cercano al presupuesto de 16.7 ms a 60 Hz, sin crecimiento sostenido de memoria ni cierres en 100 rondas. No declaradas alcanzadas. Preparación de geometría del renderer, layout y Canvas todavía en main; medir antes de migrar a OpenGL.
+
+## v0.24.0 — gestor de registros
+EventOverview construye una proyección de participantes, tickets, obsequios/alias, ganadores y entregas una vez por cambio de operaciones/historial. Las búsquedas y filtros reutilizan índices en memoria; no se escanea toda la lista de participantes/entregas por cada resultado. Se conserva prioridad del archivo de ganadores y entregas antiguas. No hay mediciones comparativas físicas aún: ejecutar el protocolo anterior y buscar/filtrar eventos de 500 inscritos y 500 resultados/entregas.

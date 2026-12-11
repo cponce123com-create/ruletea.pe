@@ -87,3 +87,6 @@
 - Pruebas de accesibilidad y ciclo de vida, optimización del almacenamiento y auditoría integral.
 - El inventario gratuito ya existe. Quedan transporte remoto autenticado, respaldo integral y APK firmado con clave del propietario.
 No hay pagos ni apuestas. El registro local no es inviolable y no reemplaza auditoría independiente. El modo RECOVERED informa que la presentación pudo interrumpirse; no confirma que el público haya visto el resultado. No hay Chromecast nativo ni motor OpenGL.
+
+## v0.24.0 — optimización y auditoría (candidato)
+Fases 1–3 integradas en main. Optimización del gestor, confirmación de inscripción masiva y documentación de los gates de distribución. No se modifica motor de selección, cifrado ni permisos. Cierre sujeto a CI, pruebas físicas y firma del propietario. v1.0.0 requiere nueva revisión exacta de main y APK firmado, no se publica con clave debug.

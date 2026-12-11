@@ -24,22 +24,40 @@ import pe.ruletea.engine.*
 import java.util.UUID
 
 @Composable
-internal fun ParticipantBatchDialog(ops: EventOperations,close: ()->Unit,register: (EventCommand.RegisterBatch)->Unit) {
+internal fun ParticipantBatchDialog(ops: EventOperations,close: ()->Unit,register: (EventCommand.RegisterBatch)->Unit,
+    busy: Boolean=false,status: String="",operationRevision: Long=0) {
     var raw by remember { mutableStateOf("") }
     var reviewed by remember { mutableStateOf(false) }
     var allowDuplicates by remember { mutableStateOf(false) }
     var tooLong by remember { mutableStateOf(false) }
+    var submission by remember { mutableStateOf<Pair<Long,List<FreeParticipant>>?>(null) }
+    var failure by remember { mutableStateOf("") }
+    val pending=submission
+    val waiting=pending!=null || busy
+    val latestClose by rememberUpdatedState(close)
+    LaunchedEffect(pending,operationRevision,ops.participants,busy) {
+        val attempt=pending ?: return@LaunchedEffect
+        if(busy || operationRevision==attempt.first) return@LaunchedEffect
+        val stored=ops.participants.associateBy { it.id }
+        if(attempt.second.all { stored[it.id]==it }) latestClose()
+        else {
+            failure=status.ifBlank { "No se confirmó la inscripción. Revisa los registros antes de volver a intentar." }
+            submission=null
+        }
+    }
     val focus=LocalFocusManager.current
     val preview=remember(raw,ops.participants) { ParticipantBatch.preview(raw,ops.participants) }
-    AlertDialog(onDismissRequest=close,title={Text(if(reviewed) "Revisar participantes" else "Agregar varios participantes")},text={
+    AlertDialog(onDismissRequest={if(!waiting) close()},title={Text(if(reviewed) "Revisar participantes" else "Agregar varios participantes")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            if(waiting) { LinearProgressIndicator(Modifier.fillMaxWidth());Text("Confirmando la inscripción en el almacenamiento local.",modifier=Modifier.testTag("batch-saving").semantics { liveRegion=LiveRegionMode.Polite }) }
+            if(failure.isNotBlank()) Text(failure,color=MaterialTheme.colorScheme.error,modifier=Modifier.testTag("batch-failure").semantics { liveRegion=LiveRegionMode.Polite })
             if(!reviewed) {
                 Text("Pega un nombre por línea. Se asignarán números consecutivos sin cambiar los anteriores.")
                 OutlinedTextField(raw,{ value ->
                     tooLong=value.length>ParticipantBatch.MAX_TEXT
                     if(!tooLong) raw=value
-                    allowDuplicates=false
-                },modifier=Modifier.fillMaxWidth().testTag("batch-names"),label={Text("Nombres")},minLines=4,maxLines=7,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done))
+                    allowDuplicates=false;failure=""
+                },enabled=!waiting,modifier=Modifier.fillMaxWidth().testTag("batch-names"),label={Text("Nombres")},minLines=4,maxLines=7,keyboardOptions=KeyboardOptions(imeAction=ImeAction.Done))
                 if(tooLong) Text("El texto es demasiado largo. Divide la lista en grupos.",color=StudioGold)
             }
             Text(preview.rows.size.toString()+" nombres · "+preview.remaining+" espacios disponibles",
@@ -56,9 +74,9 @@ internal fun ParticipantBatchDialog(ops: EventOperations,close: ()->Unit,registe
                         }
                     }
                 }
-                if(preview.duplicates>0) Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(allowDuplicates,role=Role.Checkbox,onValueChange={allowDuplicates=it}).testTag("batch-allow-duplicates"),
+                if(preview.duplicates>0) Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(allowDuplicates,enabled=!waiting,role=Role.Checkbox,onValueChange={allowDuplicates=it}).testTag("batch-allow-duplicates"),
                     verticalAlignment=Alignment.CenterVertically) {
-                    Checkbox(allowDuplicates,onCheckedChange=null)
+                    Checkbox(allowDuplicates,onCheckedChange=null,enabled=!waiting)
                     Text("Confirmo que deseo registrar también los nombres repetidos.",Modifier.weight(1f))
                 }
             }
@@ -66,10 +84,14 @@ internal fun ParticipantBatchDialog(ops: EventOperations,close: ()->Unit,registe
     },confirmButton={
         TextButton(onClick={
             if(!reviewed) {focus.clearFocus();reviewed=true}
-            else register(EventCommand.RegisterBatch(preview.rows.map { FreeParticipant(UUID.randomUUID().toString(),it.alias) }))
-        },enabled=if(reviewed) preview.canRegister(allowDuplicates) else !tooLong && preview.rows.isNotEmpty() && !preview.tooLarge,
+            else if(!waiting && preview.canRegister(allowDuplicates)) {
+                val list=preview.rows.map { FreeParticipant(UUID.randomUUID().toString(),it.alias) }
+                failure="";submission=operationRevision to list
+                register(EventCommand.RegisterBatch(list))
+            }
+        },enabled=!waiting && (if(reviewed) preview.canRegister(allowDuplicates) else !tooLong && preview.rows.isNotEmpty() && !preview.tooLarge),
             modifier=Modifier.heightIn(min=48.dp).testTag("batch-confirm")) { Text(if(reviewed) "Registrar lista" else "Revisar participantes") }
     },dismissButton={
-        TextButton(onClick={if(reviewed) {reviewed=false;allowDuplicates=false} else close()},modifier=Modifier.heightIn(min=48.dp)) { Text(if(reviewed) "Editar lista" else "Cancelar") }
+        TextButton(onClick={if(reviewed) {reviewed=false;allowDuplicates=false;failure=""} else close()},enabled=!waiting,modifier=Modifier.heightIn(min=48.dp)) { Text(if(reviewed) "Editar lista" else "Cancelar") }
     })
 }
