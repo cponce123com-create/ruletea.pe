@@ -1,11 +1,11 @@
 # Pantalla web en vivo
 
-Android conserva el sorteo, la confirmación y el inventario. Esta pantalla es una proyección temporal de solo lectura: recibe el título, texto y color de cada casilla, ángulo, estado y resultado confirmado. Los nombres de participantes incluidos en las casillas son visibles a quien tenga el enlace. No se transmiten PIN, historial ni datos de entrega. La información pasa por el servicio configurado; el enlace es un secreto compartible y debe tratarse como privado.
+Android conserva el sorteo, la confirmación y el inventario. Esta pantalla es una proyección temporal de solo lectura: recibe el título, texto y color de cada casilla, ángulo, modalidad, premio fijo cuando corresponda, estado y resultado confirmado. Los nombres de participantes incluidos en las casillas son visibles a quien tenga el enlace. No se transmiten PIN, historial ni datos de entrega. La información pasa por el servicio configurado; el enlace es un secreto compartible y debe tratarse como privado.
 
 ## Cómo usar
 
 1. Desplegar este repositorio como Web Service en Render utilizando `render.yaml`. Asegurarse de que la rama desplegada incluya este cambio. El servicio sirve tanto la página como la API bajo el mismo dominio HTTPS.
-2. En Android guardar el evento, entrar al escenario, abrir **Controles del evento → Pantalla web en vivo** e introducir la dirección `https://...onrender.com` del servicio propio.
+2. En Android guardar el evento, entrar al escenario, abrir **Controles del evento → Pantalla web en vivo** e usar la dirección prellenada o introducir la dirección `https://...onrender.com` de otro servicio.
 3. Iniciar la sesión, copiar el enlace y abrirlo en la pantalla de proyección. Girar y gestionar los ganadores desde Android.
 4. Para finalizar, abrir de nuevo los controles y pulsar **Finalizar sesión**. La app deja de publicar cuando pierde primer plano o el acceso administrativo.
 
@@ -22,4 +22,4 @@ El enlace contiene dos secretos de lectura en el fragmento y no se envía al ser
 
 ## Verificación
 
-`node --test web/model.test.mjs live/server.test.mjs`. Además ejecutar los controles Android del repositorio y probar en dos dispositivos reales: vinculación, varias modalidades y 50–60 casillas, confirmación/fallo de almacenamiento, bloqueo y retorno, rotación de pantalla, reconexión, vencimiento, reinicio del servidor y cierre de sesión. Los tests automatizados no sustituyen esa prueba integral.
+`node --test web/model.test.mjs web/live-client.test.mjs live/server.test.mjs`. Además ejecutar los controles Android del repositorio y probar en dos dispositivos reales: vinculación, varias modalidades y 50–60 casillas, confirmación/fallo de almacenamiento, bloqueo y retorno, rotación de pantalla, reconexión, vencimiento, reinicio del servidor y cierre de sesión. Los tests automatizados no sustituyen esa prueba integral.

@@ -1,3 +1,4 @@
+import { readLiveSession, liveMessage } from './live-client.mjs';
 import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation } from './model.mjs';
 const $ = id => document.getElementById(id);
 const file = $('config'), select = $('event'), canvas = $('wheel'), context = canvas.getContext('2d'), spin = $('spin');
@@ -65,17 +66,18 @@ if (liveId && liveKey && /^[A-Za-z0-9_-]{43}$/.test(liveId) && /^[A-Za-z0-9_-]{4
   spin.hidden = true; let lastShape = '', lastSequence = 0;
   async function pollLive() {
     try {
-      const response = await fetch(`/api/sessions/${liveId}`, {headers:{Authorization:`Bearer ${liveKey}`},cache:'no-store',redirect:'error'});
-      if (!response.ok) throw Error('La sesión terminó o caducó. Solicita un nuevo enlace.');
-      const data = await response.json(), snapshot = data.snapshot;
-      if (!snapshot) { $('result').textContent = 'Esperando a la app…'; }
+      const data = await readLiveSession(liveId, liveKey), snapshot = data.snapshot;
+      if (data.closed) { $('result').textContent = liveMessage(data, []); return; }
+      if (!snapshot) { $('result').textContent = liveMessage(data, []); }
       else if (snapshot.sequence >= lastSequence) {
         const eventsFromPhone = parseConfiguration(JSON.stringify({format:'ruletea-events',version:1,events:[{title:snapshot.title,seconds:10,segments:snapshot.segments}]}));
         const shape = JSON.stringify(eventsFromPhone[0]);
         if (shape !== lastShape) { events = eventsFromPhone; chooseEvent(0); spin.hidden = true; lastShape = shape; }
         lastSequence = snapshot.sequence;
         rotation = snapshot.angle % 360; draw();
-        $('result').textContent = data.ageMs > 2500 ? 'Conexión interrumpida. Esperando a la app…' : snapshot.confirming ? 'Confirmando registro…' : snapshot.selected !== null ? `¡Resultado: ${active.segments[snapshot.selected]?.label ?? ''}!` : snapshot.running ? 'Girando…' : 'Lista para girar';
+        $('live-mode').hidden = !snapshot.mode; $('live-mode').textContent = snapshot.mode || '';
+        $('live-prize').hidden = !snapshot.fixedPrize; $('live-prize').textContent = snapshot.fixedPrize ? `Premio: ${snapshot.fixedPrize}` : '';
+        $('result').textContent = liveMessage(data, active.segments.map(item => item.label));
       }
     } catch (error) { $('result').textContent = 'Sin conexión. Comprueba la red o solicita un nuevo enlace.'; }
     setTimeout(pollLive, 500);

@@ -19,7 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Test web configuration and selection
-        run: node --test web/model.test.mjs live/server.test.mjs
+        run: node --test web/model.test.mjs web/live-client.test.mjs live/server.test.mjs
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
