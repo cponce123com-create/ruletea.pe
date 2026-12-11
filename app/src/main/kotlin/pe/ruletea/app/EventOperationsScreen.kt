@@ -18,12 +18,12 @@ import androidx.compose.ui.unit.dp
 import pe.ruletea.engine.*
 import java.util.UUID
 
-private enum class OpsTab(val title: String) { GIFTS("Obsequios"), PEOPLE("Participantes"), DELIVERIES("Entregas"), WINNERS("Ganadores"), BRAND("Marca y cierre"), MODE("Modalidad") }
+internal enum class OpsTab(val title: String) { MODE("Modalidad"), GIFTS("Obsequios"), PEOPLE("Participantes"), WINNERS("Ganadores"), DELIVERIES("Entregas"), BRAND("Marca y cierre") }
 
 @Composable
 internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,history: List<ResultEntry>,
-    busy: Boolean,status: String,command: (EventCommand)->Unit,pickPhoto: (String?)->Unit,export: ()->Unit,back: ()->Unit) {
-    var tab by remember(ops.eventId) { mutableStateOf(OpsTab.GIFTS) }
+    busy: Boolean,status: String,command: (EventCommand)->Unit,pickPhoto: (String?)->Unit,export: ()->Unit,back: ()->Unit,initialTab: OpsTab=OpsTab.GIFTS) {
+    var tab by remember(ops.eventId,initialTab) { mutableStateOf(initialTab) }
     var addGift by remember { mutableStateOf(false) }
     var addPerson by remember { mutableStateOf(false) }
     var quantityGift by remember { mutableStateOf<EventGift?>(null) }
@@ -57,8 +57,8 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
             }
             Column(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("Gestión de evento",style=MaterialTheme.typography.headlineSmall)
-                Text(settings.wheel.title,style=MaterialTheme.typography.titleMedium,color=StudioMuted)
-                StudioStatus(if(ops.closed) "EVENTO CERRADO" else "EVENTO GRATUITO",warning=ops.closed)
+                Text(settings.wheel.title,style=MaterialTheme.typography.titleMedium,color=StudioMuted,maxLines=2)
+                Text(ops.drawRules.mode.displayName()+" · "+if(ops.closed) "Cerrado" else "Abierto",style=MaterialTheme.typography.labelMedium,color=if(ops.closed) StudioGold else StudioTeal)
                 Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     OpsTab.entries.chunked(2).forEach { group ->
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -71,9 +71,9 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                 if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if(status.isNotBlank()) Text(status,style=MaterialTheme.typography.bodySmall,color=StudioGold,modifier=Modifier.testTag("ops-status"))
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("ops-list"),state=listState,contentPadding=PaddingValues(16.dp),
+            LazyColumn(Modifier.weight(1f).widthIn(max=760.dp).fillMaxWidth().align(Alignment.CenterHorizontally).testTag("ops-list"),state=listState,contentPadding=PaddingValues(16.dp),
                 verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                item("metrics") {
+                if(tab==OpsTab.MODE || tab==OpsTab.WINNERS) item("metrics") {
                     StudioCard("Resumen del evento") {
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             StudioMetric(ops.gifts.sumOf { ops.available(it) }.toString(),"Disponibles",Modifier.weight(1f))
@@ -94,7 +94,8 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                                 ops.drawRules.fixedPrize?.let { Text("Premio establecido: "+it,color=StudioGold) }
                                 Text("Participantes: "+ops.participants.size+" / "+participantLimit)
                                 if(ops.awaitingMixedPrize()!=null) Text("Hay un participante seleccionado. Completa el giro del premio antes de cambiar de modalidad.",color=StudioGold)
-                                if(ops.drawPlan(settings.wheel)==null && !ops.closed) Text("No hay una ronda disponible. Revisa los participantes, el premio y el límite de resultados.",color=StudioMuted)
+                                studioDrawBlock(ops,settings.wheel)?.let { reason -> Text(reason,color=StudioGold) }
+                                if(!ops.closed && ops.drawRules.mode!=DrawMode.PRIZES && ops.participants.size<2) OutlinedButton(onClick={tab=OpsTab.PEOPLE},modifier=Modifier.fillMaxWidth().testTag("ops-mode-people")) { Text("Registrar participantes") }
                                 Button(onClick={modeDialog=true},enabled=editable && ops.awaitingMixedPrize()==null,
                                     modifier=Modifier.fillMaxWidth().testTag("ops-change-mode")) { Text("Cambiar modalidad") }
                             }
@@ -217,7 +218,7 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                     }
                     OpsTab.BRAND -> {
                         item("branding") {
-                            StudioCard("Identidad pública","Solo estos campos se muestran en el escenario; los alias y el catálogo permanecen en administración.") {
+                            StudioCard("Identidad pública","Configura el organizador y los mensajes públicos. En modo participantes, los alias también se muestran en la rueda.") {
                                 if(ops.branding.logoId!=null) AssetThumbnail(ops.branding.logoId,Modifier.fillMaxWidth().height(84.dp))
                                 Text(ops.branding.organizer.ifBlank { "Sin organizador" },style=MaterialTheme.typography.titleMedium)
                                 if(ops.branding.sponsor.isNotBlank()) Text("Patrocina: "+ops.branding.sponsor)
@@ -230,7 +231,7 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                         item("report") {
                             StudioCard("Reporte y cierre","Reporte CSV de stock, entregas, códigos de participantes y estado del evento. No exporta alias ni fotografías.") {
                                 OutlinedButton(onClick=export,enabled=!busy,modifier=Modifier.fillMaxWidth().testTag("ops-report")){ Text("Exportar reporte CSV") }
-                                Button(onClick={closeDialog=true},enabled=editable,modifier=Modifier.fillMaxWidth().testTag("ops-close")){ Text("Cerrar evento") }
+                                Button(onClick={closeDialog=true},enabled=editable && ops.awaitingMixedPrize()==null,modifier=Modifier.fillMaxWidth().testTag("ops-close")){ Text("Cerrar evento") }
                                 Text(if(ops.closed) "El evento permanece disponible para consulta y exportación." else "El cierre bloquea nuevas rondas y operaciones. Completa las entregas antes de cerrar.",
                                     style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
@@ -270,7 +271,7 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
         dismissButton={TextButton(onClick={closeDialog=false}){Text("Cancelar")}})
 }
 
-private fun DrawMode.displayName(): String=when(this) {
+internal fun DrawMode.displayName(): String=when(this) {
     DrawMode.PRIZES -> "Premios"
     DrawMode.PARTICIPANTS -> "Participantes"
     DrawMode.NUMBERS -> "Números gratuitos"

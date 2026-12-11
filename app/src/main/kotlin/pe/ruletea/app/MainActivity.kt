@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
             val state by studio.state.collectAsState()
             var stage by remember { mutableStateOf(false) }
             var managing by remember { mutableStateOf(false) }
+            var managerTab by remember { mutableStateOf(OpsTab.GIFTS) }
             var remoteMode by remember { mutableStateOf(false) }
             val library=state.library
             val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveExport(it) }
@@ -120,7 +121,7 @@ class MainActivity : ComponentActivity() {
                             unlocked=false
                             try { eventReport.launch("ruletea-reporte-evento.csv") } catch(_: Exception) { studio.receiveEventReport(null) }
                         }
-                    },{managing=false})
+                    },{managing=false},initialTab=managerTab)
                     else AdminScreen(library,state.history,studio.pins,{studio.save(it)}, {studio.save(it,openAfter=true)}, {unlocked=false}, {data ->
                         studio.prepareExport(data)
                         try { exporter.launch("ruletea-historial.csv") } catch(_: Exception) { studio.receiveExport(null) }
@@ -138,7 +139,7 @@ class MainActivity : ComponentActivity() {
                                     else backupWriter.launch("ruletea-eventos.json")
                                 } catch(_: Exception) { studio.cancelBackup() }
                             }
-                        },manage={managing=true},eventClosed=state.operations?.closed==true,operationsExist=state.operations?.hasData==true,
+                        },manage={managerTab=OpsTab.GIFTS;managing=true},eventClosed=state.operations?.closed==true,operationsExist=state.operations?.hasData==true,
                         secureBackup={restore,password ->
                             if(studio.prepareSecureBackup(restore,password)) {
                                 unlocked=false
@@ -147,7 +148,7 @@ class MainActivity : ComponentActivity() {
                                     else secureWriter.launch("ruletea-evento.rtb")
                                 } catch(_: Exception) { studio.receiveSecureBackup(null) }
                             }
-                        },remoteClient={remoteMode=true})
+                        },remoteClient={remoteMode=true},operations=state.operations,openManager={tab -> managerTab=tab;managing=true})
                 }
             }
         }
