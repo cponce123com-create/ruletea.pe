@@ -1,5 +1,5 @@
-import { readLiveSession, liveMessage } from './live-client.mjs';
-import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel } from './model.mjs';
+import { readLiveSession, liveMessage, liveBrakeZoom } from './live-client.mjs';
+import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments } from './model.mjs';
 const $ = id => document.getElementById(id);
 const file = $('config'), select = $('event'), canvas = $('wheel'), context = canvas.getContext('2d'), spin = $('spin');
 let events = [], active = null, rotation = 0, spinning = false;
@@ -11,7 +11,7 @@ function draw() {
     const start = -Math.PI / 2 + i * step;
     c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, r - 5, start, start + step); c.closePath(); c.fillStyle = item.color; c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke();
     if (active) {
-      c.save(); c.rotate(start + step / 2); c.textAlign = 'right'; c.textBaseline = 'middle'; c.font = `bold ${items.length > 36 ? 15 : items.length > 20 ? 19 : 25}px system-ui`;
+      c.save(); c.rotate(start + step / 2); c.textAlign = 'right'; c.textBaseline = 'middle'; c.font = `bold ${items.length > 36 ? 19 : items.length > 20 ? 25 : items.length > 10 ? 32 : 42}px system-ui`;
       const rgb = parseInt(item.color.slice(1), 16), luminance = .299 * (rgb >> 16) + .587 * ((rgb >> 8) & 255) + .114 * (rgb & 255);
       c.fillStyle = luminance > 150 ? '#141120' : '#ffffff';
       const text = items.length > 20 ? String(i + 1) : item.label;
@@ -24,7 +24,8 @@ function chooseEvent(index) {
   const list = $('legend'); list.replaceChildren();
   active.segments.forEach((item, i) => { const li = document.createElement('li'), number = document.createElement('span'), dot = document.createElement('span'), label = document.createElement('span'); number.className = 'legend-index'; number.textContent = String(i + 1).padStart(2, '0'); dot.className = 'dot'; dot.style.backgroundColor = item.color; label.textContent = item.label; li.append(number, dot, label); list.append(li); });
   $('live-legend-list').replaceChildren(...Array.from(list.children, item => item.cloneNode(true)));
-  spin.disabled = false; draw();
+  $('wheel-space').classList.remove('zoom');
+  spin.disabled = false; $('shuffle').disabled = false; draw();
 }
 $('pair-form').addEventListener('submit', async event => {
   event.preventDefault(); const code=$('pair-code').value.trim();
@@ -60,19 +61,30 @@ file.addEventListener('change', async () => {
   finally { file.value = ''; }
 });
 select.addEventListener('change', () => { if (!spinning) chooseEvent(Number(select.value)); });
+$('shuffle').addEventListener('click', () => {
+  if (!active || spinning) return;
+  try {
+    const shuffled = shuffleSegments(active.segments);
+    const selected = Number(select.value) || 0;
+    events[selected] = {...active, segments: shuffled};
+    chooseEvent(selected); $('result').textContent = 'Casillas mezcladas. Todo listo para girar.'; $('error').textContent = '';
+  } catch (error) { $('error').textContent = error.message; }
+});
 spin.addEventListener('click', () => {
   if (!active || spinning) return;
   let winner;
   try { winner = randomIndex(active.segments.length); } catch (error) { $('error').textContent = error.message; return; }
-  spinning = true; spin.disabled = true; select.disabled = true; file.disabled = true; $('error').textContent = ''; $('result').textContent = 'Girando…';
+  $('wheel-space').classList.remove('zoom');
+  spinning = true; spin.disabled = true; $('shuffle').disabled = true; select.disabled = true; file.disabled = true; $('error').textContent = ''; $('result').textContent = 'Girando…';
   const start = rotation, end = targetRotation(rotation, active.segments.length, winner), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = reduced ? 0 : active.seconds * 1000; let first;
+  const duration = reduced ? 0 : 15000; let first;
   function animate(now) {
     if (first === undefined) first = now;
     const t = duration ? Math.min(1, (now - first) / duration) : 1;
+    if (t >= .75 && t < 1 && !reduced && $('zoom-enabled').checked) $('wheel-space').classList.add('zoom');
     rotation = start + (end - start) * (1 - Math.pow(1 - t, 4)); draw();
     if (t < 1) requestAnimationFrame(animate);
-    else { rotation = end % 360; draw(); $('result').textContent = `¡Resultado: ${active.segments[winner].label}!`; spinning = false; spin.disabled = false; select.disabled = false; file.disabled = false; }
+    else { rotation = end % 360; draw(); $('result').textContent = `¡Resultado: ${active.segments[winner].label}!`; spinning = false; spin.disabled = false; $('shuffle').disabled = false; select.disabled = false; file.disabled = false; }
   }
   requestAnimationFrame(animate);
 });
@@ -87,7 +99,7 @@ if (liveId && liveKey && /^[A-Za-z0-9_-]{43}$/.test(liveId) && /^[A-Za-z0-9_-]{4
   document.querySelector('.workspace').classList.add('live-workspace');
   document.querySelector('.notice').replaceChildren();
   const note = document.createElement('span'); note.textContent = 'Pantalla en vivo: la app controla la ruleta y confirma el resultado.'; document.querySelector('.notice').append(note);
-  spin.hidden = true; $('live-legend').hidden = false; let lastShape = '', lastSequence = 0;
+  spin.hidden = true; $('standalone-controls').hidden = true; $('fairness-note').hidden = true; $('live-legend').hidden = false; let lastShape = '', lastSequence = 0;
   async function pollLive() {
     try {
       const data = await readLiveSession(liveId, liveKey), snapshot = data.snapshot;
@@ -98,6 +110,9 @@ if (liveId && liveKey && /^[A-Za-z0-9_-]{43}$/.test(liveId) && /^[A-Za-z0-9_-]{4
         const shape = JSON.stringify(eventsFromPhone[0]);
         if (shape !== lastShape) { events = eventsFromPhone; chooseEvent(0); spin.hidden = true; lastShape = shape; }
         lastSequence = snapshot.sequence;
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (liveBrakeZoom(snapshot,reduced)) $('wheel-space').classList.add('zoom');
+        else if (snapshot.selected === null && !snapshot.confirming) $('wheel-space').classList.remove('zoom');
         rotation = snapshot.angle % 360; draw();
         $('live-mode').hidden = !snapshot.mode; $('live-mode').textContent = snapshot.mode || '';
         $('live-prize').hidden = !snapshot.fixedPrize; $('live-prize').textContent = snapshot.fixedPrize ? `Premio: ${snapshot.fixedPrize}` : '';

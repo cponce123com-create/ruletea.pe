@@ -32,5 +32,16 @@ export function simpleWheel(title, lines, prize) {
   if(labels.length<2 || labels.length>60) throw Error('Escribe entre 2 y 60 opciones, una por línea.');
   if(labels.some(label=>label.length>40 || /[\u0000-\u001f\u007f]/.test(label))) throw Error('Cada opción debe tener hasta 40 caracteres y no contener caracteres de control.');
   const colors=['#e97062','#ebad51','#6fc49c','#5885d8','#aa77c5','#e382ad'];
-  return {title:name,seconds:6,prize:prize.trim(),segments:labels.map((label,i)=>({label,color:colors[i%colors.length]}))};
+  return {title:name,seconds:15,prize:prize.trim(),segments:labels.map((label,i)=>({label,color:colors[i%colors.length]}))};
+}
+
+/** Fisher–Yates; each position uses the same cryptographically strong sampler as a draw. */
+export function shuffleSegments(segments, cryptoSource = globalThis.crypto) {
+  if (!Array.isArray(segments) || !integer(segments.length, 2, 60)) throw Error('La ruleta debe tener entre 2 y 60 casillas.');
+  const shuffled = segments.slice();
+  for (let i=shuffled.length-1; i>0; i--) {
+    const j = randomIndex(i+1, cryptoSource);
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
 }
