@@ -412,7 +412,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 panel(Modifier.weight(1.05f).fillMaxWidth())
             }
         }
-        if(settings.effects && !settings.reducedMotion && phase==ShowPhase.CELEBRATION) StageConfetti(theme,{phaseProgress})
+        if(settings.effects && !settings.reducedMotion && phase==ShowPhase.CELEBRATION && result!=null) StageCelebration(settings,{phaseProgress})
     }
 }
 
@@ -529,19 +529,6 @@ private fun ResultPresentation(settings: ShowSettings, result: String, imageId: 
                 }
             }
             Text(result,style=if(compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,color=accent,textAlign=TextAlign.Center,maxLines=4,overflow=TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun StageConfetti(theme: StageTheme, progress: ()->Float) {
-    Canvas(Modifier.fillMaxSize()) {
-        val p=progress().coerceIn(0f,1f)
-        repeat(48) { i ->
-            val x=size.width*((i*43%97)/97f)
-            val y=size.height*((p*(1.2f+(i%7)*0.1f)+(i*19%100)/100f)%1f)
-            val color=Color(theme.colors[i%theme.colors.size]).copy(alpha=(1f-p)*0.65f)
-            drawLine(color,Offset(x,y),Offset(x+6f,y+10f),strokeWidth=4f)
         }
     }
 }
