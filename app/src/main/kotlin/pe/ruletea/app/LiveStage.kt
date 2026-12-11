@@ -43,6 +43,14 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.*
 
+private fun DrawKind.stageLabel(): String=when(this) {
+    DrawKind.PRIZE -> "RULETA DE PREMIOS"
+    DrawKind.PARTICIPANT -> "RULETA DE PARTICIPANTES"
+    DrawKind.NUMBER -> "RULETA NUMÉRICA"
+    DrawKind.MIXED_PERSON -> "MIXTA · 1 DE 2 · PARTICIPANTE"
+    DrawKind.MIXED_PRIZE -> "MIXTA · 2 DE 2 · PREMIO"
+}
+
 private fun ShowPhase.caption(): String=when(this) {
     ShowPhase.INTRO -> "PRESENTACIÓN"
     ShowPhase.LAUNCH -> "INICIO DEL GIRO"
@@ -56,7 +64,13 @@ private fun ShowPhase.caption(): String=when(this) {
 @Composable
 internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: suspend (ResultEntry)->Boolean, finish: suspend (String)->Boolean, exit: ()->Unit, branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding(),allowRemote: Boolean=false,people: List<FreeParticipant> = emptyList(),
     beginFor: (suspend (ResultEntry,FreeParticipant?)->Boolean)?=null,assignWinner: ((EventCommand.AssignWinner)->Unit)?=null,operations: EventOperations?=null,operationsBusy: Boolean=false,operationsStatus: String="") {
-    val config=settings.wheel
+    val nextPlan=remember(operations,settings.wheel) {
+        (operations ?: EventOperations(settings.id)).drawPlan(settings.wheel)
+    }
+    val latestPlan by rememberUpdatedState(nextPlan)
+    var displayPlan by remember(settings.id) { mutableStateOf(nextPlan) }
+    val stageSettings=settings.copy(wheel=displayPlan?.wheel ?: settings.wheel)
+    val config=stageSettings.wheel
     val theme=settings.theme
     val context=LocalContext.current
     val latestBegin by rememberUpdatedState(begin)
@@ -136,29 +150,38 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     val spinning=phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE
     var external by remember { mutableStateOf<ExternalStageController?>(null) }
     var externalConnected by remember { mutableStateOf(false) }
-    DisposableEffect(context,settings) {
-        val controller=if(settings.externalDisplay) runCatching { ExternalStageController(context,settings,branding){ externalConnected=it } }.getOrNull() else null
+    DisposableEffect(context,stageSettings) {
+        val controller=if(settings.externalDisplay) runCatching { ExternalStageController(context,stageSettings,branding){ externalConnected=it } }.getOrNull() else null
         external=controller
         onDispose { controller?.close();external=null }
     }
     LaunchedEffect(external) {
         val controller=external ?: return@LaunchedEffect
         snapshotFlow {
-            ExternalFrame(angle,if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE,if(running || selectedIndex!=null) phase.ordinal else -1)
+            ExternalFrame(angle,if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE,if(running || selectedIndex!=null) phase.ordinal else -1,
+                displayPlan?.kind?.stageLabel() ?: "RULETA",displayPlan?.fixedPrize)
         }.collect { controller.update(it) }
     }
     LaunchedEffect(round) {
         if(round==0) return@LaunchedEffect
         try {
+            val plan=displayPlan
+            if(plan==null || plan!=latestPlan) {
+                storageError="La configuración cambió. Vuelve al administrador."
+                return@LaunchedEffect
+            }
             val id=UUID.randomUUID().toString()
             currentRoundId=id
-            val prepared=prepare.execute(config,settings.id,id,System.currentTimeMillis())
+            val prepared=prepare.execute(plan.wheel,settings.id,id,System.currentTimeMillis())
             val selected=prepared.selectedIndex
+            // The rendered name is never written into the unencrypted journal.
+            val record=prepared.record.copy(label=plan.options[selected].recordLabel)
             storageError=null
             selectedIndex=null
             countdown=0
             phase=ShowPhase.INTRO
-            val saved=latestBeginFor?.invoke(prepared.record,roundPerson) ?: latestBegin(prepared.record)
+            val saved=latestBeginFor?.invoke(record,if(plan.automatic) null else roundPerson)
+                ?: if(plan.automatic) false else latestBegin(record)
             if(!saved) {
                 storageError="No se pudo guardar la ronda. Vuelve al administrador."
                 phase=ShowPhase.COMPLETE
@@ -239,7 +262,18 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
         roundPerson=nextPerson;nextPerson=null;currentRoundId=null
         selectedIndex=null;phase=ShowPhase.INTRO;countdown=0;phaseProgress=0f;running=true;round++
     }
-    fun refreshReady() { controls.hostReady(wheelReady && storageError==null && latestForeground() && !choosePerson && !chooseWinner && !latestOperationsBusy && (latestOperations?.winners?.size ?: 0)<EventOperations.WINNER_LIMIT) }
+    fun refreshReady() {
+        controls.hostReady(wheelReady && storageError==null && latestForeground() && !choosePerson && !chooseWinner &&
+            !latestOperationsBusy && latestPlan!=null && latestPlan==displayPlan)
+    }
+    fun prepareNextWheel() {
+        if(running || !latestForeground() || !remoteAllowed || latestOperationsBusy) return
+        val plan=latestPlan ?: return
+        if(plan==displayPlan) return
+        selectedIndex=null;currentRoundId=null;nextPerson=null;roundPerson=null
+        phase=ShowPhase.COMPLETE;countdown=0;phaseProgress=0f;angle=0f
+        wheelReady=false;displayPlan=plan
+    }
     fun releaseRemote() {
         controls.hostReleaseRemote()
         remoteMuted=false;remotePaused=false
@@ -332,11 +366,13 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
             val compact=maxHeight<340.dp
             val wheel: @Composable (Modifier)->Unit = { modifier ->
                 Box(modifier,contentAlignment=Alignment.Center) {
-                    WheelArtwork(settings,{angle},{spinning},Modifier.fillMaxSize(),{selectedIndex},onReady={wheelReady=it})
+                    key(displayPlan) {
+                        WheelArtwork(stageSettings,{angle},{spinning},Modifier.fillMaxSize(),{selectedIndex},onReady={wheelReady=it})
+                    }
                 }
             }
             val panel: @Composable (Modifier)->Unit = { modifier ->
-                StagePanel(settings,phaseText,phase,running,countdown,result,selectedIndex?.let { config.segments[it].imageId },
+                StagePanel(stageSettings,phaseText,phase,running,countdown,result,selectedIndex?.let { config.segments[it].imageId },
                     compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f},
                     storageError,wheelReady,externalConnected,narrationReady,
                     {
@@ -345,12 +381,25 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                     },exit,modifier,branding,remotePaused,
                     if(allowRemote && inForeground && (!running || host!=null)) ({ remoteDialog=true }) else null,
                     if(host!=null) (if(linkState==RemoteLinkState.CONNECTED) "Mando: conectado" else "Mando: emparejando") else null,
-                    if(beginFor!=null && allowRemote && inForeground) ({ choosePerson=true }) else null,
+                    if(beginFor!=null && allowRemote && inForeground && displayPlan?.kind==DrawKind.PRIZE) ({ choosePerson=true }) else null,
                     if(allowRemote && inForeground) nextPerson?.alias else null,{nextPerson=null},
                     if(assignWinner!=null && allowRemote && inForeground && result!=null && savedWinner?.round?.status==RoundStatus.REVEALED && savedWinner.participantId==null) ({chooseWinner=true}) else null,
                     if(allowRemote && inForeground) people.firstOrNull { it.id==savedWinner?.participantId }?.alias else null,
                     operationsBusy,if(allowRemote && inForeground) operationsStatus else "",
-                    (operations?.winners?.size ?: 0)>=EventOperations.WINNER_LIMIT)
+                    (operations?.winners?.size ?: 0)>=EventOperations.WINNER_LIMIT,
+                    modeLabel=displayPlan?.kind?.stageLabel() ?: "RULETA",
+                    prizeNote=displayPlan?.fixedPrize,
+                    nextStep=if(allowRemote && inForeground && nextPlan!=null && nextPlan!=displayPlan && storageError==null)
+                        ({ prepareNextWheel() }) else null,
+                    nextStepLabel=if(nextPlan?.kind==DrawKind.MIXED_PRIZE) "Preparar giro del premio" else "Preparar siguiente rueda",
+                    startBlocked=nextPlan==null || nextPlan!=displayPlan || !inForeground,
+                    blockedReason=if(nextPlan==null && storageError==null && !running)
+                        "No hay una ronda disponible. Revisa participantes, premio y límite en el administrador." else null,
+                    startLabel=when(displayPlan?.kind) {
+                        DrawKind.MIXED_PERSON -> "Girar por participante"
+                        DrawKind.MIXED_PRIZE -> "Girar por premio"
+                        else -> "Girar ruleta"
+                    })
             }
             if(wide) Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                 wheel(Modifier.weight(1.52f).fillMaxHeight())
@@ -370,7 +419,9 @@ internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhas
     externalConnected: Boolean,narrationReady: Boolean,start: ()->Unit,exit: ()->Unit,modifier: Modifier=Modifier,branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding(),
     startsPaused: Boolean=false,openRemote: (()->Unit)?=null,remoteLabel: String?=null,
     choosePerson: (()->Unit)?=null,nextAlias: String?=null,clearPerson: ()->Unit={},
-    chooseWinner: (()->Unit)?=null,winnerAlias: String?=null,operationsBusy: Boolean=false,operationsStatus: String="",archiveFull: Boolean=false) {
+    chooseWinner: (()->Unit)?=null,winnerAlias: String?=null,operationsBusy: Boolean=false,operationsStatus: String="",archiveFull: Boolean=false,
+    modeLabel: String="RULETA DE PREMIOS",prizeNote: String?=null,nextStep: (()->Unit)?=null,
+    nextStepLabel: String="Preparar siguiente rueda",startBlocked: Boolean=false,blockedReason: String?=null,startLabel: String="Girar ruleta") {
     val accent=Color(settings.theme.accent)
     val text=Color(0xFFF4F5F7)
     Surface(modifier,shape=RoundedCornerShape(20.dp),color=Color(0xD90C1119),border=BorderStroke(1.dp,accent.copy(alpha=.25f))) {
@@ -386,7 +437,8 @@ internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhas
                 if(branding.sponsor.isNotBlank()) Text("Patrocina: "+branding.sponsor,color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
                 Text(settings.wheel.title,color=text,style=if(compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,modifier=Modifier.semantics { heading() })
-                Text("RULETA DE PREMIOS",color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall)
+                Text(modeLabel,color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall)
+                if(prizeNote!=null) Text("Premio: "+prizeNote,color=accent,textAlign=TextAlign.Center,style=MaterialTheme.typography.bodySmall)
                 HorizontalDivider(color=accent.copy(alpha=.20f))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                     repeat(6) { step ->
@@ -416,8 +468,10 @@ internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhas
                         color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
                     if(settings.mix.narration && !narrationReady) Text("Voz local española no disponible o en preparación",
                         color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
-                    Button(onClick=start,enabled=error==null && wheelReady && !startsPaused && !operationsBusy && !archiveFull,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-start"),
-                        contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text("Girar ruleta",textAlign=TextAlign.Center) }
+                    if(blockedReason!=null) Text(blockedReason,color=accent,style=MaterialTheme.typography.bodySmall)
+                    if(nextStep!=null) Button(onClick=nextStep,enabled=!operationsBusy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-next-wheel")) { Text(nextStepLabel,textAlign=TextAlign.Center) }
+                    else Button(onClick=start,enabled=error==null && wheelReady && !startsPaused && !operationsBusy && !archiveFull && !startBlocked,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-start"),
+                        contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text(startLabel,textAlign=TextAlign.Center) }
                     OutlinedButton(onClick=exit,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-exit"),
                         contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text("Volver al administrador",textAlign=TextAlign.Center) }
                 }
