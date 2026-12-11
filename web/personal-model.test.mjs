@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PERSONAL_LAYOUT,personalSlots,previewPersonalSettlement} from './personal-model.mjs';
+import {PERSONAL_LAYOUT,personalSlots,previewPersonalSettlement,newPersonalRound,addPersonalWager,closePersonalRound,previewPersonalRound} from './personal-model.mjs';
 test('distribución tiene 54 casillas con identificadores únicos',()=>{const slots=personalSlots();assert.equal(slots.length,54);assert.equal(new Set(slots.map(s=>s.slot)).size,54);assert.deepEqual(PERSONAL_LAYOUT.map(x=>x.count),[21,13,7,4,4,2,2,1]);});
 test('devuelve 1x y calcula multiplicadores como pago total en centavos',()=>{const wagers=[{category:'1',cents:1000},{category:'5',cents:200}];assert.deepEqual(previewPersonalSettlement(wagers,'1'),{totalCents:1200,matchedCents:1000,paymentCents:1000,netCents:-200,status:'numeric_preview'});assert.equal(previewPersonalSettlement(wagers,'5').paymentCents,1000);assert.equal(previewPersonalSettlement(wagers,'10').paymentCents,0);});
 test('premios especiales no inventan devolución ni liquidación',()=>{const r=previewPersonalSettlement([{category:'phone',cents:300}],'phone');assert.equal(r.status,'special_rule_pending');assert.equal(r.paymentCents,undefined);});
 test('rechaza montos fraccionarios, categorías inválidas y desbordamiento',()=>{for(const v of [0,-1,1.5,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>previewPersonalSettlement([{category:'1',cents:v}],'1'));assert.throws(()=>previewPersonalSettlement([{category:'bad',cents:10}],'1'));assert.throws(()=>previewPersonalSettlement([{category:'10',cents:Number.MAX_SAFE_INTEGER}],'10'));});
+
+test('bloquea la ronda y calcula por persona sin confundir nombres iguales',()=>{
+ let r=newPersonalRound('r1');r=addPersonalWager(r,{id:'b1',personId:'p1',name:'Ana',category:'2',cents:500});r=addPersonalWager(r,{id:'b2',personId:'p2',name:'Ana',category:'2',cents:1000});r=addPersonalWager(r,{id:'b3',personId:'p1',name:'Ana',category:'5',cents:200});
+ assert.throws(()=>addPersonalWager(r,{id:'b1',personId:'p1',name:'Ana',category:'1',cents:1}));
+ const closed=closePersonalRound(r);assert.throws(()=>closed.wagers.push({}));assert.throws(()=>{closed.wagers[0].cents=1;});assert.throws(()=>addPersonalWager(closed,{id:'b4',personId:'p1',name:'Ana',category:'1',cents:1}));
+ const result=previewPersonalRound(closed,'2-1');assert.equal(result.preview.totalCents,1700);assert.equal(result.preview.paymentCents,3000);assert.equal(result.preview.people.length,2);assert.equal(result.preview.people[0].netCents,300);assert.throws(()=>previewPersonalRound(result,'5-1'));
+});
+test('los especiales quedan sin pago total ni adjudicación automática',()=>{let r=newPersonalRound('r2');r=addPersonalWager(r,{id:'b1',personId:'p',name:'Luis',category:'phone',cents:100});r=previewPersonalRound(closePersonalRound(r),'phone-1');assert.equal(r.preview.status,'special_rule_pending');assert.equal(r.preview.paymentCents,undefined);assert.equal(r.preview.people[0].matchedCents,100);});
+test('valida identificadores, cambios de nombre, casilla y desbordamiento de suma',()=>{let r=newPersonalRound('r3');r=addPersonalWager(r,{id:'b1',personId:'p',name:'Ana',category:'1',cents:Number.MAX_SAFE_INTEGER});assert.throws(()=>addPersonalWager(r,{id:'b2',personId:'p',name:'Ana',category:'1',cents:1}));assert.throws(()=>addPersonalWager(r,{id:'b2',personId:'p',name:'Otra',category:'1',cents:1}));assert.throws(()=>previewPersonalRound(closePersonalRound(r),'1-22'));});
