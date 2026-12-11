@@ -38,3 +38,6 @@ La página de prueba registra participantes con una o varias opciones en fichas 
 Por decisión del organizador, los premios especiales se muestran como un premio por cada participante que haya elegido esa opción y no devuelven las fichas. Las selecciones numéricas pagan el importe apostado multiplicado por 1, 2, 5 o 10 como pago total, según la regla propia solicitada. En Crazy Time la forma de expresar el pago puede incluir por separado la devolución de la apuesta; no confundir ambas reglas.
 
 La versión es exclusivamente de prueba: los datos dependen del navegador y pueden perderse al borrar sus datos o por una falla; no hay autenticación, cifrado, bitácora inviolable ni auditoría independiente; el respaldo exportado no garantiza conservación ni integridad frente a manipulación. Los resultados y registros de un navegador no se comparten con la app Android ni con otros dispositivos. El modo de prueba no procesa pagos y no es apto para aceptar o liquidar dinero real. No incluye los minijuegos de Crazy Time.
+
+
+Las confirmaciones de cobro y entrega son simuladas y se guardan localmente por participante. El giro exige confirmar todos los cobros; la siguiente ronda exige confirmar todas las entregas ganadoras. Una entrada con cobro confirmado no se puede retirar. No son comprobantes ni prueban transacciones reales.
