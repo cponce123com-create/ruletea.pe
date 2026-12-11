@@ -28,7 +28,11 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
             rounds[winner.round.roundId]?.let { require(it==winner.round) }
         }
         value.deliveries.forEach { delivery ->
-            rounds[delivery.roundId]?.let { require(it.status==RoundStatus.REVEALED && it.label==delivery.resultLabel) }
+            rounds[delivery.roundId]?.let { record ->
+                val archived=value.winners.firstOrNull { it.round.roundId==record.roundId }
+                val prize=if(archived==null) record.label else archived.prizeLabel
+                require(record.status==RoundStatus.REVEALED && prize==delivery.resultLabel)
+            }
         }
     }
 
