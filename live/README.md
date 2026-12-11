@@ -1,0 +1,25 @@
+# Pantalla web en vivo
+
+Android conserva el sorteo, la confirmación y el inventario. Esta pantalla es una proyección temporal de solo lectura: recibe el título, texto y color de cada casilla, ángulo, estado y resultado confirmado. Los nombres de participantes incluidos en las casillas son visibles a quien tenga el enlace. No se transmiten PIN, historial ni datos de entrega. La información pasa por el servicio configurado; el enlace es un secreto compartible y debe tratarse como privado.
+
+## Cómo usar
+
+1. Desplegar este repositorio como Web Service en Render utilizando `render.yaml`. Asegurarse de que la rama desplegada incluya este cambio. El servicio sirve tanto la página como la API bajo el mismo dominio HTTPS.
+2. En Android guardar el evento, entrar al escenario, abrir **Controles del evento → Pantalla web en vivo** e introducir la dirección `https://...onrender.com` del servicio propio.
+3. Iniciar la sesión, copiar el enlace y abrirlo en la pantalla de proyección. Girar y gestionar los ganadores desde Android.
+4. Para finalizar, abrir de nuevo los controles y pulsar **Finalizar sesión**. La app deja de publicar cuando pierde primer plano o el acceso administrativo.
+
+El enlace contiene dos secretos de lectura en el fragmento y no se envía al servidor como parte de la URL. El servidor recibe la credencial de lectura por cabecera HTTPS. Cualquier persona con el enlace puede ver el evento durante su vigencia; no enviarlo a grupos públicos. El titular de la sesión mantiene una credencial independiente para actualizarla o cerrarla.
+
+## Alcance y limitaciones
+
+- Una única instancia del servidor mantiene las sesiones en memoria durante un máximo de 10 minutos sin publicaciones del teléfono. Reinicios, despliegues o suspensión del servicio las eliminan: crear otra sesión. No hay persistencia de sesiones ni garantía de entrega; la autoridad y el almacenamiento siguen en Android.
+- Tras una pérdida de red la página muestra la interrupción y vuelve a intentar. Se envía una instantánea aproximadamente cada medio segundo mientras la app está en primer plano. Hay retardo variable; no se garantiza sincronía audiovisual exacta ni continuidad sin Internet.
+- Se transmite el ángulo actual, por lo que la posición de la rueda puede revelar visualmente el resultado cerca del final. El texto de resultado solo se publica después de la confirmación local. No usar la pantalla como prueba criptográfica o auditoría del sorteo.
+- El servicio aplica límites básicos de sesiones y tamaño, pero no sustituye una revisión de seguridad independiente ni protección completa contra abuso. La versión gratuita de Render puede suspenderse tras inactividad, presentar arranque lento y tiene límites de uso. Verificar el servicio y la conectividad antes de un evento.
+- Las imágenes y el audio de Android no se transmiten. El enlace no permite girar desde el navegador, editar el evento ni guardar ganadores. Para pruebas sin Android permanece disponible la ruleta web independiente en la página principal.
+- La app solo acepta servicios HTTPS con dominio `onrender.com`; no admite dominios personalizados en esta versión. La implementación de transferencia no permite redirecciones.
+
+## Verificación
+
+`node --test web/model.test.mjs live/server.test.mjs`. Además ejecutar los controles Android del repositorio y probar en dos dispositivos reales: vinculación, varias modalidades y 50–60 casillas, confirmación/fallo de almacenamiento, bloqueo y retorno, rotación de pantalla, reconexión, vencimiento, reinicio del servidor y cierre de sesión. Los tests automatizados no sustituyen esa prueba integral.

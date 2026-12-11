@@ -54,7 +54,7 @@ internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhas
     chooseWinner: (()->Unit)?=null,winnerAlias: String?=null,operationsBusy: Boolean=false,operationsStatus: String="",archiveFull: Boolean=false,
     modeLabel: String="RULETA DE PREMIOS",prizeNote: String?=null,nextStep: (()->Unit)?=null,
     nextStepLabel: String="Preparar siguiente rueda",startBlocked: Boolean=false,blockedReason: String?=null,startLabel: String="Girar ruleta",
-    resultReference: String?=null) {
+    resultReference: String?=null,openWeb: (()->Unit)?=null,webLabel: String?=null) {
     val accent=Color(settings.theme.accent)
     val text=Color(0xFFF4F5F7)
     var controlsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -112,12 +112,13 @@ internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhas
                         color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
                     if(blockedReason!=null) Text(blockedReason,color=accent,style=MaterialTheme.typography.bodySmall)
                     if(nextAlias!=null) Text("Próximo participante: "+nextAlias,color=text,style=MaterialTheme.typography.bodyMedium)
-                    if(openRemote!=null || choosePerson!=null || nextAlias!=null) {
+                    if(openRemote!=null || openWeb!=null || choosePerson!=null || nextAlias!=null) {
                         TextButton(onClick={controlsExpanded=!controlsExpanded},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics { stateDescription=if(controlsExpanded) "Expandidos" else "Contraídos" }.testTag("stage-admin-tools")) {
                             Text(if(controlsExpanded) "Ocultar controles" else "Controles del evento")
                         }
                         if(controlsExpanded) {
                             if(openRemote!=null) OutlinedButton(onClick=openRemote,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-remote")) { Text(remoteLabel ?: "Control remoto local") }
+                            if(openWeb!=null) OutlinedButton(onClick=openWeb,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-web")) { Text(webLabel ?: "Pantalla web en vivo") }
                             if(choosePerson!=null) {
                                 OutlinedButton(onClick=choosePerson,enabled=!operationsBusy && !archiveFull,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-choose-person")) { Text(nextAlias?.let { "Próximo giro: "+it } ?: "Elegir participante (opcional)") }
                                 if(nextAlias!=null) TextButton(onClick=clearPerson,modifier=Modifier.heightIn(min=48.dp)) { Text("Quitar participante") }

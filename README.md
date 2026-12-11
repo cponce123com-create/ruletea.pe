@@ -96,3 +96,6 @@ La rueda de 37–60 casillas usa códigos legibles con lista consultable; los n�
 
 ## Ruletea web — primera etapa
 Sitio estático para cargar en el navegador la configuración JSON exportada desde Android y girar una ruleta independiente. Los giros web no sincronizan inventario ni ganadores con la app. Instrucciones, límites y despliegue: [web/README.md](web/README.md).
+
+## Pantalla web en vivo
+El escenario Android puede publicar una proyección temporal de solo lectura en un servicio Render. La app controla y confirma los giros. La sesión requiere Internet y se pierde al reiniciar el servicio. Instrucciones, privacidad y límites: [live/README.md](live/README.md).
