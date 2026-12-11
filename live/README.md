@@ -23,3 +23,5 @@ El enlace contiene dos secretos de lectura en el fragmento y no se envía al ser
 ## Verificación
 
 `node --test web/model.test.mjs web/live-client.test.mjs live/server.test.mjs`. Además ejecutar los controles Android del repositorio y probar en dos dispositivos reales: vinculación, varias modalidades y 50–60 casillas, confirmación/fallo de almacenamiento, bloqueo y retorno, rotación de pantalla, reconexión, vencimiento, reinicio del servidor y cierre de sesión. Los tests automatizados no sustituyen esa prueba integral.
+
+En la pantalla en vivo, **Ver todas las casillas** despliega la lista de números y premios, útil para ruedas con muchos espacios.
