@@ -1,0 +1,7 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PERSONAL_LAYOUT,personalSlots,previewPersonalSettlement} from './personal-model.mjs';
+test('distribución tiene 54 casillas con identificadores únicos',()=>{const slots=personalSlots();assert.equal(slots.length,54);assert.equal(new Set(slots.map(s=>s.slot)).size,54);assert.deepEqual(PERSONAL_LAYOUT.map(x=>x.count),[21,13,7,4,4,2,2,1]);});
+test('devuelve 1x y calcula multiplicadores como pago total en centavos',()=>{const wagers=[{category:'1',cents:1000},{category:'5',cents:200}];assert.deepEqual(previewPersonalSettlement(wagers,'1'),{totalCents:1200,matchedCents:1000,paymentCents:1000,netCents:-200,status:'numeric_preview'});assert.equal(previewPersonalSettlement(wagers,'5').paymentCents,1000);assert.equal(previewPersonalSettlement(wagers,'10').paymentCents,0);});
+test('premios especiales no inventan devolución ni liquidación',()=>{const r=previewPersonalSettlement([{category:'phone',cents:300}],'phone');assert.equal(r.status,'special_rule_pending');assert.equal(r.paymentCents,undefined);});
+test('rechaza montos fraccionarios, categorías inválidas y desbordamiento',()=>{for(const v of [0,-1,1.5,Number.MAX_SAFE_INTEGER+1])assert.throws(()=>previewPersonalSettlement([{category:'1',cents:v}],'1'));assert.throws(()=>previewPersonalSettlement([{category:'bad',cents:10}],'1'));assert.throws(()=>previewPersonalSettlement([{category:'10',cents:Number.MAX_SAFE_INTEGER}],'10'));});
