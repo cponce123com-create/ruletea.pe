@@ -93,3 +93,6 @@ Directorio con número permanente y búsqueda normalizada, confirmación de posi
 
 ## v1.0.4 — escenario e interfaz adaptativa (candidato)
 La rueda de 37–60 casillas usa códigos legibles con lista consultable; los números originales se conservan, y el resultado completo no cambia. El botón principal se mantiene accesible, el panel prioriza resultado y cuenta regresiva, y las ventanas estrechas/fuentes grandes reorganizan controles. Se ajustan perspectiva, puntero y zoom; la pantalla externa envuelve las etiquetas largas. No cambia la selección ni el almacenamiento. Ver [remediación](docs/V1.1-REMEDIATION.md).
+
+## Ruletea web — primera etapa
+Sitio estático para cargar en el navegador la configuración JSON exportada desde Android y girar una ruleta independiente. Los giros web no sincronizan inventario ni ganadores con la app. Instrucciones, límites y despliegue: [web/README.md](web/README.md).

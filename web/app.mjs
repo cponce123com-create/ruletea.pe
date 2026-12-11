@@ -1,0 +1,55 @@
+import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation } from './model.mjs';
+const $ = id => document.getElementById(id);
+const file = $('config'), select = $('event'), canvas = $('wheel'), context = canvas.getContext('2d'), spin = $('spin');
+let events = [], active = null, rotation = 0, spinning = false;
+function draw() {
+  const c = context, size = canvas.width, r = size / 2, items = active?.segments ?? Array.from({length: 12}, (_, i) => ({color: i % 2 ? '#68417b' : '#bd8059', label: ''}));
+  c.clearRect(0, 0, size, size); c.save(); c.translate(r, r); c.rotate(rotation * Math.PI / 180);
+  const step = 2 * Math.PI / items.length;
+  items.forEach((item, i) => {
+    const start = -Math.PI / 2 + i * step;
+    c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, r - 5, start, start + step); c.closePath(); c.fillStyle = item.color; c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke();
+    if (active) {
+      c.save(); c.rotate(start + step / 2); c.textAlign = 'right'; c.textBaseline = 'middle'; c.font = `bold ${items.length > 36 ? 15 : items.length > 20 ? 19 : 25}px system-ui`;
+      const rgb = parseInt(item.color.slice(1), 16), luminance = .299 * (rgb >> 16) + .587 * ((rgb >> 8) & 255) + .114 * (rgb & 255);
+      c.fillStyle = luminance > 150 ? '#141120' : '#ffffff';
+      const text = items.length > 20 ? String(i + 1) : item.label;
+      c.fillText(text, r - 28, 0, r * .58); c.restore();
+    }
+  }); c.restore();
+}
+function chooseEvent(index) {
+  active = events[index]; rotation = 0; $('title').textContent = active.title; $('count').textContent = `${active.segments.length} casillas · selección uniforme`; $('result').textContent = 'Todo listo para girar';
+  const list = $('legend'); list.replaceChildren();
+  active.segments.forEach((item, i) => { const li = document.createElement('li'), number = document.createElement('span'), dot = document.createElement('span'), label = document.createElement('span'); number.className = 'legend-index'; number.textContent = String(i + 1).padStart(2, '0'); dot.className = 'dot'; dot.style.backgroundColor = item.color; label.textContent = item.label; li.append(number, dot, label); list.append(li); });
+  spin.disabled = false; draw();
+}
+file.addEventListener('change', async () => {
+  const chosen = file.files?.[0]; if (!chosen || spinning) return;
+  try {
+    if (chosen.size > MAX_BYTES) throw Error('El archivo supera el límite de 512 KB.');
+    const parsed = parseConfiguration(await chosen.text()); events = parsed; select.replaceChildren();
+    events.forEach((event, i) => { const option = document.createElement('option'); option.value = String(i); option.textContent = event.title; select.append(option); });
+    select.disabled = false; $('error').textContent = ''; chooseEvent(0);
+  } catch (error) { $('error').textContent = error.message || 'No se pudo leer el archivo.'; }
+  finally { file.value = ''; }
+});
+select.addEventListener('change', () => { if (!spinning) chooseEvent(Number(select.value)); });
+spin.addEventListener('click', () => {
+  if (!active || spinning) return;
+  let winner;
+  try { winner = randomIndex(active.segments.length); } catch (error) { $('error').textContent = error.message; return; }
+  spinning = true; spin.disabled = true; select.disabled = true; file.disabled = true; $('error').textContent = ''; $('result').textContent = 'Girando…';
+  const start = rotation, end = targetRotation(rotation, active.segments.length, winner), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const duration = reduced ? 0 : active.seconds * 1000; let first;
+  function animate(now) {
+    if (first === undefined) first = now;
+    const t = duration ? Math.min(1, (now - first) / duration) : 1;
+    rotation = start + (end - start) * (1 - Math.pow(1 - t, 4)); draw();
+    if (t < 1) requestAnimationFrame(animate);
+    else { rotation = end % 360; draw(); $('result').textContent = `¡Resultado: ${active.segments[winner].label}!`; spinning = false; spin.disabled = false; select.disabled = false; file.disabled = false; }
+  }
+  requestAnimationFrame(animate);
+});
+$('fullscreen').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { $('error').textContent = 'La pantalla completa no está disponible en este navegador.'; } });
+draw();
