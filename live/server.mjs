@@ -5,12 +5,12 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('../web', import.meta.url)));
-const assets = new Map([['/', ['index.html','text/html; charset=utf-8']], ['/index.html',['index.html','text/html; charset=utf-8']], ['/app.mjs',['app.mjs','text/javascript; charset=utf-8']], ['/model.mjs',['model.mjs','text/javascript; charset=utf-8']], ['/styles.css',['styles.css','text/css; charset=utf-8']]]);
+const assets = new Map([['/', ['index.html','text/html; charset=utf-8']], ['/index.html',['index.html','text/html; charset=utf-8']], ['/app.mjs',['app.mjs','text/javascript; charset=utf-8']], ['/live-client.mjs',['live-client.mjs','text/javascript; charset=utf-8']], ['/model.mjs',['model.mjs','text/javascript; charset=utf-8']], ['/styles.css',['styles.css','text/css; charset=utf-8']]]);
 const token = () => randomBytes(32).toString('base64url');
 const same = (a,b) => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const validText = (s,max) => typeof s === 'string' && s.trim().length > 0 && s.length <= max && !/[\u0000-\u001f\u007f]/.test(s);
 export function validSnapshot(s) {
-  return !!s && validText(s.title,80) && Array.isArray(s.segments) && s.segments.length>=2 && s.segments.length<=60 && s.segments.every(x=>x && validText(x.label,40) && Number.isSafeInteger(x.color) && x.color>=0xff000000 && x.color<=0xffffffff) && Number.isFinite(s.angle) && Math.abs(s.angle)<=1e7 && typeof s.running==='boolean' && (s.selected===null || (Number.isInteger(s.selected) && s.selected>=0 && s.selected<s.segments.length)) && !(s.running && s.selected!==null && s.confirming) && typeof s.confirming==='boolean' && Number.isSafeInteger(s.sequence) && s.sequence>0;
+  return !!s && validText(s.title,80) && Array.isArray(s.segments) && s.segments.length>=2 && s.segments.length<=60 && s.segments.every(x=>x && validText(x.label,40) && Number.isSafeInteger(x.color) && x.color>=0xff000000 && x.color<=0xffffffff) && Number.isFinite(s.angle) && Math.abs(s.angle)<=1e7 && typeof s.running==='boolean' && (s.selected===null || (Number.isInteger(s.selected) && s.selected>=0 && s.selected<s.segments.length)) && !(s.running && s.selected!==null && s.confirming) && typeof s.confirming==='boolean' && Number.isSafeInteger(s.sequence) && s.sequence>0 && (s.mode===undefined || validText(s.mode,80)) && (s.fixedPrize===undefined || s.fixedPrize===null || validText(s.fixedPrize,40));
 }
 export function createApp({now=()=>Date.now(), ttl=10*60*1000, maxSessions=100}={}) {
   const sessions=new Map(), ips=new Map();

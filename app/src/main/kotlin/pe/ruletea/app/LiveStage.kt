@@ -193,7 +193,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
     }
     BackHandler(true) { if(!running) exit() }
     var webDialog by remember { mutableStateOf(false) }
-    var webAddress by remember { mutableStateOf("") }
+    var webAddress by remember { mutableStateOf("https://ruletea-en-vivo.onrender.com") }
     var webTransport by remember { mutableStateOf<WebStageTransport?>(null) }
     var webStatus by remember { mutableStateOf("") }
     var webBusy by remember { mutableStateOf(false) }
@@ -203,6 +203,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
     val webRunning by rememberUpdatedState(running)
     val webConfirming by rememberUpdatedState(confirming)
     val webSelected by rememberUpdatedState(selectedIndex)
+    val webPrize by rememberUpdatedState(displayPlan?.fixedPrize)
+    val webMode by rememberUpdatedState(displayPlan?.kind?.stageLabel() ?: "RULETA")
     val webAllowed by rememberUpdatedState(allowRemote && inForeground)
     val clipboard=LocalClipboardManager.current
     LaunchedEffect(webTransport,allowRemote,inForeground) {
@@ -214,6 +216,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
             val frame=JSONObject().put("title",webConfig.title).put("segments",segments)
                 .put("angle",webAngle.toDouble()).put("running",webRunning).put("confirming",webConfirming)
                 .put("selected",webSelected ?: JSONObject.NULL)
+                .put("mode",webMode).put("fixedPrize",webPrize ?: JSONObject.NULL)
             try { transport.publish(frame);webStatus="Conectado" }
             catch(e: CancellationException) { throw e }
             catch(_: Exception) { webStatus="Sin conexión; intentando reconectar" }
@@ -225,7 +228,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
             Text("La pantalla mostrará el título y las casillas, incluidos los nombres que escribiste. Comparte el enlace solo con quienes deban verlo.")
             if(webTransport==null) {
                 OutlinedTextField(value=webAddress,onValueChange={webAddress=it},label={Text("Dirección HTTPS de Render")},singleLine=true,enabled=!webBusy)
-                Text("Ejemplo: https://tu-servicio.onrender.com",style=MaterialTheme.typography.bodySmall)
+                Text("Puedes cambiar esta dirección si usas otro servicio de Render.",style=MaterialTheme.typography.bodySmall)
             } else {
                 Text("Enlace de visualización:")
                 Text(webTransport!!.viewerLink,style=MaterialTheme.typography.bodySmall)
