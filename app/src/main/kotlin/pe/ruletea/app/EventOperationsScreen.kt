@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import pe.ruletea.engine.*
 import java.util.UUID
 
-private enum class OpsTab(val title: String) { GIFTS("Obsequios"), PEOPLE("Participantes"), DELIVERIES("Entregas"), BRAND("Marca y cierre") }
+private enum class OpsTab(val title: String) { GIFTS("Obsequios"), PEOPLE("Participantes"), DELIVERIES("Entregas"), WINNERS("Ganadores"), BRAND("Marca y cierre") }
 
 @Composable
 internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,history: List<ResultEntry>,
@@ -28,13 +28,20 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
     var addPerson by remember { mutableStateOf(false) }
     var quantityGift by remember { mutableStateOf<EventGift?>(null) }
     var deliveryRound by remember { mutableStateOf<RoundRecord?>(null) }
+    var assignRound by remember { mutableStateOf<RoundRecord?>(null) }
+    var winnerFilter by remember(ops.eventId) { mutableStateOf("Todos") }
     var brandDialog by remember { mutableStateOf(false) }
     var closeDialog by remember { mutableStateOf(false) }
     var query by remember(tab) { mutableStateOf("") }
     val listState=rememberLazyListState()
     LaunchedEffect(tab) { listState.scrollToItem(0) }
     val editable=!busy && !ops.closed
-    val candidates=remember(history,ops) { history.filter { round ->
+    val rounds=remember(history,ops) {
+        (ops.winners.map { it.round }+history.filter { it.eventId==ops.eventId && it.roundId.isNotBlank() })
+            .distinctBy { it.roundId }.sortedByDescending { it.time }
+    }
+    val assigned=remember(ops) { ops.winners.associateBy { it.round.roundId } }
+    val candidates=remember(rounds,ops) { rounds.filter { round ->
         round.eventId==ops.eventId && round.status==RoundStatus.REVEALED && round.roundId.isNotBlank() &&
             ops.deliveries.none { it.roundId==round.roundId } && ops.gifts.any { it.label==round.label && ops.available(it)>0 }
     } }
@@ -69,7 +76,11 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                             StudioMetric(ops.gifts.sumOf { ops.available(it) }.toString(),"Disponibles",Modifier.weight(1f))
                             StudioMetric(ops.participants.size.toString(),"Participantes",Modifier.weight(1f))
                         }
-                        StudioMetric(ops.deliveries.size.toString(),"Entregas",Modifier.fillMaxWidth())
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            StudioMetric((ops.winners.filter { w -> w.round.status==RoundStatus.REVEALED && w.participantId!=null }.map { it.round.roundId }+
+                                ops.deliveries.map { it.roundId }).distinct().size.toString(),"Adjudicados",Modifier.weight(1f))
+                            StudioMetric(ops.deliveries.size.toString(),"Entregas",Modifier.weight(1f))
+                        }
                     }
                 }
                 when(tab) {
@@ -136,6 +147,52 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                             }
                         }
                     }
+                    OpsTab.WINNERS -> {
+                        fun statusOf(r: RoundRecord): String=when {
+                            r.status==RoundStatus.PENDING -> "Pendiente"
+                            r.status==RoundStatus.RECOVERED -> "Recuperado"
+                            ops.deliveries.any { it.roundId==r.roundId } -> "Entregado"
+                            assigned[r.roundId]?.participantId!=null -> "Adjudicado"
+                            else -> "Sin asignar"
+                        }
+                        item("winners-search") {
+                            StudioCard("Ganadores del evento","Adjudicar un resultado no equivale a entregar el premio.") {
+                                OutlinedTextField(query,{query=it.take(60)},label={Text("Buscar premio o participante")},
+                                    singleLine=true,modifier=Modifier.fillMaxWidth().testTag("ops-winner-search"))
+                                StudioChoice("Estado",winnerFilter,listOf("Todos","Sin asignar","Adjudicado","Entregado","Recuperado","Pendiente"),{it},{winnerFilter=it})
+                                Text("Resultados: "+rounds.size+" · Sin asignar: "+rounds.count { statusOf(it)=="Sin asignar" })
+                            }
+                        }
+                        if(rounds.isEmpty()) item("no-results") { Text("Aún no hay giros registrados.",color=StudioMuted) }
+                        items(rounds.filter { r ->
+                            val person=assigned[r.roundId]?.participantId ?: ops.deliveries.firstOrNull { it.roundId==r.roundId }?.participantId
+                            val alias=ops.participants.firstOrNull { it.id==person }?.alias.orEmpty()
+                            (winnerFilter=="Todos" || winnerFilter==statusOf(r)) &&
+                                (r.label.contains(query,true) || alias.contains(query,true) || r.roundId.contains(query,true))
+                        },key={it.roundId}) { r ->
+                            val delivery=ops.deliveries.firstOrNull { it.roundId==r.roundId }
+                            val participant=assigned[r.roundId]?.participantId ?: delivery?.participantId
+                            StudioCard(r.label,"Ronda: "+r.roundId.take(12)) {
+                                Text(statusOf(r),color=StudioGold)
+                                if(r.status==RoundStatus.RECOVERED) Text("Presentación no confirmada; no adjudicable.")
+                                if(participant!=null && r.status==RoundStatus.REVEALED)
+                                    Text(ops.participants.firstOrNull { it.id==participant }?.alias ?: participant)
+                                if(editable && r.status==RoundStatus.REVEALED && participant==null)
+                                    Button(onClick={assignRound=r},modifier=Modifier.fillMaxWidth().testTag("ops-assign-"+r.roundId)) { Text("Registrar ganador") }
+                                if(editable && r in candidates && participant!=null)
+                                    OutlinedButton(onClick={deliveryRound=r},modifier=Modifier.fillMaxWidth()) { Text("Registrar entrega") }
+                            }
+                        }
+                        items(ops.deliveries.filter { d -> rounds.none { it.roundId==d.roundId } }.filter { d ->
+                            (winnerFilter=="Todos" || winnerFilter=="Entregado") &&
+                                (d.resultLabel.contains(query,true) || ops.participants.firstOrNull { it.id==d.participantId }?.alias.orEmpty().contains(query,true))
+                        },key={it.roundId}) { d ->
+                            StudioCard(d.resultLabel,"Entrega histórica · "+d.roundId.take(12)) {
+                                Text(ops.participants.firstOrNull { it.id==d.participantId }?.alias ?: d.participantId)
+                                Text("Entregado",color=StudioTeal)
+                            }
+                        }
+                    }
                     OpsTab.BRAND -> {
                         item("branding") {
                             StudioCard("Identidad pública","Solo estos campos se muestran en el escenario; los alias y el catálogo permanecen en administración.") {
@@ -172,15 +229,46 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
     }
     deliveryRound?.let { round ->
         val gift=ops.gifts.firstOrNull { it.label==round.label && ops.available(it)>0 }
-        if(gift!=null && ops.participants.isNotEmpty()) DeliveryEditor(round,gift,ops.participants,{deliveryRound=null}) { person ->
+        val assignedPerson=assigned[round.roundId]?.participantId
+        val people=ops.participants.filter { assignedPerson==null || it.id==assignedPerson }
+        if(gift!=null && people.isNotEmpty()) DeliveryEditor(round,gift,people,{deliveryRound=null}) { person ->
             deliveryRound=null;command(EventCommand.Deliver(round.roundId,gift.id,person.id,System.currentTimeMillis()))
         }
     }
+    assignRound?.let { r -> WinnerEditor("Registrar ganador",r.label,ops.participants,{assignRound=null}) { person ->
+        assignRound=null;command(EventCommand.AssignWinner(r.roundId,person))
+    } }
     if(brandDialog) BrandingEditor(ops.branding,{brandDialog=false}){value->brandDialog=false;command(EventCommand.Branding(value))}
     if(closeDialog) AlertDialog(onDismissRequest={closeDialog=false},title={Text("¿Cerrar evento?")},
         text={Text("Esta acción bloquea nuevos giros, cambios de inventario y entregas. El reporte seguirá disponible. No existe reapertura en esta versión.")},
         confirmButton={TextButton(onClick={closeDialog=false;command(EventCommand.Close(System.currentTimeMillis()))}){Text("Confirmar cierre")}},
         dismissButton={TextButton(onClick={closeDialog=false}){Text("Cancelar")}})
+}
+
+@Composable
+internal fun WinnerEditor(title: String,subtitle: String,people: List<FreeParticipant>,close: ()->Unit,save: (FreeParticipant)->Unit) {
+    var search by remember { mutableStateOf("") }
+    var person by remember { mutableStateOf<FreeParticipant?>(null) }
+    var alias by remember { mutableStateOf("") }
+    val matches=people.filter { it.alias.contains(search,true) || it.id.contains(search,true) }
+    val newAlias=alias.trim()
+    val canCreate=newAlias.isNotBlank() && people.size<EventOperations.PARTICIPANT_LIMIT
+    AlertDialog(onDismissRequest=close,title={Text(title)},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(subtitle,style=MaterialTheme.typography.titleMedium)
+            Text("Selecciona una persona existente o escribe un nuevo nombre.")
+            if(people.isNotEmpty()) {
+                OutlinedTextField(search,{search=it.take(60);person=null},label={Text("Buscar participante")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                StudioChoice("Participante",person,listOf<FreeParticipant?>(null)+matches.take(30),
+                    { it?.let { p -> p.alias+" · "+p.id.take(8) } ?: "Nuevo participante" },{person=it;alias=""})
+                if(matches.size>30) Text("Refina la búsqueda.",style=MaterialTheme.typography.bodySmall)
+            }
+            if(person==null) OutlinedTextField(alias,{alias=it.filterNot(Char::isISOControl).take(60)},
+                label={Text("Nombre o alias")},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("ops-winner-alias"))
+        }
+    },confirmButton={TextButton(onClick={save(person ?: FreeParticipant(UUID.randomUUID().toString(),newAlias))},
+        enabled=person!=null || canCreate,modifier=Modifier.testTag("ops-confirm-winner")){Text("Confirmar")}},
+        dismissButton={TextButton(onClick=close){Text("Cancelar")}})
 }
 
 @Composable
