@@ -17,7 +17,7 @@ data class DrawOption(val recordLabel: String,val participantId: String?=null,va
 data class DrawSelection(val kind: DrawKind,val participantId: String,val ticket: Int,
     val fixedPrize: String?=null,val linkedRoundId: String?=null)
 data class DrawPlan(val wheel: WheelConfig,val kind: DrawKind,val options: List<DrawOption>,
-    val fixedPrize: String?=null,val linkedRoundId: String?=null) {
+    val fixedPrize: String?=null,val linkedRoundId: String?=null,val fixedPrizeImageId: String?=null) {
     init { require(options.size==wheel.segments.size) }
     val automatic get()=kind!=DrawKind.PRIZE
     fun selection(recordLabel: String): DrawSelection? {
@@ -29,13 +29,14 @@ data class DrawPlan(val wheel: WheelConfig,val kind: DrawKind,val options: List<
 
 const val FREE_WHEEL_LIMIT=60
 
-/** Catalog retirement excludes new draws, without deleting old wheel definitions or deliveries. */
-fun EventOperations.prizeSegments(wheel: WheelConfig): List<Segment> = wheel.segments.filter { isPrizeActive(it.label) }
-    .map { slot -> slot.copy(label=resolvedPrizeLabel(slot.label)) }
+/** Project eligible prizes only. Slot-specific photos take precedence over the catalog default. */
+fun EventOperations.prizeSegments(wheel: WheelConfig): List<Segment> = wheel.segments.filter { isPrizeDrawable(it.label) }
+    .map { slot -> slot.copy(label=resolvedPrizeLabel(slot.label),imageId=slot.imageId ?: giftForLabel(slot.label)?.imageId) }
 
 /** A rename must not absorb an unrelated slot that happens to have the requested name. */
 fun EventOperations.giftRenameConflicts(wheel: WheelConfig,giftId: String,label: String): Boolean =
-    gifts.any { it.id==giftId } && wheel.segments.any { it.label==label && giftForLabel(it.label)?.id!=giftId }
+    gifts.any { it.id==giftId } && giftForLabel(label)?.id!=giftId &&
+        (wheel.segments.any { it.label==label } || winners.any { it.prizeLabel==label } || legacyAwards.any { it.label==label })
 
 fun EventOperations.fixedPrizeFor(wheel: WheelConfig,label: String?=drawRules.fixedPrize): String? {
     val prize=label?.let(::resolvedPrizeLabel) ?: return null
@@ -85,5 +86,6 @@ fun EventOperations.drawPlan(prizeWheel: WheelConfig): DrawPlan? {
         val label=if(kind==DrawKind.PARTICIPANT) number+" · "+entry.value.alias.take(40-number.length-3) else number
         Segment(label,prizeWheel.segments[position%prizeWheel.segments.size].color)
     }
-    return DrawPlan(prizeWheel.copy(segments=segments),kind,options,fixedPrize=fixed)
+    return DrawPlan(prizeWheel.copy(segments=segments),kind,options,fixedPrize=fixed,
+        fixedPrizeImageId=prizes.firstOrNull { it.label==fixed }?.imageId)
 }

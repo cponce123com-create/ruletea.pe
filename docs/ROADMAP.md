@@ -93,3 +93,6 @@ Fases 1–3 integradas en main. Optimización del gestor, confirmación de inscr
 
 ## v1.0.0 — candidato de distribución
 Versión y código actualizados, pruebas adicionales del empaquetado y registro de aceptación por APK. Sin cambios en el motor ni en datos/seguridad respecto a la base 0.24.0 validada. Pendientes CI de esta revisión, certificado del propietario, APK firmado y QA física. No declarar lanzamiento público hasta completar la aceptación.
+
+## Remediación v1.1.0
+Seis lotes ordenados, un PR por versión: v1.0.1 inventario y fotos; v1.0.2 integridad/concurrencia; v1.0.3 administración/archivado; v1.0.4 UX/geometría; v1.0.5 rendimiento; v1.1.0 aceptación y distribución. [Plan y gates](V1.1-REMEDIATION.md). No pasar al siguiente si CI falla; conservar QA física y firma del propietario como puertas de salida.

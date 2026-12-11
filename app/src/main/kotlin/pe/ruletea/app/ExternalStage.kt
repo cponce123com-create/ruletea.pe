@@ -22,7 +22,7 @@ import pe.ruletea.engine.EventBranding
 import kotlinx.coroutines.*
 
 /** Read-only snapshot. The presentation cannot start or select a round. */
-internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false,val phaseIndex: Int=-1,val modeLabel: String="RULETA DE PREMIOS",val fixedPrize: String?=null,val cue: CinematicCue=CinematicCue())
+internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false,val phaseIndex: Int=-1,val modeLabel: String="RULETA DE PREMIOS",val fixedPrize: String?=null,val cue: CinematicCue=CinematicCue(),val resultPhotoId: String?=null)
 
 internal class ExternalStageController(
     private val context: Context,
@@ -170,7 +170,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     }
     fun update(value: ExternalFrame) {
         frame=value
-        val next=value.selected?.let { settings.wheel.segments.getOrNull(it)?.imageId }
+        val next=value.selected?.let { value.resultPhotoId ?: settings.wheel.segments.getOrNull(it)?.imageId }
         if(next!=photoId) {
             photoId=next
             loadPhoto(next)

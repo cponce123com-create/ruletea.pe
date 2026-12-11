@@ -202,9 +202,9 @@ internal fun studioDrawBlock(ops: EventOperations?,wheel: WheelConfig): String? 
         ops.winners.any { it.round.status==RoundStatus.PENDING } -> "Hay una ronda pendiente de recuperar."
         ops.winners.size>=EventOperations.WINNER_LIMIT -> "Límite de resultados alcanzado."
         ops.drawRules.fixedPrize!=null && ops.fixedPrizeFor(wheel)==null ->
-            "El premio establecido no está disponible. Elige otro premio o reactiva el obsequio."
+            "El premio establecido está agotado, retirado o no existe. Repón unidades, elige otro premio o reactiva el obsequio."
         (ops.drawRules.mode==DrawMode.PRIZES || ops.drawRules.mode==DrawMode.MIXED) && ops.prizeSegments(wheel).size<2 ->
-            "Se necesitan al menos dos casillas de premios activos. Reactiva o agrega obsequios."
+            "Se necesitan al menos dos casillas elegibles. Repón unidades, reactiva o agrega obsequios."
         ops.drawRules.mode!=DrawMode.PRIZES && ops.awaitingMixedPrize()==null && ops.eligibleParticipants().isEmpty() ->
             "No quedan participantes elegibles. Registra o reactiva personas, o cambia la regla de exclusión."
         ops.drawRules.mode!=DrawMode.PRIZES && ops.awaitingMixedPrize()==null && ops.eligibleParticipants().size==1 ->

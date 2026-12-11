@@ -38,7 +38,13 @@ class EventOperationsRepositoryTest {
         assertEquals(OperationResult.Rejected(OperationError.ROUND),repository.eventCommand(id,delivery).getOrThrow())
         assertFalse(repository.begin(RoundRecord("Evento",label,100,other.id,"wrong")))
         assertTrue(repository.begin(RoundRecord(event.wheel.title,label,100,id,"real")))
+        val pending=repository.operations(id).getOrThrow()
+        assertEquals(1,pending.stock(pending.gifts.single()).reserved)
+        assertEquals(0,pending.stock(pending.gifts.single()).availableForDraw)
         assertTrue(repository.finish("real").ok)
+        val confirmed=repository.operations(id).getOrThrow()
+        assertEquals(1,confirmed.stock(confirmed.gifts.single()).awarded)
+        assertFalse(repository.begin(RoundRecord(event.wheel.title,label,101,id,"oversold")))
         assertTrue(repository.eventCommand(id,delivery).getOrThrow() is OperationResult.Saved)
         assertEquals(OperationResult.Rejected(OperationError.DUPLICATE),repository.eventCommand(id,delivery).getOrThrow())
         assertTrue(repository.eventCommand(id,EventCommand.Close(300)).getOrThrow() is OperationResult.Saved)
@@ -54,5 +60,29 @@ class EventOperationsRepositoryTest {
         assertEquals(1,reopened.operations.deliveries.size)
         assertEquals(0,reopened.operations.available(reopened.operations.gifts.first()))
         assertEquals(both,reopened.library)
+    }
+    @Test fun recoveredReservationIsReleasedWithoutRedrawAndLegacyAwardsSurviveStartup() = runBlocking {
+        val repository=repo()
+        val first=repository.initialize().getOrThrow()
+        val event=first.library.active
+        val label=event.wheel.segments.first().label
+        val id=event.id
+        assertTrue(repository.eventCommand(id,EventCommand.AddGift(EventGift("g",label,2))).getOrThrow() is OperationResult.Saved)
+        val show=ShowStore(context.getSharedPreferences(name,Context.MODE_PRIVATE))
+        val old=RoundRecord(event.wheel.title,label,1,id,"legacy-award")
+        assertTrue(show.beginRound(old));assertTrue(show.finishRound(old.roundId))
+        val migrated=repo().initialize().getOrThrow().operations
+        assertEquals(listOf(old),migrated.legacyAwards)
+        assertEquals(1,migrated.stock(migrated.gifts.single()).availableForDraw)
+        val active=repo()
+        active.initialize().getOrThrow()
+        assertTrue(active.begin(RoundRecord(event.wheel.title,label,2,id,"interrupted")))
+        val pending=active.operations(id).getOrThrow()
+        assertEquals(1,pending.stock(pending.gifts.single()).reserved)
+        val reopened=repo().initialize().getOrThrow().operations
+        assertEquals(1,reopened.legacyAwards.size)
+        assertEquals(RoundStatus.RECOVERED,reopened.winners.single().round.status)
+        assertEquals(0,reopened.stock(reopened.gifts.single()).reserved)
+        assertEquals(1,reopened.stock(reopened.gifts.single()).availableForDraw)
     }
 }

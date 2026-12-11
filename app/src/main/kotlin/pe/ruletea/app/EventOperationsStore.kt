@@ -29,18 +29,32 @@ internal class EventOperationsStore(private val prefs: SharedPreferences,private
         return value
     }
     @Synchronized fun apply(id:String,command:EventCommand,history:List<RoundRecord>): OperationResult {
-        val result=read(id).apply(command,history)
+        val result=read(id).reconcileLegacyAwards(history).apply(command,history)
         if(result is OperationResult.Saved) {
             val v=result.value
             persist(id,encode(v))
         }
         return result
     }
+    @Synchronized fun reconcile(id: String,history: List<RoundRecord>): EventOperations {
+        val previous=read(id)
+        val updated=previous.reconcileLegacyAwards(history)
+        if(updated!=previous) persist(id,encode(updated))
+        return updated
+    }
+    /** Keep older awards from the destination journal before restore evicts it. */
+    @Synchronized fun stageReconciled(editor: SharedPreferences.Editor,previous: EventOperations,history: List<RoundRecord>) {
+        val updated=previous.reconcileLegacyAwards(history)
+        if(updated!=previous) {
+            val create=!prefs.all.keys.any { it.startsWith("eventOpsV2:") }
+            editor.putString(key(updated.eventId),vault.seal(updated.eventId,encode(updated),create)).remove(legacyKey(updated.eventId))
+        }
+    }
     internal fun decode(id: String,raw: String): EventOperations {
         require(raw.length<=EventOperationsVault.MAX_CHARS)
         val o=JSONObject(raw)
         val version=o.getInt("version")
-        require(version in 1..4 && o.getString("eventId")==id)
+        require(version in 1..5 && o.getString("eventId")==id)
         fun <T> list(name:String,limit:Int,decode:(JSONObject)->T): List<T> {
             val a=o.getJSONArray(name)
             require(a.length()<=limit)
@@ -67,11 +81,14 @@ internal class EventOperationsStore(private val prefs: SharedPreferences,private
                     if(it.isNull("ticket")) null else it.getInt("ticket"),
                     it.optString("fixedPrize","").takeIf(String::isNotEmpty),
                     it.optString("linkedRound","").takeIf(String::isNotEmpty))
-            },if(version<3) DrawRules() else DrawRules(DrawMode.valueOf(o.getString("drawMode")),o.optString("fixedPrize","").takeIf(String::isNotEmpty),if(version<4 || !o.has("excludeWinners")) true else o.getBoolean("excludeWinners")))
+            },if(version<3) DrawRules() else DrawRules(DrawMode.valueOf(o.getString("drawMode")),o.optString("fixedPrize","").takeIf(String::isNotEmpty),if(version<4 || !o.has("excludeWinners")) true else o.getBoolean("excludeWinners")),
+            if(version<5) emptyList() else list("legacyAwards",RoundLedger.LIMIT) {
+                RoundRecord(it.getString("event"),it.getString("label"),it.getLong("time"),id,it.getString("round"),RoundStatus.REVEALED)
+            })
     }
     internal fun encode(v: EventOperations): String {
         fun <T> array(items:List<T>,encode:(T)->JSONObject)=JSONArray().apply { items.forEach { put(encode(it)) } }
-        val o=JSONObject().put("version",4).put("eventId",v.eventId)
+        val o=JSONObject().put("version",5).put("eventId",v.eventId)
             .put("drawMode",v.drawRules.mode.name).put("fixedPrize",v.drawRules.fixedPrize)
             .apply { if(!v.drawRules.excludeWinners) put("excludeWinners",false) }
             .put("gifts",array(v.gifts){JSONObject().put("id",it.id).put("label",it.label).put("quantity",it.quantity).put("image",it.imageId).apply {
@@ -85,6 +102,7 @@ internal class EventOperationsStore(private val prefs: SharedPreferences,private
                 .put("label",w.round.label).put("time",w.round.time).put("status",w.round.status.name)
                 .put("participant",w.participantId).put("kind",w.kind.name).put("ticket",w.ticket)
                 .put("fixedPrize",w.fixedPrize).put("linkedRound",w.linkedRoundId)})
+            .put("legacyAwards",array(v.legacyAwards){JSONObject().put("event",it.event).put("label",it.label).put("time",it.time).put("round",it.roundId)})
             .put("closedAt",v.closedAt ?: JSONObject.NULL)
         return o.toString().also { require(it.length<=EventOperationsVault.MAX_CHARS) }
     }

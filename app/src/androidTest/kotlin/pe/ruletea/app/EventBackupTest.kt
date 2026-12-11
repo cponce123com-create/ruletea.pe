@@ -139,5 +139,7 @@ class EventBackupTest {
         assertEquals(item,restored.history.first())
         assertEquals(review.merge.retained,to.show.history())
         assertEquals(event.id,restored.library.activeId)
+        assertEquals(listOf(item),restored.operations.legacyAwards)
+        assertEquals(previous.toSet(),to.ops.read(before.activeId).legacyAwards.toSet())
     }
 }
