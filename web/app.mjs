@@ -1,8 +1,19 @@
 import { readLiveSession, liveMessage, liveBrakeZoom } from './live-client.mjs';
-import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments, wheelTravel } from './model.mjs';
+import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments, wheelTravel, pointerContactDepth } from './model.mjs';
 const $ = id => document.getElementById(id);
 const file = $('config'), select = $('event'), canvas = $('wheel'), context = canvas.getContext('2d'), spin = $('spin');
 let events = [], active = null, rotation = 0, spinning = false, liveMoving = false;
+let pointerWidth = 0, pointerZoom = null;
+function alignPointer() {
+  const width=canvas.offsetWidth, zoom=$('wheel-space').classList.contains('zoom');
+  if (!width || (width===pointerWidth && zoom===pointerZoom)) return;
+  const border=parseFloat(getComputedStyle(canvas).borderTopWidth) || 0;
+  $('pointer').style.setProperty('--stem-length',`${pointerContactDepth(width,border,zoom ? 1.65 : 1)}px`);
+  pointerWidth=width;pointerZoom=zoom;
+}
+if ('ResizeObserver' in window) new ResizeObserver(alignPointer).observe(canvas);
+else window.addEventListener('resize',alignPointer);
+new MutationObserver(alignPointer).observe($('wheel-space'),{attributes:true,attributeFilter:['class']});
 function draw() {
   const c = context, size = canvas.width, r = size / 2, items = active?.segments ?? Array.from({length: 12}, (_, i) => ({color: i % 2 ? '#68417b' : '#bd8059', label: ''}));
   c.clearRect(0, 0, size, size); c.save(); c.translate(r, r); c.rotate(rotation * Math.PI / 180);
@@ -18,15 +29,20 @@ function draw() {
       c.fillText(text, r - 28, 0, r * .58); c.restore();
     }
   });
-  // Wooden pegs mark the boundaries; they rotate with the wheel.
-  c.lineCap='round';
+  // Each boundary carries a shaded wooden peg with a socket and a narrow highlight.
+  const wood=c.createLinearGradient(-7,0,7,0);
+  wood.addColorStop(0,'#3d2013');wood.addColorStop(.24,'#98623a');wood.addColorStop(.48,'#e6ba78');wood.addColorStop(.7,'#aa7141');wood.addColorStop(1,'#4b2818');
   items.forEach((_,i) => {
-    const a=-Math.PI/2+i*step, x1=Math.cos(a)*(r-39), y1=Math.sin(a)*(r-39), x2=Math.cos(a)*(r-8), y2=Math.sin(a)*(r-8);
-    c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle='#59351e';c.lineWidth=15;c.stroke();
-    c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle='#c9955f';c.lineWidth=8;c.stroke();
+    c.save();c.rotate(i*step);c.lineCap='round';
+    c.beginPath();c.moveTo(2,-r+40);c.lineTo(2,-r+9);c.strokeStyle='#140c0aa8';c.lineWidth=18;c.stroke();
+    c.beginPath();c.moveTo(0,-r+39);c.lineTo(0,-r+8);c.strokeStyle='#4a291b';c.lineWidth=15;c.stroke();
+    c.beginPath();c.moveTo(0,-r+39);c.lineTo(0,-r+8);c.strokeStyle=wood;c.lineWidth=11;c.stroke();
+    c.beginPath();c.moveTo(-2,-r+35);c.lineTo(-2,-r+13);c.strokeStyle='#f8d899aa';c.lineWidth=2;c.stroke();
+    c.restore();
   }); c.restore();
+  alignPointer();
   const pointer=$('pointer');
-  if(active && (spinning || liveMoving)) {
+  if(active && (spinning || liveMoving) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const sector=360/items.length, local=((rotation%sector)+sector)%sector, distance=Math.min(local,sector-local);
     const flex=Math.max(0,1-distance/(sector*.23));
     pointer.style.setProperty('--flex',`${(flex*18).toFixed(1)}deg`);

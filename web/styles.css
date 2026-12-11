@@ -25,3 +25,8 @@
 .strength-control { display:grid; grid-template-columns:auto auto; align-items:center; gap:6px 12px; width:min(320px,100%); color:#eee; font-size:13px; text-align:left; }
 .strength-control output { text-align:right; color:#f4c579; font-weight:700; }
 .strength-control input { grid-column:1/-1; width:100%; accent-color:#f2bf70; }
+
+/* The flexible tip follows the visible peg depth at every wheel size and zoom. */
+.pointer span { z-index:2; width:10px; left:-5px; top:-36px; height:var(--stem-length,24px); min-height:10px; border:1px solid #8c1d20; border-radius:3px 3px 5px 5px; background:linear-gradient(90deg,#75161b 0%,#d83338 26%,#ff9085 43%,#e84142 63%,#781317 100%); box-shadow:1px 2px 3px #0009,inset 1px 0 1px #ffd1c799,inset -1px 0 2px #4b0808; transition:height .6s ease; }
+.pointer span::after { content:''; position:absolute; top:3px; bottom:3px; left:2px; width:2px; border-radius:2px; background:linear-gradient(#ffe9d9a0,#fff4,#ffd3c600); }
+@media (prefers-reduced-motion:reduce) { .pointer span { transition:none; } }

@@ -57,3 +57,9 @@ export function wheelTravel(progress) {
   const u=(t-.6)/.4,c=40/19;
   return .75 + .25*((c-2)*u*u*u+(3-2*c)*u*u+c*u);
 }
+
+/** Pointer tip targets the middle of a peg as the wheel viewport scales. */
+export function pointerContactDepth(width, border, scale = 1) {
+  if (![width,border,scale].every(Number.isFinite) || width<=0 || border<0 || 2*border>=width || scale<=0) throw Error('Geometría inválida.');
+  return scale*(border+(width-2*border)*25/900);
+}
