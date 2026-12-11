@@ -208,7 +208,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 }
                 if(inSpin && !settings.reducedMotion) {
                     val timing=timeline.timing
-                    val fraction=SpinMotion.distance(frame.spinProgress,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
+                    val fraction=CinematicMotion.distance(frame.spinProgress,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
                     angle=initial+(target-initial)*fraction
                     val tick=floor(angle/(360f/config.segments.size)).toInt()
                     if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground() && focused && settings.sound && !remoteMuted) {
@@ -360,14 +360,17 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     }
     val phaseText=if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && result==null) "ESCENARIO LISTO" else phase.caption()
     Box(Modifier.fillMaxSize()) {
-        StageBackdrop(settings)
+        StageBackdrop(settings) { CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA) }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)) {
             val wide=maxWidth.value/maxHeight.value.coerceAtLeast(1f)>=1.15f
             val compact=maxHeight<340.dp
             val wheel: @Composable (Modifier)->Unit = { modifier ->
                 Box(modifier,contentAlignment=Alignment.Center) {
                     key(displayPlan) {
-                        WheelArtwork(stageSettings,{angle},{spinning},Modifier.fillMaxSize(),{selectedIndex},onReady={wheelReady=it})
+                        WheelArtwork(stageSettings,{angle},{spinning},Modifier.fillMaxSize().graphicsLayer {
+                            val cue=CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA)
+                            scaleX=cue.zoom;scaleY=cue.zoom
+                        },{selectedIndex},onReady={wheelReady=it})
                     }
                 }
             }
