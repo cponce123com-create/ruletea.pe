@@ -19,11 +19,11 @@ export function randomIndex(count, cryptoSource = globalThis.crypto) {
   do { cryptoSource.getRandomValues(value); } while (value[0] >= limit);
   return value[0] % count;
 }
-export function targetRotation(current, count, selected) {
-  if (!Number.isFinite(current) || !integer(count, 2, 60) || !integer(selected, 0, count - 1)) throw Error('Giro inválido.');
-  const center = (selected + .5) * 360 / count;
+export function targetRotation(current, count, selected, turns = 7, landingFraction = .5) {
+  if (!Number.isFinite(current) || !integer(count, 2, 60) || !integer(selected, 0, count - 1) || !integer(turns, 1, 20) || !Number.isFinite(landingFraction) || landingFraction < .1 || landingFraction > .9) throw Error('Giro inválido.');
+  const center = (selected + landingFraction) * 360 / count;
   const offset = ((360 - center - (current % 360)) % 360 + 360) % 360;
-  return current + 7 * 360 + offset;
+  return current + turns * 360 + offset;
 }
 export function simpleWheel(title, lines, prize) {
   const name=title.trim() || 'Ruleta de premios';
@@ -32,7 +32,7 @@ export function simpleWheel(title, lines, prize) {
   if(labels.length<2 || labels.length>60) throw Error('Escribe entre 2 y 60 opciones, una por línea.');
   if(labels.some(label=>label.length>40 || /[\u0000-\u001f\u007f]/.test(label))) throw Error('Cada opción debe tener hasta 40 caracteres y no contener caracteres de control.');
   const colors=['#e97062','#ebad51','#6fc49c','#5885d8','#aa77c5','#e382ad'];
-  return {title:name,seconds:15,prize:prize.trim(),segments:labels.map((label,i)=>({label,color:colors[i%colors.length]}))};
+  return {title:name,seconds:25,prize:prize.trim(),segments:labels.map((label,i)=>({label,color:colors[i%colors.length]}))};
 }
 
 /** Fisher–Yates; each position uses the same cryptographically strong sampler as a draw. */
@@ -44,4 +44,16 @@ export function shuffleSegments(segments, cryptoSource = globalThis.crypto) {
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled;
+}
+
+/** Accelerate gently, then decelerate continuously through the last ten seconds. */
+export function wheelTravel(progress) {
+  if (!Number.isFinite(progress)) throw Error('Progreso inválido.');
+  const t=Math.max(0,Math.min(1,progress));
+  if (t<=.6) {
+    const x=t/.6;
+    return .75 * (x<.1 ? x*x/.2 : x-.05)/.95;
+  }
+  const u=(t-.6)/.4,c=40/19;
+  return .75 + .25*((c-2)*u*u*u+(3-2*c)*u*u+c*u);
 }

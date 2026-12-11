@@ -1,8 +1,8 @@
 import { readLiveSession, liveMessage, liveBrakeZoom } from './live-client.mjs';
-import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments } from './model.mjs';
+import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments, wheelTravel } from './model.mjs';
 const $ = id => document.getElementById(id);
 const file = $('config'), select = $('event'), canvas = $('wheel'), context = canvas.getContext('2d'), spin = $('spin');
-let events = [], active = null, rotation = 0, spinning = false;
+let events = [], active = null, rotation = 0, spinning = false, liveMoving = false;
 function draw() {
   const c = context, size = canvas.width, r = size / 2, items = active?.segments ?? Array.from({length: 12}, (_, i) => ({color: i % 2 ? '#68417b' : '#bd8059', label: ''}));
   c.clearRect(0, 0, size, size); c.save(); c.translate(r, r); c.rotate(rotation * Math.PI / 180);
@@ -17,7 +17,20 @@ function draw() {
       const text = items.length > 20 ? String(i + 1) : item.label;
       c.fillText(text, r - 28, 0, r * .58); c.restore();
     }
+  });
+  // Wooden pegs mark the boundaries; they rotate with the wheel.
+  c.lineCap='round';
+  items.forEach((_,i) => {
+    const a=-Math.PI/2+i*step, x1=Math.cos(a)*(r-39), y1=Math.sin(a)*(r-39), x2=Math.cos(a)*(r-8), y2=Math.sin(a)*(r-8);
+    c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle='#59351e';c.lineWidth=15;c.stroke();
+    c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle='#c9955f';c.lineWidth=8;c.stroke();
   }); c.restore();
+  const pointer=$('pointer');
+  if(active && (spinning || liveMoving)) {
+    const sector=360/items.length, local=((rotation%sector)+sector)%sector, distance=Math.min(local,sector-local);
+    const flex=Math.max(0,1-distance/(sector*.23));
+    pointer.style.setProperty('--flex',`${(flex*18).toFixed(1)}deg`);
+  } else pointer.style.setProperty('--flex','0deg');
 }
 function chooseEvent(index) {
   active = events[index]; rotation = 0; $('title').textContent = active.title; $('count').textContent = `${active.segments.length} casillas · selección uniforme`; $('result').textContent = 'Todo listo para girar';
@@ -61,6 +74,7 @@ file.addEventListener('change', async () => {
   finally { file.value = ''; }
 });
 select.addEventListener('change', () => { if (!spinning) chooseEvent(Number(select.value)); });
+$('spin-strength').addEventListener('input', event => { $('strength-value').textContent = `${event.target.value} / 5`; });
 $('shuffle').addEventListener('click', () => {
   if (!active || spinning) return;
   try {
@@ -72,19 +86,20 @@ $('shuffle').addEventListener('click', () => {
 });
 spin.addEventListener('click', () => {
   if (!active || spinning) return;
-  let winner;
-  try { winner = randomIndex(active.segments.length); } catch (error) { $('error').textContent = error.message; return; }
+  let winner, landingFraction;
+  try { winner = randomIndex(active.segments.length); landingFraction = .1 + randomIndex(41)*.02; } catch (error) { $('error').textContent = error.message; return; }
   $('wheel-space').classList.remove('zoom');
-  spinning = true; spin.disabled = true; $('shuffle').disabled = true; select.disabled = true; file.disabled = true; $('error').textContent = ''; $('result').textContent = 'Girando…';
-  const start = rotation, end = targetRotation(rotation, active.segments.length, winner), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = reduced ? 0 : 15000; let first;
+  spinning = true; spin.disabled = true; $('spin-strength').disabled = true; $('shuffle').disabled = true; select.disabled = true; file.disabled = true; $('error').textContent = ''; $('result').textContent = 'Girando…';
+  const turns=2 + Number($('spin-strength').value);
+  const start = rotation, end = targetRotation(rotation, active.segments.length, winner,turns,landingFraction), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const duration = reduced ? 0 : 25000; let first;
   function animate(now) {
     if (first === undefined) first = now;
     const t = duration ? Math.min(1, (now - first) / duration) : 1;
-    if (t >= .75 && t < 1 && !reduced && $('zoom-enabled').checked) $('wheel-space').classList.add('zoom');
-    rotation = start + (end - start) * (1 - Math.pow(1 - t, 4)); draw();
+    if (t >= .6 && t < 1 && !reduced && $('zoom-enabled').checked) $('wheel-space').classList.add('zoom');
+    rotation = start + (end - start) * wheelTravel(t); draw();
     if (t < 1) requestAnimationFrame(animate);
-    else { rotation = end % 360; draw(); $('result').textContent = `¡Resultado: ${active.segments[winner].label}!`; spinning = false; spin.disabled = false; $('shuffle').disabled = false; select.disabled = false; file.disabled = false; }
+    else { rotation = end % 360; draw(); $('result').textContent = `¡Resultado: ${active.segments[winner].label}!`; spinning = false; $('pointer').style.setProperty('--flex','0deg'); spin.disabled = false; $('spin-strength').disabled = false; $('shuffle').disabled = false; select.disabled = false; file.disabled = false; }
   }
   requestAnimationFrame(animate);
 });
@@ -113,6 +128,7 @@ if (liveId && liveKey && /^[A-Za-z0-9_-]{43}$/.test(liveId) && /^[A-Za-z0-9_-]{4
         const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (liveBrakeZoom(snapshot,reduced)) $('wheel-space').classList.add('zoom');
         else if (snapshot.selected === null && !snapshot.confirming) $('wheel-space').classList.remove('zoom');
+        liveMoving = snapshot.running && ['LAUNCH','CRUISE','BRAKE'].includes(snapshot.phase) && !snapshot.confirming;
         rotation = snapshot.angle % 360; draw();
         $('live-mode').hidden = !snapshot.mode; $('live-mode').textContent = snapshot.mode || '';
         $('live-prize').hidden = !snapshot.fixedPrize; $('live-prize').textContent = snapshot.fixedPrize ? `Premio: ${snapshot.fixedPrize}` : '';
