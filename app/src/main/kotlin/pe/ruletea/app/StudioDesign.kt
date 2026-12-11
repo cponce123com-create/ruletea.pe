@@ -2,6 +2,11 @@ package pe.ruletea.app
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import pe.ruletea.engine.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -185,5 +190,49 @@ internal fun StudioBrand(modifier: Modifier=Modifier,large: Boolean=false) {
                 fontWeight=FontWeight.Bold,color=StudioText)
             Text("ESTUDIO DE EVENTOS",style=MaterialTheme.typography.labelSmall,color=StudioGold,letterSpacing=0.8.sp)
         }
+    }
+}
+
+
+/** The same authoritative draw plan powers readiness in both administration screens. */
+internal fun studioDrawBlock(ops: EventOperations?,wheel: WheelConfig): String? {
+    if(ops==null || ops.drawPlan(wheel)!=null) return null
+    return when {
+        ops.closed -> "Evento cerrado. Consulta los registros."
+        ops.winners.any { it.round.status==RoundStatus.PENDING } -> "Hay una ronda pendiente de recuperar."
+        ops.winners.size>=EventOperations.WINNER_LIMIT -> "Límite de resultados alcanzado."
+        ops.drawRules.fixedPrize?.let { prize -> wheel.segments.none { it.label==prize } }==true ->
+            "Elige un premio establecido que exista en la ruleta."
+        ops.drawRules.mode!=DrawMode.PRIZES && ops.participants.size !in 2..FREE_WHEEL_LIMIT ->
+            "Registra de 2 a "+FREE_WHEEL_LIMIT+" participantes para esta modalidad."
+        else -> "No hay una ronda disponible con la configuración actual."
+    }
+}
+
+@Composable
+internal fun StudioFlowAction(number: String,title: String,subtitle: String,tag: String,
+    enabled: Boolean=true,onClick: ()->Unit) {
+    Surface(Modifier.fillMaxWidth().testTag(tag).clickable(enabled=enabled,role=Role.Button,onClick=onClick),
+        shape=StudioTokens.mediumShape,color=StudioBackground,border=BorderStroke(1.dp,StudioLine)) {
+        Row(Modifier.fillMaxWidth().heightIn(min=64.dp).padding(horizontal=12.dp,vertical=10.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(32.dp).background(StudioRaised,StudioTokens.smallShape),contentAlignment=Alignment.Center) {
+                Text(number,color=if(enabled) StudioGold else StudioMuted,style=MaterialTheme.typography.titleSmall)
+            }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                Text(title,style=MaterialTheme.typography.titleSmall,color=if(enabled) StudioText else StudioMuted)
+                Text(subtitle,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+            }
+            Text("›",color=if(enabled) StudioGold else StudioMuted,fontSize=22.sp)
+        }
+    }
+}
+
+@Composable
+internal fun StudioExpandButton(title: String,expanded: Boolean,onToggle: ()->Unit,tag: String) {
+    OutlinedButton(onClick=onToggle,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag(tag),
+        contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)) {
+        Text(title,Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
+        Text(if(expanded) "−" else "+",color=StudioGold,fontSize=20.sp)
     }
 }
