@@ -8,6 +8,17 @@ import pe.ruletea.engine.*
 /** Separate per-event records; never included in the portable wheel-configuration backup. */
 internal class EventOperationsStore(private val prefs: SharedPreferences,private val vault: EventOperationsVault,
     private val gate: StorageWriteGate=StorageWriteGate()) {
+    // Only while a synchronous repository operation is running on its IO thread.
+    // Recheck the gate and exact stored envelope on every read. Never trust a
+    // decoded snapshot in a different operation or after a changed envelope.
+    private data class VerifiedRead(val encrypted: String?,val legacy: String?,val value: EventOperations)
+    private val readScope=ThreadLocal<MutableMap<String,VerifiedRead>>()
+    internal fun <T> withVerifiedReads(block: ()->T): T {
+        gate.checkHealthy()
+        if(readScope.get()!=null) return block()
+        readScope.set(mutableMapOf())
+        return try { block() } finally { readScope.remove() }
+    }
     private fun legacyKey(id: String)="eventOpsV1:"+id
     private fun key(id: String)="eventOpsV2:"+id
     private fun persist(id: String,raw: String) {
@@ -20,10 +31,20 @@ internal class EventOperationsStore(private val prefs: SharedPreferences,private
         gate.checkHealthy()
         val encrypted=prefs.getString(key(id),null)
         val legacy=if(encrypted==null) prefs.getString(legacyKey(id),null) else null
-        val raw=encrypted?.let { vault.open(id,it) } ?: legacy ?: return EventOperations(id)
-        val value=decode(id,raw)
+        val cache=readScope.get()
+        cache?.get(id)?.let { saved ->
+            if(saved.encrypted==encrypted && saved.legacy==legacy) return saved.value
+        }
+        val raw=encrypted?.let { vault.open(id,it) } ?: legacy
+        val value=if(raw==null) EventOperations(id) else decode(id,raw)
         // Validate before migrating; retain the legacy record until the encrypted write confirms.
         if(legacy!=null) persist(id,encode(value))
+        // The library is limited to 20 events. A scope outside the repository
+        // must not retain an unbounded number of decoded records.
+        if(cache!=null && (cache.size<20 || cache.containsKey(id))) {
+            val current=if(legacy!=null) prefs.getString(key(id),null) else encrypted
+            cache[id]=VerifiedRead(current,null,value)
+        }
         return value
     }
     @Synchronized fun apply(id:String,command:EventCommand,history:List<RoundRecord>): OperationResult {

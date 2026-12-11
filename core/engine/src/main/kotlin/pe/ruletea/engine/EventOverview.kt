@@ -20,6 +20,17 @@ class EventOverview(private val ops: EventOperations,history: List<RoundRecord>)
         .distinctBy { it.roundId }.sortedByDescending { it.time }
     private val roundIds=rounds.mapTo(HashSet()) { it.roundId }
     private val legacy=ops.deliveries.filter { it.roundId !in roundIds }
+    // Search text is normalized once per immutable manager projection, not per keystroke.
+    private data class SearchText(val label: String,val prize: String,val alias: String)
+    private val searchRounds by lazy {
+        rounds.associate { row -> row.roundId to SearchText(ParticipantNames.key(row.label),
+            ParticipantNames.key(prize(row).orEmpty()),ParticipantNames.key(alias(participant(row)).orEmpty())) }
+    }
+    private val searchDeliveries by lazy {
+        ops.deliveries.associate { row -> row.roundId to SearchText(ParticipantNames.key(row.resultLabel),"",
+            ParticipantNames.key(alias(row.participantId).orEmpty())) }
+    }
+    private val searchGifts by lazy { ops.gifts.associate { gift -> gift.id to gift.allLabels.map(ParticipantNames::key) } }
     fun alias(id: String?)=directory.entry(id)?.person?.alias
     fun ticket(id: String?)=directory.entry(id)?.ticket
     fun participantDisplay(id: String?)=directory.entry(id)?.display
@@ -56,17 +67,19 @@ class EventOverview(private val ops: EventOperations,history: List<RoundRecord>)
     fun findRounds(query: String,filter: WinnerState?): List<RoundRecord> {
         val term=ParticipantNames.key(query)
         return rounds.filter { r ->
+            val text=checkNotNull(searchRounds[r.roundId])
             (filter==null || state(r)==filter) &&
-                (ParticipantNames.key(r.label).contains(term) || ParticipantNames.key(prize(r).orEmpty()).contains(term) ||
-                    ParticipantNames.key(alias(participant(r)).orEmpty()).contains(term) || r.roundId.contains(term,true) ||
-                    ticketMatches(participant(r),term))
+                (text.label.contains(term) || text.prize.contains(term) || text.alias.contains(term) ||
+                    r.roundId.contains(term,true) || ticketMatches(participant(r),term))
         }
     }
     fun findLegacyDeliveries(query: String,filter: WinnerState?): List<GiftDelivery> {
         if(filter!=null && filter!=WinnerState.DELIVERED) return emptyList()
         val term=ParticipantNames.key(query)
-        return legacy.filter { d -> ParticipantNames.key(d.resultLabel).contains(term) || ParticipantNames.key(alias(d.participantId).orEmpty()).contains(term) ||
-            ticketMatches(d.participantId,term) }
+        return legacy.filter { d ->
+            val text=checkNotNull(searchDeliveries[d.roundId])
+            text.label.contains(term) || text.alias.contains(term) || ticketMatches(d.participantId,term)
+        }
     }
     fun findOutstanding(query: String): List<RoundRecord> =
         findRounds(query,null).filter { it.roundId in outstandingIds }
@@ -74,8 +87,8 @@ class EventOverview(private val ops: EventOperations,history: List<RoundRecord>)
     fun findDeliveries(query: String): List<GiftDelivery> {
         val term=ParticipantNames.key(query)
         return ops.deliveries.asReversed().filter { d ->
-            ParticipantNames.key(d.resultLabel).contains(term) || d.roundId.contains(term,true) ||
-                ParticipantNames.key(alias(d.participantId).orEmpty()).contains(term) || ticketMatches(d.participantId,term)
+            val text=checkNotNull(searchDeliveries[d.roundId])
+            text.label.contains(term) || d.roundId.contains(term,true) || text.alias.contains(term) || ticketMatches(d.participantId,term)
         }
     }
 
@@ -83,7 +96,7 @@ class EventOverview(private val ops: EventOperations,history: List<RoundRecord>)
         val term=ParticipantNames.key(query)
         return ops.gifts.filter { gift ->
             val stock=ops.stock(gift)
-            gift.allLabels.any { ParticipantNames.key(it).contains(term) } && when(filter) {
+            checkNotNull(searchGifts[gift.id]).any { it.contains(term) } && when(filter) {
                 InventoryFilter.ALL -> true
                 InventoryFilter.AVAILABLE -> !gift.retired && stock.availableForDraw>0
                 InventoryFilter.EXHAUSTED -> !gift.retired && stock.availableForDraw==0

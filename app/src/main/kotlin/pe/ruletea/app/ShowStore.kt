@@ -16,6 +16,16 @@ class ShowStore internal constructor(private val prefs: SharedPreferences,privat
             Segment("Casilla "+(i+1),StageTheme.CHRISTMAS.colors[i%6])
         },45),id=UUID.randomUUID().toString())
     }
+    private data class LibraryRead(val raw: String,val active: String?,val value: EventLibrary)
+    private data class LedgerRead(val history: String,val pending: String?,val value: RoundLedger)
+    private class ReadScope(var library: LibraryRead?=null,var ledger: LedgerRead?=null)
+    private val reads=ThreadLocal<ReadScope>()
+    internal fun <T> withSnapshots(block: ()->T): T {
+        gate.checkHealthy()
+        if(reads.get()!=null) return block()
+        reads.set(ReadScope())
+        return try { block() } finally { reads.remove() }
+    }
     private val defaults=ShowSettings(WheelConfig("Chocolatada solidaria",List(24) { i ->
         Segment(listOf("Estrella","Regalo","Chocolate","Nieve","Sorpresa","Campana")[i%6],StageTheme.CHRISTMAS.colors[i%6])
     },45))
@@ -40,11 +50,14 @@ class ShowStore internal constructor(private val prefs: SharedPreferences,privat
         // Do not silently replace an existing malformed library with demo defaults.
         val raw=prefs.getString("events",null)
         if(raw!=null) {
+            val active=prefs.getString("activeId",null)
+            reads.get()?.library?.let { if(it.raw==raw && it.active==active) return it.value }
             val array=JSONArray(raw)
             require(array.length() in 1..MAX_EVENTS)
             val events=List(array.length()) { decode(array.getJSONObject(it)) }
-            val active=prefs.getString("activeId",events.first().id)
-            return EventLibrary(events,events.firstOrNull { it.id==active }?.id ?: events.first().id)
+            val value=EventLibrary(events,events.firstOrNull { it.id==active }?.id ?: events.first().id)
+            reads.get()?.library=LibraryRead(raw,active,value)
+            return value
         }
         val legacy=prefs.getString("config",null)
         val migrated=if(legacy==null) defaults else decode(JSONObject(legacy))
@@ -117,13 +130,18 @@ class ShowStore internal constructor(private val prefs: SharedPreferences,privat
         .put("time",item.time).put("eventId",item.eventId).put("roundId",item.roundId).put("status",item.status.name)
     private fun ledger(): RoundLedger {
         gate.checkHealthy()
-        val a=JSONArray(prefs.getString("history","[]") ?: "[]")
+        val rawHistory=prefs.getString("history","[]") ?: "[]"
+        val rawPending=prefs.getString("pendingRound",null)
+        reads.get()?.ledger?.let { if(it.history==rawHistory && it.pending==rawPending) return it.value }
+        val a=JSONArray(rawHistory)
         require(a.length()<=RoundLedger.LIMIT)
         val history=List(a.length()) { decodeResult(a.getJSONObject(it)) }
-        val pending=prefs.getString("pendingRound",null)?.let { raw ->
+        val pending=rawPending?.let { raw ->
             decodeResult(JSONObject(raw)).also { require(it.roundId.isNotBlank() && it.status==RoundStatus.PENDING) }
         }
-        return RoundLedger(history,pending)
+        val value=RoundLedger(history,pending)
+        reads.get()?.ledger=LedgerRead(rawHistory,rawPending,value)
+        return value
     }
     // SharedPreferences can update its in-memory value even when the disk commit fails.
     // Refuse new rounds in this process after an unconfirmed write.

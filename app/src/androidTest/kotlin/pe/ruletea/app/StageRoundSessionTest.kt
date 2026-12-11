@@ -53,4 +53,38 @@ class StageRoundSessionTest {
             assertFalse(session.start(settings.id,plan,null,false))
         } finally { scope.cancel() }
     }
+    @Test fun oneHundredTwentyRoundsKeepAngleAndDurableLedgerAligned() {
+        val scope=CoroutineScope(SupervisorJob()+Dispatchers.Unconfined)
+        try {
+            val base=ShowStore.newEvent()
+            val settings=base.copy(wheel=base.wheel.copy(durationSeconds=10,
+                segments=List(60) { Segment("Premio "+it,0xFF123456) }))
+            val plan=checkNotNull(EventOperations(settings.id).drawPlan(settings.wheel))
+            var time=1000L;var picks=0;var begins=0;var finishes=0;var next=0
+            var ledger=RoundLedger(emptyList())
+            val session=StageRoundSession(scope,{record,_ ->
+                begins++;ledger=checkNotNull(ledger.begin(record));true
+            },{id ->
+                finishes++;ledger=checkNotNull(ledger.complete(id));true
+            },{time},{time},PrepareRound(WheelSelector { (picks++ % 60) }),{"stress-"+(++next)})
+            session.open(plan)
+            repeat(120) { i ->
+                assertTrue(session.start(settings.id,plan,null,i%2==0))
+                assertFalse(session.start(settings.id,plan,null,false))
+                assertNotNull(ledger.pending)
+                assertNull(session.selectedState.value)
+                time+=20_000;session.advance()
+                assertEquals(i%60,session.selectedState.value)
+                assertEquals(i%60,WheelEngine.indexAtPointer(session.angleState.value,60))
+                assertNull(ledger.pending)
+                assertEquals("Premio "+i%60,ledger.history.first().label)
+                time+=20_000;session.advance()
+                assertFalse(session.runningState.value)
+            }
+            assertEquals(120,picks);assertEquals(120,begins);assertEquals(120,finishes)
+            assertEquals(100,ledger.history.size)
+            assertEquals(100,ledger.history.map { it.roundId }.distinct().size)
+            assertEquals("stress-120",ledger.history.first().roundId)
+        } finally { scope.cancel() }
+    }
 }

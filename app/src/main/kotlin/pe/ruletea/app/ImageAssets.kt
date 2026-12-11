@@ -17,6 +17,7 @@ import kotlin.math.roundToInt
 internal class ImageAssets(context: Context,private val directoryOverride: File?=null) {
     private val app=context.applicationContext
     private val directory=directoryOverride ?: File(app.filesDir,"wheel-assets")
+    internal val cacheNamespace=directory.absolutePath
     private val quota=32L*1024*1024
     @Synchronized fun importImage(uri: Uri): String {
         require(uri.scheme=="content") { "Origen de imagen no compatible" }
@@ -73,8 +74,13 @@ internal class ImageAssets(context: Context,private val directoryOverride: File?
         if(id==null || !AssetRules.validId(id)) return null
         return runCatching {
             val file=File(directory,id+".png")
-            if(!file.isFile || file.length()>2*1024*1024) null
-            else BitmapFactory.decodeFile(file.absolutePath,BitmapFactory.Options().apply { inSampleSize=if(small) 4 else 1 })
+            if(!file.isFile || file.length() !in 1L..(2L*1024*1024)) null
+            else {
+                val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+                BitmapFactory.decodeFile(file.absolutePath,bounds)
+                if(bounds.outMimeType!="image/png" || bounds.outWidth !in 1..AssetRules.MAX_EDGE || bounds.outHeight !in 1..AssetRules.MAX_EDGE) null
+                else BitmapFactory.decodeFile(file.absolutePath,BitmapFactory.Options().apply { inSampleSize=if(small) 4 else 1 })
+            }
         }.getOrNull()
     }
     private fun validateBackupImage(id: String,bytes: ByteArray) {

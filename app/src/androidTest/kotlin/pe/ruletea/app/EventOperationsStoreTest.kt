@@ -108,4 +108,59 @@ class EventOperationsStoreTest {
         val clear=EventOperationsVault(alias).open(id,checkNotNull(prefs.getString("eventOpsV2:"+id,null)))
         assertEquals(5,org.json.JSONObject(clear).getInt("version"))
     }
+    @Test fun verifiedReadsAreScopedAndRecheckTheEnvelopeOnChange() {
+        val store=operations()
+        store.apply("e",EventCommand.Register(FreeParticipant("p","Ana")),emptyList())
+        lateinit var first: EventOperations
+        store.withVerifiedReads {
+            first=store.read("e")
+            assertSame(first,store.read("e"))
+            store.withVerifiedReads { assertSame(first,store.read("e")) }
+            store.apply("e",EventCommand.EditParticipant("p","Ana nueva"),emptyList())
+            val changed=store.read("e")
+            assertNotSame(first,changed)
+            assertEquals("Ana nueva",changed.participants.single().alias)
+            assertSame(changed,store.read("e"))
+            val key="eventOpsV2:e"
+            val saved=checkNotNull(prefs.getString(key,null))
+            assertTrue(prefs.edit().putString(key,"corrupt").commit())
+            assertTrue(runCatching { store.read("e") }.isFailure)
+            assertTrue(prefs.edit().putString(key,saved).commit())
+        }
+        val fresh=store.read("e")
+        assertNotSame(fresh,store.read("e"))
+        assertEquals("Ana nueva",fresh.participants.single().alias)
+        val aborted=runCatching { store.withVerifiedReads { store.read("e");error("test") } }
+        assertTrue(aborted.isFailure)
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null);deleteEntry(alias) }
+        // New operations must authenticate again, not use a process-long plaintext cache.
+        assertTrue(runCatching { store.withVerifiedReads { store.read("e") } }.isFailure)
+    }
+    @Test fun scopedLibraryAndLedgerReadsInvalidateOnWriteAndNeverBypassGate() {
+        val gate=StorageWriteGate()
+        val show=ShowStore(prefs,gate)
+        val initial=show.library()
+        show.withSnapshots {
+            val library=show.library()
+            assertSame(library,show.library())
+            val row=RoundRecord(initial.active.wheel.title,initial.active.wheel.segments.first().label,1,initial.activeId,"round")
+            val before=show.journalSnapshot()
+            assertSame(before,show.journalSnapshot())
+            assertTrue(show.beginRound(row))
+            val pending=show.journalSnapshot()
+            assertNotSame(before,pending)
+            assertEquals(RoundStatus.PENDING,pending.pending?.status)
+            assertTrue(show.finishRound(row.roundId))
+            val complete=show.journalSnapshot()
+            assertNotSame(pending,complete)
+            assertEquals(row,complete.history.single())
+            val updated=initial.copy(events=listOf(initial.active.copy(wheel=initial.active.wheel.copy(title="Cambio"))))
+            assertTrue(show.confirmLibrary(updated))
+            assertEquals(updated,show.library())
+            assertNotSame(library,show.library())
+            gate.block()
+            assertTrue(runCatching { show.library() }.isFailure)
+            assertTrue(runCatching { show.journalSnapshot() }.isFailure)
+        }
+    }
 }

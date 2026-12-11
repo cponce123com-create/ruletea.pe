@@ -75,7 +75,7 @@ internal class StudioRepository(
             Result.success(synchronized(shared.lock) {
                 shared.gate.checkHealthy()
                 check(!released.get() && shared.owner.get()===token) { "STUDIO_SESSION_NOT_OWNED" }
-                operation()
+                store.withSnapshots { eventStore.withVerifiedReads(operation) }
             })
         } catch(e: CancellationException) { throw e }
         catch(e: Exception) { Log.w("RuleteaStudio",code);Result.failure(e) }
@@ -91,16 +91,18 @@ internal class StudioRepository(
                 claimed=true
                 check(!released.get())
                 check(pins.initialize())
-                val library=store.library()
-                // Validate journal structure and cross-record identity before migration or recovery.
-                validateJournal(library)
-                val historical=store.migrationHistory()
-                library.events.forEach { eventStore.reconcile(it.id,historical) }
-                val recovered=recoverRounds()
-                if(recovered) validateJournal(library)
-                val activeOperations=eventStore.read(library.activeId)
-                val draft=runCatching { store.readDraft(library) }
-                StudioBoot(library,store.migrationHistory(),recovered,draft.getOrNull(),draft.isFailure,activeOperations)
+                store.withSnapshots { eventStore.withVerifiedReads {
+                    val library=store.library()
+                    // All events are still authenticated and validated before migration/recovery.
+                    validateJournal(library)
+                    val historical=store.migrationHistory().groupBy { it.eventId }
+                    library.events.forEach { eventStore.reconcile(it.id,historical[it.id].orEmpty()) }
+                    val recovered=recoverRounds()
+                    if(recovered) validateJournal(library)
+                    val activeOperations=eventStore.read(library.activeId)
+                    val draft=runCatching { store.readDraft(library) }
+                    StudioBoot(library,store.migrationHistory(),recovered,draft.getOrNull(),draft.isFailure,activeOperations)
+                } }
             })
         } catch(e: CancellationException) {
             if(claimed) shared.owner.compareAndSet(token,null)
@@ -127,6 +129,7 @@ internal class StudioRepository(
         pending?.let { record(it.roundId,it.eventId) }
         library.events.forEach { event ->
             val value=eventStore.read(event.id)
+            val winnersById=value.winners.associateBy { it.round.roundId }
             value.winners.forEach { winner ->
                 val row=winner.round
                 record(row.roundId,event.id)
@@ -147,7 +150,7 @@ internal class StudioRepository(
                 record(delivery.roundId,event.id)
                 require(pending?.roundId!=delivery.roundId)
                 history[delivery.roundId]?.let { row ->
-                    val winner=value.winners.firstOrNull { it.round.roundId==row.roundId }
+                    val winner=winnersById[row.roundId]
                     require(row.status==RoundStatus.REVEALED && (if(winner==null) row.label else winner.prizeLabel)==delivery.resultLabel)
                 }
             }
@@ -167,9 +170,10 @@ internal class StudioRepository(
     override suspend fun save(library: EventLibrary): Boolean=io("LIBRARY_SAVE_FAILED") {
         requireIdle()
         val previous=store.library()
+        val nextById=library.events.associateBy { it.id }
         // Closed records are historical snapshots, not editable configurations.
         for(old in previous.events) {
-            val next=library.events.firstOrNull { it.id==old.id }
+            val next=nextById[old.id]
             val operations=eventStore.read(old.id)
             check(next!=null || !operations.hasData)
             check(!operations.closed || next==old)

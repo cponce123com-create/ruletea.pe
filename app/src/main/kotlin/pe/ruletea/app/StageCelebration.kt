@@ -5,6 +5,9 @@ import android.graphics.Paint
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -42,8 +45,12 @@ internal class StageCelebrationRenderer(private val settings: ShowSettings) {
 }
 @Composable
 internal fun StageCelebration(settings: ShowSettings,progress: ()->Float) {
-    Box(Modifier.fillMaxSize().drawWithCache {
-        val renderer=StageCelebrationRenderer(settings)
-        onDrawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas,size.width,size.height,progress()) } }
-    })
+    val latestProgress by rememberUpdatedState(progress)
+    val artwork=remember(settings) {
+        Modifier.fillMaxSize().drawWithCache {
+            val renderer=StageCelebrationRenderer(settings)
+            onDrawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas,size.width,size.height,latestProgress()) } }
+        }
+    }
+    Box(artwork)
 }

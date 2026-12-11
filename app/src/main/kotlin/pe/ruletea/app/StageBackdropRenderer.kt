@@ -11,6 +11,9 @@ import android.graphics.RectF
 import pe.ruletea.engine.CinematicCue
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.nativeCanvas
@@ -97,8 +100,12 @@ internal class StageBackdropRenderer(private val settings: ShowSettings,private 
 
 @Composable
 internal fun StageBackdrop(settings: ShowSettings,cue: ()->CinematicCue={CinematicCue()}) {
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().drawWithCache {
-        val renderer=if(size.width>0f && size.height>0f) StageBackdropRenderer(settings,size.width,size.height) else null
-        onDrawBehind { drawIntoCanvas { renderer?.draw(it.nativeCanvas,cue()) } }
-    })
+    val latestCue by rememberUpdatedState(cue)
+    val artwork=remember(settings) {
+        Modifier.fillMaxSize().drawWithCache {
+            val renderer=if(size.width>0f && size.height>0f) StageBackdropRenderer(settings,size.width,size.height) else null
+            onDrawBehind { drawIntoCanvas { renderer?.draw(it.nativeCanvas,latestCue()) } }
+        }
+    }
+    androidx.compose.foundation.layout.Box(artwork)
 }

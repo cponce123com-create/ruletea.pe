@@ -162,4 +162,50 @@ class StorageIntegrityInstrumentedTest {
         assertTrue(repository.finish("new-id").ok)
         repository.releaseSession()
     }
+    @Test fun fullLibraryWithTenThousandArchivedResultsStillValidatesAndCommits() = runBlocking {
+        val show=ShowStore(prefs)
+        val operations=EventOperationsStore(prefs,EventOperationsVault(alias+".ops"))
+        val events=List(20) { index ->
+            val base=ShowStore.newEvent("Evento "+index)
+            base.copy(wheel=base.wheel.copy(segments=List(60) { Segment("Premio "+it,0xFF123456) }))
+        }
+        val library=EventLibrary(events,events.first().id)
+        assertTrue(show.confirmLibrary(library))
+        val editor=prefs.edit()
+        events.forEachIndexed { index,event ->
+            val roster=List(500) { FreeParticipant("p"+it,"Persona "+it) }
+            val gifts=List(60) { EventGift("g"+it,"Premio "+it,100) }
+            val count=if(index==0) 499 else 500
+            val winners=List(count) { i -> WinnerRound(RoundRecord(event.wheel.title,gifts[i%60].label,i.toLong(),event.id,"r-"+index+"-"+i),roster[i].id) }
+            val deliveries=winners.mapIndexed { i,w -> GiftDelivery(w.round.roundId,gifts[i%60].id,roster[i].id,w.round.label,w.round.time) }
+            operations.stageRestored(editor,EventOperations(event.id,gifts,roster,deliveries,winners=winners),false)
+        }
+        assertTrue(editor.commit())
+        val repository=repo()
+        try {
+            val start=android.os.SystemClock.elapsedRealtimeNanos()
+            val boot=repository.initialize().getOrThrow()
+            val bootNanos=android.os.SystemClock.elapsedRealtimeNanos()-start
+            assertEquals(20,boot.library.events.size)
+            assertEquals(499,boot.operations.winners.size)
+            val row=RoundRecord(library.active.wheel.title,"Premio 0",1001,library.activeId,"full-library-last")
+            val beginStart=android.os.SystemClock.elapsedRealtimeNanos()
+            assertTrue(repository.begin(row))
+            val beginNanos=android.os.SystemClock.elapsedRealtimeNanos()-beginStart
+            val finishStart=android.os.SystemClock.elapsedRealtimeNanos()
+            val finished=repository.finish(row.roundId)
+            val finishNanos=android.os.SystemClock.elapsedRealtimeNanos()-finishStart
+            assertTrue(finished.ok)
+            assertEquals(500,finished.operations?.winners?.size)
+            assertEquals(row,finished.history.single())
+            assertFalse(repository.begin(row.copy(roundId="extra")))
+            assertEquals(500,repository.operations(events.last().id).getOrThrow().winners.size)
+            android.util.Log.i("RuleteaPerf","synthetic_20_event_boot_ms="+bootNanos/1_000_000+
+                " begin_ms="+beginNanos/1_000_000+" finish_ms="+finishNanos/1_000_000)
+        } finally { repository.releaseSession() }
+        val reopened=repo()
+        try {
+            assertEquals(500,reopened.initialize().getOrThrow().operations.winners.size)
+        } finally { reopened.releaseSession() }
+    }
 }
