@@ -16,3 +16,6 @@
 .zoom-toggle { display:flex; align-items:center; gap:8px; font-size:13px; color:#d5d1e1; }
 .stage-controls button:disabled { opacity:.45; cursor:not-allowed; }
 @media (prefers-reduced-motion:reduce) { .wheel-space canvas,.wheel-space .hub { transition:none; } }
+
+.wheel-space canvas { box-shadow: 0 0 0 3px #725533, 0 0 32px #efbd7240; }
+.pointer { border-top-color:#ffe5a8; filter:drop-shadow(0 3px 3px #332315); }

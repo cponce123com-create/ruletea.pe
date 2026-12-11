@@ -11,7 +11,7 @@ function draw() {
     const start = -Math.PI / 2 + i * step;
     c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, r - 5, start, start + step); c.closePath(); c.fillStyle = item.color; c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke();
     if (active) {
-      c.save(); c.rotate(start + step / 2); c.textAlign = 'right'; c.textBaseline = 'middle'; c.font = `bold ${items.length > 36 ? 15 : items.length > 20 ? 19 : 25}px system-ui`;
+      c.save(); c.rotate(start + step / 2); c.textAlign = 'right'; c.textBaseline = 'middle'; c.font = `bold ${items.length > 36 ? 19 : items.length > 20 ? 25 : items.length > 10 ? 32 : 42}px system-ui`;
       const rgb = parseInt(item.color.slice(1), 16), luminance = .299 * (rgb >> 16) + .587 * ((rgb >> 8) & 255) + .114 * (rgb & 255);
       c.fillStyle = luminance > 150 ? '#141120' : '#ffffff';
       const text = items.length > 20 ? String(i + 1) : item.label;
