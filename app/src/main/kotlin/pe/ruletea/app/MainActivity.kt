@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
                     },{if(guide!=null) guideBack() else managing=false},initialTab=managerTab,guideStep=guide,
                         guideNext={guide?.let { step -> if(step!=SetupStep.REVIEW && !state.operationsBusy && state.operations?.setupIssue(step,settings.wheel)==null) goToGuide(SetupStep.entries[step.ordinal+1]) }},
                         editCasillas=if(guide==SetupStep.PRIZES) ({editInGuide(StudioPage.WHEEL)}) else null,
-                        chooseMode=if(guide==SetupStep.PRIZES) ({goToGuide(SetupStep.MODE)}) else null)
+                        chooseMode=if(guide==SetupStep.PRIZES) ({goToGuide(SetupStep.MODE)}) else null,operationRevision=state.operationRevision)
                     else AdminScreen(library,state.history,studio.pins,{studio.save(it)}, {studio.save(it,openAfter=true)}, {unlocked=false;studio.pickerGate.cancel()}, {data ->
                         studio.prepareExport(data)
                         launchPicker("history-export",{exporter.launch("ruletea-historial.csv")},{studio.receiveExport(null)})

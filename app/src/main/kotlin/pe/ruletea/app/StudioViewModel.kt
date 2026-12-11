@@ -34,7 +34,8 @@ internal data class StudioState(
     val backupReview: RestoreHistoryReview?=null,
     val operations: EventOperations?=null,
     val operationsBusy: Boolean=false,
-    val operationsStatus: String=""
+    val operationsStatus: String="",
+    val operationRevision: Long=0
 )
 
 /** Owns saved Studio state and serializes UI-originated storage operations.
@@ -251,7 +252,10 @@ internal class StudioViewModel(
 
     fun eventCommand(command: EventCommand) {
         val current=mutable.value
-        if(!operationsReady(current) || current.operations?.closed!=false) return
+        if(!operationsReady(current) || current.operations?.closed!=false) {
+            if(command is EventCommand.RegisterBatch && !current.operationsBusy) mutable.update { it.copy(operationsStatus="No se inició el registro. Revisa el evento y los cambios pendientes.",operationRevision=it.operationRevision+1) }
+            return
+        }
         val id=checkNotNull(current.operations).eventId
         mutable.update { it.copy(operationsBusy=true,operationsStatus="") }
         viewModelScope.launch {
@@ -266,8 +270,8 @@ internal class StudioViewModel(
     private fun finishOperation(result: Result<OperationResult>) {
         mutable.update { state ->
             when(val value=result.getOrNull()) {
-                is OperationResult.Saved -> state.copy(operations=value.value,operationsBusy=false,operationsStatus="Cambios guardados")
-                is OperationResult.Rejected -> state.copy(operationsBusy=false,operationsStatus=when(value.error) {
+                is OperationResult.Saved -> state.copy(operations=value.value,operationsBusy=false,operationsStatus="Cambios guardados",operationRevision=state.operationRevision+1)
+                is OperationResult.Rejected -> state.copy(operationsBusy=false,operationRevision=state.operationRevision+1,operationsStatus=when(value.error) {
                     OperationError.CLOSED -> "El evento está cerrado. Consulta sus registros o crea otro evento."
                     OperationError.LIMIT -> "Se alcanzó el límite de registros. Revisa la capacidad antes de agregar más."
                     OperationError.DUPLICATE -> "El registro o la etiqueta ya existe. Revisa los datos antes de guardar."
@@ -276,7 +280,7 @@ internal class StudioViewModel(
                     OperationError.STOCK -> "Cantidad insuficiente o inferior a las entregas. Ajusta el total del obsequio."
                     OperationError.ROUND -> "La ronda no está confirmada o no corresponde al obsequio. Revisa el resultado antes de continuar."
                 })
-                null -> state.copy(operationsBusy=false,operationsStatus="No se pudo confirmar la operación. Revisa el almacenamiento.")
+                null -> state.copy(operationsBusy=false,operationRevision=state.operationRevision+1,operationsStatus="No se pudo confirmar la operación. Revisa el almacenamiento y los registros antes de volver a intentar.")
             }
         }
     }

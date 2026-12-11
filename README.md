@@ -73,5 +73,8 @@ Los archivos del Gradle Wrapper conservan sus avisos originales; véase `gradle/
 ## Fase 2 — correcciones técnicas
 Orientación EXIF, sesión de giro retenida al recrear la Activity, espera de PIN creciente basada en tiempo transcurrido, retorno breve de selectores, exportación a documentos nuevos con verificación de contenido y SDK objetivo 36. Consultar las condiciones y pruebas físicas en docs/PHASE-2-QA.md.
 
-## Fase 3 — interfaz y flujo guiado (candidato)
+## Fase 3 — interfaz y flujo guiado
 Inicio con acción principal, Eventos/Ganadores/Más, asistente Modalidad > Premios > Participantes > Revisar, registro masivo local con advertencias de homónimos, y escenario con controles discretos. Las comprobaciones usan el plan de sorteo existente. Ver [QA y decisiones](docs/PHASE-3-QA.md).
+
+## v0.24.0 — optimización y auditoría (candidato)
+Gestor de ganadores con índices locales y búsqueda por número original; confirmación durable antes de cerrar la inscripción masiva. Auditoría y criterios de salida para APK firmado: [RELEASE-AUDIT](docs/RELEASE-AUDIT.md). Aún no es la versión definitiva ni una certificación de QA física.
