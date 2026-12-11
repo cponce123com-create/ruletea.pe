@@ -264,7 +264,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
         selectedIndex=null;phase=ShowPhase.INTRO;countdown=0;phaseProgress=0f;running=true;round++
     }
     fun refreshReady() {
-        controls.hostReady(wheelReady && storageError==null && latestForeground() && !choosePerson && !chooseWinner &&
+        controls.hostReady(wheelReady && storageError==null && latestForeground() && remoteAllowed && !choosePerson && !chooseWinner &&
             !latestOperationsBusy && latestPlan!=null && latestPlan==displayPlan)
     }
     fun prepareNextWheel() {
@@ -395,8 +395,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                     nextStep=if(allowRemote && inForeground && nextPlan!=null && nextPlan!=displayPlan && storageError==null)
                         ({ prepareNextWheel() }) else null,
                     nextStepLabel=if(nextPlan?.kind==DrawKind.MIXED_PRIZE) "Preparar giro del premio" else "Preparar siguiente rueda",
-                    startBlocked=nextPlan==null || nextPlan!=displayPlan || !inForeground,
-                    blockedReason=if(nextPlan==null && storageError==null && !running)
+                    startBlocked=nextPlan==null || nextPlan!=displayPlan || !inForeground || !allowRemote,
+                    blockedReason=if(!allowRemote && !running) "Vuelve al administrador y desbloquea el acceso para iniciar otra ronda." else if(nextPlan==null && storageError==null && !running)
                         "No hay una ronda disponible. Revisa participantes, premio y límite en el administrador." else null,
                     startLabel=when(displayPlan?.kind) {
                         DrawKind.MIXED_PERSON -> "Girar por participante"

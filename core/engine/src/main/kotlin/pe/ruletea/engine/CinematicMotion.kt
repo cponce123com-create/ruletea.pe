@@ -65,7 +65,7 @@ object CinematicMotion {
         }
         val index=phase.ordinal.coerceAtMost(ShowPhase.CELEBRATION.ordinal)
         val sweep=if(phase==ShowPhase.COMPLETE) 1f else (index+p)/6f
-        return CinematicCue(if(cinematicCamera) zoom else 1f,light,sweep,
+        return CinematicCue(if(cinematicCamera) zoom.coerceIn(1f,1.08f) else 1f,light.coerceIn(0f,1f),sweep.coerceIn(0f,1f),
             if(phase==ShowPhase.REVEAL) p else 1f,if(phase==ShowPhase.CELEBRATION) progress.coerceIn(0f,1f) else -1f)
     }
 }
