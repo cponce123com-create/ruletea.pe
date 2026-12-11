@@ -6,20 +6,18 @@ import org.json.JSONObject
 import pe.ruletea.engine.*
 
 /** Separate per-event records; never included in the portable wheel-configuration backup. */
-internal class EventOperationsStore(private val prefs: SharedPreferences,private val vault: EventOperationsVault) {
-    private var failed=false
+internal class EventOperationsStore(private val prefs: SharedPreferences,private val vault: EventOperationsVault,
+    private val gate: StorageWriteGate=StorageWriteGate()) {
     private fun legacyKey(id: String)="eventOpsV1:"+id
     private fun key(id: String)="eventOpsV2:"+id
     private fun persist(id: String,raw: String) {
         // A missing key must never be recreated over any existing encrypted record.
         val create=!prefs.all.keys.any { it.startsWith("eventOpsV2:") }
         val sealed=vault.seal(id,raw,create)
-        if(!prefs.edit().putString(key(id),sealed).remove(legacyKey(id)).commit()) {
-            failed=true;error("OPS_WRITE_UNCONFIRMED")
-        }
+        if(!gate.commit(prefs.edit().putString(key(id),sealed).remove(legacyKey(id)))) throw StorageUnconfirmed()
     }
     @Synchronized fun read(id: String): EventOperations {
-        check(!failed) { "OPS_STORAGE_UNCONFIRMED" }
+        gate.checkHealthy()
         val encrypted=prefs.getString(key(id),null)
         val legacy=if(encrypted==null) prefs.getString(legacyKey(id),null) else null
         val raw=encrypted?.let { vault.open(id,it) } ?: legacy ?: return EventOperations(id)
@@ -44,6 +42,7 @@ internal class EventOperationsStore(private val prefs: SharedPreferences,private
     }
     /** Keep older awards from the destination journal before restore evicts it. */
     @Synchronized fun stageReconciled(editor: SharedPreferences.Editor,previous: EventOperations,history: List<RoundRecord>) {
+        gate.checkHealthy()
         val updated=previous.reconcileLegacyAwards(history)
         if(updated!=previous) {
             val create=!prefs.all.keys.any { it.startsWith("eventOpsV2:") }
@@ -117,7 +116,7 @@ internal class EventOperationsStore(private val prefs: SharedPreferences,private
 
     /** Stage encrypted data into the same preferences transaction as library/history. */
     @Synchronized fun stageRestored(editor: SharedPreferences.Editor,value: EventOperations,replacePristine: Boolean) {
-        check(!failed)
+        gate.checkHealthy()
         val id=value.eventId
         check(!prefs.contains(key(id)) && !prefs.contains(legacyKey(id)) || replacePristine && !read(id).hasData)
         val create=!prefs.all.keys.any { it.startsWith("eventOpsV2:") }
@@ -125,5 +124,5 @@ internal class EventOperationsStore(private val prefs: SharedPreferences,private
         else editor.remove(key(id))
         editor.remove(legacyKey(id))
     }
-    fun markUnconfirmed() { failed=true }
+    fun markUnconfirmed() { gate.block() }
 }

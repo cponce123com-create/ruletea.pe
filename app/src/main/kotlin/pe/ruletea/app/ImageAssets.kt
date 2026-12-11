@@ -36,12 +36,15 @@ internal class ImageAssets(context: Context,private val directoryOverride: File?
         val id=MessageDigest.getInstance("SHA-256").digest(normalized).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         check(directory.isDirectory || directory.mkdirs())
         val destination=File(directory,id+".png")
-        if(destination.isFile) return id
+        if(destination.exists()) {
+            check(destination.isFile && destination.length()==normalized.size.toLong() && destination.readBytes().contentEquals(normalized)) { "IMAGE_STORAGE_MISMATCH" }
+            return id
+        }
         val used=directory.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
         require(used+normalized.size<=quota) { "Almacenamiento de imágenes lleno (32 MB)" }
         val temporary=File.createTempFile("asset-",".tmp",directory)
         try {
-            temporary.writeBytes(normalized)
+            java.io.FileOutputStream(temporary).use { out -> out.write(normalized);out.fd.sync() }
             check(temporary.renameTo(destination)) { "No se pudo guardar la imagen" }
         } finally { temporary.delete() }
         StageAssets.clear()

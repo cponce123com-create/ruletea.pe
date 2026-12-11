@@ -22,6 +22,7 @@ class StudioViewModelInstrumentedTest {
         val library=EventLibrary(listOf(event),event.id)
         override val pins=PinStore(application,"vm-test","pe.ruletea.test.vm")
         var nextSave=CompletableDeferred<Boolean>()
+        override val storageFailure=kotlinx.coroutines.flow.MutableStateFlow(false)
         override suspend fun initialize()=Result.success(StudioBoot(library,emptyList(),true))
         override suspend fun save(library: EventLibrary)=nextSave.await()
         override suspend fun begin(record: ResultEntry)=true
@@ -44,7 +45,7 @@ class StudioViewModelInstrumentedTest {
     @Test fun stageOpensOnlyAfterDurableSaveAndFailedSaveKeepsPreviousLibrary() = runBlocking {
         val data=FakeData(application)
         lateinit var vm: StudioViewModel
-        main { vm=StudioViewModel(application,data) }
+        main { vm=StudioViewModel(application,data);vm.adminUnlocked=true }
         withTimeout(5000) { vm.state.first { it.library!=null } }
         val changed=data.event.copy(wheel=data.event.wheel.copy(title="Editado"))
         val next=EventLibrary(listOf(changed),changed.id)
@@ -63,5 +64,27 @@ class StudioViewModelInstrumentedTest {
         assertFalse(ready.saveBusy)
         main { vm.consumeOpenRequest() }
         assertFalse(vm.state.value.openRequested)
+    }
+    @Test fun lockRejectsNewSaveAndSharedFailureRevokesAuthorization() = runBlocking {
+        val data=FakeData(application)
+        lateinit var vm: StudioViewModel
+        main { vm=StudioViewModel(application,data) }
+        withTimeout(5000) { vm.state.first { it.library!=null } }
+        main {
+            vm.save(data.library,openAfter=true)
+            assertFalse(vm.state.value.saveBusy)
+            assertFalse(vm.openStage())
+            vm.adminUnlocked=true
+            assertTrue(vm.openStage())
+        }
+        data.storageFailure.value=true
+        withTimeout(5000) { vm.state.first { it.storageFailed } }
+        main {
+            assertFalse(vm.adminUnlocked)
+            assertFalse(vm.stageOpen)
+            assertFalse(vm.openStage())
+            vm.save(data.library)
+            assertFalse(vm.state.value.saveBusy)
+        }
     }
 }

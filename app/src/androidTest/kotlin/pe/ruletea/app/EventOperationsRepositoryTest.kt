@@ -55,6 +55,7 @@ class EventOperationsRepositoryTest {
         assertFalse(repository.writeDraft(event,EditorDraft(event,edited.wheel.title,edited)))
         assertTrue(repository.save(both.copy(activeId=other.id)))
         assertTrue(repository.save(both))
+        repository.releaseSession()
         val reopened=repo().initialize().getOrThrow()
         assertTrue(reopened.operations.closed)
         assertEquals(1,reopened.operations.deliveries.size)
@@ -71,14 +72,18 @@ class EventOperationsRepositoryTest {
         val show=ShowStore(context.getSharedPreferences(name,Context.MODE_PRIVATE))
         val old=RoundRecord(event.wheel.title,label,1,id,"legacy-award")
         assertTrue(show.beginRound(old));assertTrue(show.finishRound(old.roundId))
-        val migrated=repo().initialize().getOrThrow().operations
+        repository.releaseSession()
+        val migrating=repo()
+        val migrated=migrating.initialize().getOrThrow().operations
         assertEquals(listOf(old),migrated.legacyAwards)
         assertEquals(1,migrated.stock(migrated.gifts.single()).availableForDraw)
+        migrating.releaseSession()
         val active=repo()
         active.initialize().getOrThrow()
         assertTrue(active.begin(RoundRecord(event.wheel.title,label,2,id,"interrupted")))
         val pending=active.operations(id).getOrThrow()
         assertEquals(1,pending.stock(pending.gifts.single()).reserved)
+        active.releaseSession()
         val reopened=repo().initialize().getOrThrow().operations
         assertEquals(1,reopened.legacyAwards.size)
         assertEquals(RoundStatus.RECOVERED,reopened.winners.single().round.status)
