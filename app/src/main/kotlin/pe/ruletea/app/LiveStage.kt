@@ -236,6 +236,11 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
                 OutlinedTextField(value=webAddress,onValueChange={webAddress=it},label={Text("Dirección HTTPS de Render")},singleLine=true,enabled=!webBusy)
                 Text("Puedes cambiar esta dirección si usas otro servicio de Render.",style=MaterialTheme.typography.bodySmall)
             } else {
+                webTransport!!.pairingCode?.let { code ->
+                    Text("Código para conectar la web",style=MaterialTheme.typography.titleMedium)
+                    Text(code,style=MaterialTheme.typography.headlineLarge)
+                    Text("Úsalo una vez en la web durante los próximos 2 minutos.",style=MaterialTheme.typography.bodySmall)
+                }
                 Text("Enlace de visualización:")
                 Text(webTransport!!.viewerLink,style=MaterialTheme.typography.bodySmall)
                 TextButton(onClick={clipboard.setText(AnnotatedString(webTransport!!.viewerLink))}) { Text("Copiar enlace") }

@@ -25,3 +25,12 @@ export function targetRotation(current, count, selected) {
   const offset = ((360 - center - (current % 360)) % 360 + 360) % 360;
   return current + 7 * 360 + offset;
 }
+export function simpleWheel(title, lines, prize) {
+  const name=title.trim() || 'Ruleta de premios';
+  if(name.length>80 || prize.trim().length>40) throw Error('El título o premio es demasiado largo.');
+  const labels=lines.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
+  if(labels.length<2 || labels.length>60) throw Error('Escribe entre 2 y 60 opciones, una por línea.');
+  if(labels.some(label=>label.length>40 || /[\u0000-\u001f\u007f]/.test(label))) throw Error('Cada opción debe tener hasta 40 caracteres y no contener caracteres de control.');
+  const colors=['#e97062','#ebad51','#6fc49c','#5885d8','#aa77c5','#e382ad'];
+  return {title:name,seconds:6,prize:prize.trim(),segments:labels.map((label,i)=>({label,color:colors[i%colors.length]}))};
+}

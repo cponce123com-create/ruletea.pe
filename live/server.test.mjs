@@ -33,3 +33,14 @@ test('proyección con 50 casillas conserva resultado y cierre sin dar permisos d
   assert.equal((await fetch(path,{headers:headers(session.viewer)})).status,404);
  } finally {await new Promise(r=>server.close(r));}
 });
+test('código de seis dígitos conecta una sola vez y caduca',async()=>{
+ let clock=100;const server=createApp({now:()=>clock});await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
+ try{const create=async()=>await(await fetch(base+'/api/sessions',{method:'POST'})).json();const pair=code=>fetch(base+'/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});
+ const first=await create();assert.match(first.code,/^\d{6}$/);const linked=await pair(first.code);assert.equal(linked.status,200);const result=await linked.json();assert.equal(result.id,first.id);assert.equal(result.viewer,first.viewer);assert.equal(result.host,undefined);assert.equal((await pair(first.code)).status,404);
+ const second=await create();clock+=120000;assert.equal((await pair(second.code)).status,404);
+ }finally{await new Promise(r=>server.close(r));}
+});
+test('los intentos de código están limitados',async()=>{
+ const server=createApp();await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
+ try{for(let i=0;i<20;i++)assert.notEqual((await fetch(base+'/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:'999999'})})).status,429);assert.equal((await fetch(base+'/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:'999999'})})).status,429);}finally{await new Promise(r=>server.close(r));}
+});

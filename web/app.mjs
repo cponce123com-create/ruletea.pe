@@ -1,5 +1,5 @@
 import { readLiveSession, liveMessage } from './live-client.mjs';
-import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation } from './model.mjs';
+import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel } from './model.mjs';
 const $ = id => document.getElementById(id);
 const file = $('config'), select = $('event'), canvas = $('wheel'), context = canvas.getContext('2d'), spin = $('spin');
 let events = [], active = null, rotation = 0, spinning = false;
@@ -26,13 +26,36 @@ function chooseEvent(index) {
   $('live-legend-list').replaceChildren(...Array.from(list.children, item => item.cloneNode(true)));
   spin.disabled = false; draw();
 }
+$('pair-form').addEventListener('submit', async event => {
+  event.preventDefault(); const code=$('pair-code').value.trim();
+  if(!/^[0-9]{6}$/.test(code)) { $('pair-status').textContent='Escribe un código de seis dígitos.'; return; }
+  const button=event.currentTarget.querySelector('button');button.disabled=true;$('pair-status').textContent='Conectando…';
+  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),8000);
+  try {
+    const response=await fetch('/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code}),cache:'no-store',signal:controller.signal});
+    if(response.status===429) throw Error('Demasiados intentos. Espera dos minutos y vuelve a intentar.');
+    if(!response.ok) throw Error('Código inválido, usado o vencido. Genera otro en la app.');
+    const result=await response.json();
+    if(!/^[A-Za-z0-9_-]{43}$/.test(result.id) || !/^[A-Za-z0-9_-]{43}$/.test(result.viewer)) throw Error('No se pudo conectar.');
+    location.hash=new URLSearchParams({session:result.id,view:result.viewer}).toString();location.reload();
+  } catch(error) { $('pair-status').textContent=error.name==='AbortError' ? 'No hubo respuesta. Si el código ya se usó, genera otro.' : (error.message || 'Sin conexión.'); }
+  finally {clearTimeout(timer);button.disabled=false;}
+});
+$('simple-create').addEventListener('click', () => {
+  if(spinning) return;
+  try {
+    const wheel=simpleWheel($('simple-title').value,$('simple-options').value,$('simple-prize').value);
+    events=[wheel]; select.replaceChildren();const option=document.createElement('option');option.textContent=wheel.title;option.value='0';select.append(option);select.disabled=false;
+    chooseEvent(0);$('live-prize').hidden=!wheel.prize;$('live-prize').textContent=wheel.prize ? `Premio: ${wheel.prize}` : '';$('error').textContent='';
+  } catch(error) { $('error').textContent=error.message; }
+});
 file.addEventListener('change', async () => {
   const chosen = file.files?.[0]; if (!chosen || spinning) return;
   try {
     if (chosen.size > MAX_BYTES) throw Error('El archivo supera el límite de 512 KB.');
     const parsed = parseConfiguration(await chosen.text()); events = parsed; select.replaceChildren();
     events.forEach((event, i) => { const option = document.createElement('option'); option.value = String(i); option.textContent = event.title; select.append(option); });
-    select.disabled = false; $('error').textContent = ''; chooseEvent(0);
+    select.disabled = false; $('error').textContent = ''; $('live-prize').hidden=true; chooseEvent(0);
   } catch (error) { $('error').textContent = error.message || 'No se pudo leer el archivo.'; }
   finally { file.value = ''; }
 });

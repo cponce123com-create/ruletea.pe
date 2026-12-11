@@ -1,5 +1,5 @@
 import http from 'node:http';
-import {randomBytes, timingSafeEqual} from 'node:crypto';
+import {randomBytes, randomInt, timingSafeEqual} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -13,8 +13,9 @@ export function validSnapshot(s) {
   return !!s && validText(s.title,80) && Array.isArray(s.segments) && s.segments.length>=2 && s.segments.length<=60 && s.segments.every(x=>x && validText(x.label,40) && Number.isSafeInteger(x.color) && x.color>=0xff000000 && x.color<=0xffffffff) && Number.isFinite(s.angle) && Math.abs(s.angle)<=1e7 && typeof s.running==='boolean' && (s.selected===null || (Number.isInteger(s.selected) && s.selected>=0 && s.selected<s.segments.length)) && !(s.running && s.selected!==null && s.confirming) && typeof s.confirming==='boolean' && Number.isSafeInteger(s.sequence) && s.sequence>0 && (s.mode===undefined || validText(s.mode,80)) && (s.fixedPrize===undefined || s.fixedPrize===null || validText(s.fixedPrize,40));
 }
 export function createApp({now=()=>Date.now(), ttl=10*60*1000, maxSessions=100}={}) {
-  const sessions=new Map(), ips=new Map();
-  function cleanup(){ const t=now(); for(const [id,s] of sessions) if(t-s.updated>ttl) sessions.delete(id); for(const [ip,v] of ips) if(t-v.start>60000) ips.delete(ip); }
+  const sessions=new Map(), ips=new Map(), codes=new Map();
+  let pairWindow={start:now(),count:0};
+  function cleanup(){ const t=now(); for(const [id,s] of sessions) if(t-s.updated>ttl) { sessions.delete(id); if(s.code) codes.delete(s.code); } for(const [ip,v] of ips) if(t-v.start>60000) ips.delete(ip); }
   function response(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
   async function body(req){let size=0,chunks=[];for await(const chunk of req){size+=chunk.length;if(size>16384) throw Error('too large');chunks.push(chunk);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
   return http.createServer(async(req,res)=>{
@@ -25,13 +26,23 @@ export function createApp({now=()=>Date.now(), ttl=10*60*1000, maxSessions=100}=
       if(req.method==='POST' && path==='/api/sessions') {
         const ip=req.socket.remoteAddress || 'unknown'; const limit=ips.get(ip) || {start:now(),count:0}; limit.count++;ips.set(ip,limit);
         if(limit.count>10 || sessions.size>=maxSessions) return response(res,429,{error:'capacity'});
-        const id=token(), host=token(), viewer=token();sessions.set(id,{host,viewer,updated:now(),snapshot:null});return response(res,201,{id,host,viewer});
+        let code; do { code=String(randomInt(1000000)).padStart(6,'0'); } while(codes.has(code));
+        const id=token(), host=token(), viewer=token();sessions.set(id,{host,viewer,updated:now(),snapshot:null,code,codeExpires:now()+120000});codes.set(code,id);return response(res,201,{id,host,viewer,code});
+      }
+      if(req.method==='POST' && path==='/api/pair') {
+        if(now()-pairWindow.start>=120000) pairWindow={start:now(),count:0};
+        if(++pairWindow.count>20) return response(res,429,{error:'try later'});
+        const input=await body(req), code=input?.code;
+        if(typeof code!=='string' || !/^[0-9]{6}$/.test(code)) return response(res,400,{error:'invalid code'});
+        const id=codes.get(code), session=sessions.get(id);
+        if(!session || now()>=session.codeExpires) {if(id) codes.delete(code);return response(res,404,{error:'invalid code'});}
+        codes.delete(code);session.code=null;return response(res,200,{id,viewer:session.viewer});
       }
       const match=path.match(/^\/api\/sessions\/([A-Za-z0-9_-]{43})$/); if(match) {
         const session=sessions.get(match[1]); const auth=(req.headers.authorization || '').match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
         if(!session || !auth) return response(res,404,{error:'not found'});
         if(req.method==='PUT' && same(auth,session.host)) {const snapshot=await body(req);if(!validSnapshot(snapshot) || snapshot.sequence <= (session.snapshot?.sequence || 0)) return response(res,400,{error:'invalid snapshot'});session.snapshot=snapshot;session.updated=now();return response(res,200,{ok:true});}
-        if(req.method==='DELETE' && same(auth,session.host)) {sessions.delete(match[1]);return response(res,200,{ok:true});}
+        if(req.method==='DELETE' && same(auth,session.host)) {sessions.delete(match[1]);if(session.code) codes.delete(session.code);return response(res,200,{ok:true});}
         if(req.method==='GET' && same(auth,session.viewer)) return response(res,200,{snapshot:session.snapshot,ageMs:Math.max(0,now()-session.updated)});
         return response(res,404,{error:'not found'});
       }

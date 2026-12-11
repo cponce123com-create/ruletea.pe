@@ -25,3 +25,11 @@ El enlace contiene dos secretos de lectura en el fragmento y no se envía al ser
 `node --test web/model.test.mjs web/live-client.test.mjs live/server.test.mjs`. Además ejecutar los controles Android del repositorio y probar en dos dispositivos reales: vinculación, varias modalidades y 50–60 casillas, confirmación/fallo de almacenamiento, bloqueo y retorno, rotación de pantalla, reconexión, vencimiento, reinicio del servidor y cierre de sesión. Los tests automatizados no sustituyen esa prueba integral.
 
 En la pantalla en vivo, **Ver todas las casillas** despliega la lista de números y premios, útil para ruedas con muchos espacios.
+
+## Conexión por código
+
+La app muestra un código de seis dígitos cuando se inicia una sesión. Escribirlo en **Conectar con la app** en la web. El código es de un solo uso y dura dos minutos; si vence, cerrar la sesión en la app e iniciar otra. Después de conectarse, la página solo recibe permiso de lectura. El enlace largo sigue disponible como alternativa.
+
+Un código corto puede ser adivinado: compartirlo únicamente de forma privada. El servicio limita globalmente los intentos a 20 por dos minutos en cada instancia para reducir el riesgo, pero esto no es protección absoluta y puede afectar a otros usuarios durante el bloqueo. La sesión puede perderse si el servicio se reinicia. No usar para información sensible; la pantalla muestra los nombres escritos en la ruleta a quien consiga acceso.
+
+La opción **Ruleta sencilla** se prepara en la página, acepta de 2 a 60 opciones y gira durante seis segundos (o sin animación si el navegador solicita reducir movimiento). Su resultado no se guarda ni sincroniza con Android y no controla inventario. El archivo JSON sigue disponible para quien lo necesite.

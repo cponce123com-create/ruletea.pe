@@ -14,7 +14,7 @@ internal fun checkWebResponseStatus(status: Int,authenticated: Boolean) {
 
 /** An ephemeral, outbound-only projection. Android remains the authority for every round. */
 internal class WebStageTransport private constructor(private val base: String,private val id: String,
-    private val host: String,val viewerLink: String) {
+    private val host: String,val viewerLink: String,val pairingCode: String?) {
     private var sequence=0L
     companion object {
         private val token=Regex("[A-Za-z0-9_-]{43}")
@@ -30,7 +30,7 @@ internal class WebStageTransport private constructor(private val base: String,pr
             val data=request("$base/api/sessions","POST",null,null)
             val id=data.getString("id");val host=data.getString("host");val viewer=data.getString("viewer")
             require(token.matches(id) && token.matches(host) && token.matches(viewer))
-            WebStageTransport(base,id,host,"$base/#session=$id&view=$viewer")
+            WebStageTransport(base,id,host,"$base/#session=$id&view=$viewer",data.optString("code").takeIf { it.matches(Regex("[0-9]{6}")) })
         }
         private fun request(url: String,method: String,auth: String?,payload: String?): JSONObject {
             val c=(URL(url).openConnection() as HttpsURLConnection)
