@@ -89,9 +89,14 @@ internal class StudioRepository(
     override suspend fun begin(record: ResultEntry): Boolean=beginFor(record,null)
     override suspend fun beginFor(record: ResultEntry,person: FreeParticipant?): Boolean=io("ROUND_BEGIN_FAILED") {
         val event=store.library().active
-        if(event.id!=record.eventId || record.roundId.isBlank() || record.time<0 ||
-            event.wheel.segments.none { it.label==record.label } || !eventStore.read(record.eventId).canCapture(record.roundId)) false
-        else checkRoundWrite(store.beginRoundWith(record) { editor,round -> eventStore.stageRound(editor,round,person) })
+        val ops=eventStore.read(event.id)
+        val plan=ops.drawPlan(event.wheel)
+        if(event.id!=record.eventId || record.roundId.isBlank() || record.time<0 || plan==null ||
+            plan.options.none { it.recordLabel==record.label } || !ops.canCapture(record.roundId) ||
+            (plan.automatic && person!=null)) false
+        else checkRoundWrite(store.beginRoundWith(record) { editor,round ->
+            eventStore.stageRound(editor,round,person,plan.selection(record.label))
+        })
     }.getOrDefault(false)
 
     private fun checkRoundWrite(ok: Boolean): Boolean {
@@ -177,7 +182,10 @@ internal class StudioRepository(
         check(store.library().activeId==eventId)
         if(command is EventCommand.Close) check(recoverRounds())
         else check(eventStore.read(eventId).winners.none { it.round.status==RoundStatus.PENDING })
-        eventStore.apply(eventId,command,store.history())
+        if(command is EventCommand.SetDrawRules && command.rules.fixedPrize!=null &&
+            store.library().active.wheel.segments.none { it.label==command.rules.fixedPrize })
+            OperationResult.Rejected(OperationError.INVALID)
+        else eventStore.apply(eventId,command,store.history())
     }
 
     override suspend fun eventPhoto(eventId: String,giftId: String?,uri: Uri): Result<OperationResult> = io("OPS_PHOTO_FAILED") {
