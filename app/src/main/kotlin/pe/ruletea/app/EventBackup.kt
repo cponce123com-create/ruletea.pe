@@ -5,8 +5,11 @@ import org.json.JSONObject
 import pe.ruletea.engine.*
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.MessageDigest
 
-internal data class RestoredEvent(val library: EventLibrary,val history: List<ResultEntry>,val operations: EventOperations)
+internal data class RestoredEvent(val library: EventLibrary,val history: List<ResultEntry>,val operations: EventOperations,val discardedCount: Int=0)
+internal data class RestoreHistoryReview(val eventId: String,val metadataDigest: String,val merge: RestoreHistoryMerge)
+internal class BackupReviewRequired(val review: RestoreHistoryReview): IllegalStateException("BACKUP_REVIEW_REQUIRED")
 internal class BackupConflict: IllegalArgumentException("BACKUP_CONFLICT")
 internal class BackupWriteUnconfirmed: IllegalStateException("BACKUP_WRITE_UNCONFIRMED")
 
@@ -60,7 +63,7 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
         } finally { frames.forEach { it.fill(0) } }
     }
 
-    fun restore(input: InputStream,expected: EventLibrary,password: CharArray): RestoredEvent {
+    fun restore(input: InputStream,expected: EventLibrary,password: CharArray,approval: RestoreHistoryReview?=null): RestoredEvent {
         check(show.library()==expected)
         val frames=BackupEnvelope.read(input,password)
         try {
@@ -82,18 +85,22 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
             // Preserve IDs to make a repeat import detectable. No replacement of an actual event.
             if(!pristine && (expected.events.any { it.id==event.id } || existing.any { it.eventId==event.id })) throw BackupConflict()
             if(!pristine && expected.events.size>=EventLimits.MAX_EVENTS) throw BackupConflict()
-            if(existing.size+history.size>RoundLedger.LIMIT) throw BackupConflict()
             val importedIds=(history.map { it.roundId }.filter { it.isNotBlank() }+operations.deliveries.map { it.roundId }+operations.winners.map { it.round.roundId }).toSet()
             val occupied=(existing.map { it.roundId }.filter { it.isNotBlank() }+currentOps.flatMap { value -> value.deliveries.map { it.roundId }+value.winners.map { it.round.roundId } }).toSet()
             if(importedIds.any { it in occupied }) throw BackupConflict()
             val next=EventLibrary((if(pristine) emptyList() else expected.events)+event,event.id)
-            val merged=history+existing
-            RoundLedger(merged)
+            val merge=RoundLedger.mergeForRestore(existing,history)
+            val digest=MessageDigest.getInstance("SHA-256").digest(frames.first()).joinToString("") { "%02x".format(it.toInt() and 255) }
+            val review=RestoreHistoryReview(event.id,digest,merge)
+            // No images or preferences are changed before explicit approval of the exact loss plan.
+            if(merge.discarded.isNotEmpty() && approval!=review) throw BackupReviewRequired(review)
+            if(approval!=null && approval!=review) throw BackupConflict()
+            val merged=merge.retained
             // The encrypted archive is authenticated in full. Files are content-addressed and never overwrite.
             assets.restoreImages(ids.zip(frames.drop(1)).toMap())
             val saved=show.restoreEvent(expected,next,merged) { editor -> ops.stageRestored(editor,operations,pristine) }
             if(!saved) { ops.markUnconfirmed();throw BackupWriteUnconfirmed() }
-            return RestoredEvent(next,merged,operations)
+            return RestoredEvent(next,merged,operations,merge.discarded.size)
         } finally { frames.forEach { it.fill(0) } }
     }
 }

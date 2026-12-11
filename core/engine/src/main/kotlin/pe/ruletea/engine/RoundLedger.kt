@@ -11,8 +11,20 @@ data class RoundRecord(
     val status: RoundStatus=RoundStatus.REVEALED
 )
 
+/** The preview and commit use the same ordered, deterministic history projection. */
+data class RestoreHistoryMerge(val retained: List<RoundRecord>,val discarded: List<RoundRecord>)
+
 data class RoundLedger(val history: List<RoundRecord>,val pending: RoundRecord?=null) {
-    companion object { const val LIMIT=100 }
+    companion object {
+        const val LIMIT=100
+        fun mergeForRestore(existing: List<RoundRecord>,imported: List<RoundRecord>): RestoreHistoryMerge {
+            RoundLedger(existing);RoundLedger(imported)
+            val sorted=(existing+imported).sortedByDescending { it.time }
+            val ids=sorted.map { it.roundId }.filter { it.isNotBlank() }
+            require(ids.distinct().size==ids.size)
+            return RestoreHistoryMerge(sorted.take(LIMIT),sorted.drop(LIMIT))
+        }
+    }
     init {
         require(history.size<=LIMIT && history.none { it.status==RoundStatus.PENDING })
         val ids=history.map { it.roundId }.filter { it.isNotBlank() }

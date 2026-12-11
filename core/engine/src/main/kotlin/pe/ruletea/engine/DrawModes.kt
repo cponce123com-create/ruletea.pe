@@ -4,7 +4,7 @@ package pe.ruletea.engine
 enum class DrawMode { PRIZES, PARTICIPANTS, NUMBERS, MIXED }
 enum class DrawKind { PRIZE, PARTICIPANT, NUMBER, MIXED_PERSON, MIXED_PRIZE }
 
-data class DrawRules(val mode: DrawMode=DrawMode.PRIZES,val fixedPrize: String?=null) {
+data class DrawRules(val mode: DrawMode=DrawMode.PRIZES,val fixedPrize: String?=null,val excludeWinners: Boolean=true) {
     init {
         val fixed=mode==DrawMode.PARTICIPANTS || mode==DrawMode.NUMBERS
         require(if(fixed) fixedPrize!=null && fixedPrize.isNotBlank() && fixedPrize.length<=40 &&
@@ -29,42 +29,61 @@ data class DrawPlan(val wheel: WheelConfig,val kind: DrawKind,val options: List<
 
 const val FREE_WHEEL_LIMIT=60
 
-/** Same roster order in the preview and repository. Never silently drop assigned entries. */
+/** Catalog retirement excludes new draws, without deleting old wheel definitions or deliveries. */
+fun EventOperations.prizeSegments(wheel: WheelConfig): List<Segment> = wheel.segments.filter { isPrizeActive(it.label) }
+    .map { slot -> slot.copy(label=resolvedPrizeLabel(slot.label)) }
+
+/** A rename must not absorb an unrelated slot that happens to have the requested name. */
+fun EventOperations.giftRenameConflicts(wheel: WheelConfig,giftId: String,label: String): Boolean =
+    gifts.any { it.id==giftId } && wheel.segments.any { it.label==label && giftForLabel(it.label)?.id!=giftId }
+
+fun EventOperations.fixedPrizeFor(wheel: WheelConfig,label: String?=drawRules.fixedPrize): String? {
+    val prize=label?.let(::resolvedPrizeLabel) ?: return null
+    return prize.takeIf { candidate -> prizeSegments(wheel).any { it.label==candidate } }
+}
+
+/** Same original tickets in the preview and repository. Never silently truncate eligible entries. */
 fun EventOperations.drawPlan(prizeWheel: WheelConfig): DrawPlan? {
     if(closed || winners.size>=EventOperations.WINNER_LIMIT || winners.any { it.round.status==RoundStatus.PENDING }) return null
     val mode=drawRules.mode
-    if(mode==DrawMode.PRIZES)
-        return DrawPlan(prizeWheel,DrawKind.PRIZE,prizeWheel.segments.map { DrawOption(it.label) })
-    val fixed=drawRules.fixedPrize
-    if(fixed!=null && prizeWheel.segments.none { it.label==fixed }) return null
+    val prizes=prizeSegments(prizeWheel)
+    val availableWheel=if(prizes.size>=2) prizeWheel.copy(segments=prizes) else null
+    if(mode==DrawMode.PRIZES) {
+        val wheel=availableWheel ?: return null
+        return DrawPlan(wheel,DrawKind.PRIZE,wheel.segments.map { DrawOption(it.label) })
+    }
+    val fixed=fixedPrizeFor(prizeWheel)
+    if(drawRules.fixedPrize!=null && fixed==null) return null
     if(mode==DrawMode.MIXED) {
+        val wheel=availableWheel ?: return null
         val awaiting=awaitingMixedPrize()
         if(awaiting!=null) {
             val person=checkNotNull(awaiting.participantId)
             val ticket=checkNotNull(awaiting.ticket)
-            return DrawPlan(prizeWheel,DrawKind.MIXED_PRIZE,
-                prizeWheel.segments.map { DrawOption(it.label,person,ticket) },linkedRoundId=awaiting.round.roundId)
+            return DrawPlan(wheel,DrawKind.MIXED_PRIZE,
+                wheel.segments.map { DrawOption(it.label,person,ticket) },linkedRoundId=awaiting.round.roundId)
         }
         // Reserve capacity for both stages; never leave a confirmed participant without space for a prize.
         if(winners.size>EventOperations.WINNER_LIMIT-2) return null
     }
-    if(participants.size !in 2..FREE_WHEEL_LIMIT) return null
+    val eligible=eligibleParticipants()
+    if(eligible.size !in 2..FREE_WHEEL_LIMIT) return null
     val kind=when(mode) {
         DrawMode.PARTICIPANTS -> DrawKind.PARTICIPANT
         DrawMode.NUMBERS -> DrawKind.NUMBER
         DrawMode.MIXED -> DrawKind.MIXED_PERSON
         DrawMode.PRIZES -> error("unreachable")
     }
-    val options=participants.mapIndexed { index,person ->
+    val options=eligible.map { (index,person) ->
         val ticket=index+1
         val code=ticket.toString().padStart(2,'0')
         DrawOption(if(kind==DrawKind.NUMBER) "Número "+code else "Participante "+code,person.id,ticket)
     }
-    val segments=participants.mapIndexed { index,person ->
-        val number=(index+1).toString().padStart(2,'0')
+    val segments=eligible.mapIndexed { position,entry ->
+        val number=(entry.index+1).toString().padStart(2,'0')
         // Names are shown only in the explicitly selected public names mode.
-        val label=if(kind==DrawKind.PARTICIPANT) number+" · "+person.alias.take(35) else number
-        Segment(label,prizeWheel.segments[index%prizeWheel.segments.size].color)
+        val label=if(kind==DrawKind.PARTICIPANT) number+" · "+entry.value.alias.take(40-number.length-3) else number
+        Segment(label,prizeWheel.segments[position%prizeWheel.segments.size].color)
     }
     return DrawPlan(prizeWheel.copy(segments=segments),kind,options,fixedPrize=fixed)
 }

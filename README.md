@@ -7,6 +7,9 @@
 
 Estudio Android local, sin servicios en la nube, para organizar eventos de premios y sorteos gratuitos. Sin pagos ni apuestas.
 
+## Fase 1 — lógica de eventos (candidato en revisión)
+Edición y retiro sin eliminación de participantes y obsequios, números permanentes, exclusión de ganadores por defecto y límite de 60 elegibles por giro. La restauración permite combinar historiales mayores de 100 rondas con revisión y confirmación explícita antes de recortar el historial general. Conserva los registros de gestión de cada evento. [Detalles de respaldo](docs/ENCRYPTED-BACKUP.md).
+
 ## v0.19.1
 Lenguaje orientado a eventos reales, acción Girar ruleta y fichas numeradas con recuadro de premio. Próximos flujos de ganadores y modalidades: [Producto y eventos](docs/PRODUCT-EVENTS.md).
 

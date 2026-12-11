@@ -22,4 +22,14 @@ class SecureBackupUiTest {
             supplied?.fill(0.toChar())
         }
     }
+    @Test fun reviewShowsSpecificLossBeforeConfirmation() {
+        val row=pe.ruletea.engine.RoundRecord("Evento anterior","Canasta antigua",1,"e","old")
+        val review=RestoreHistoryReview("new","digest",pe.ruletea.engine.RestoreHistoryMerge(emptyList(),listOf(row)))
+        var accepted=false
+        compose.setContent { StudioTheme { RestoreHistoryDialog(review,{}, { accepted=true }) } }
+        compose.onNodeWithText("1. Evento anterior · Canasta antigua").assertExists()
+        compose.runOnIdle { assertFalse(accepted) }
+        compose.onNodeWithTag("restore-loss-confirm").performClick()
+        compose.runOnIdle { assertTrue(accepted) }
+    }
 }

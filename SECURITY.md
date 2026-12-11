@@ -1,7 +1,7 @@
 # Política de seguridad
 
 ## Alcance
-Ruletea.pe es una demo gratuita local, sin servicios en la nube. No gestiona dinero, pagos, apuestas ni cuentas remotas. El PIN protege el flujo administrativo normal; no convierte un teléfono comprometido en un entorno de confianza ni el historial en una auditoría inviolable.
+Ruletea.pe es una aplicación gratuita local, sin servicios en la nube. No gestiona dinero, pagos, apuestas ni cuentas remotas. El PIN protege el flujo administrativo normal; no convierte un teléfono comprometido en un entorno de confianza ni el historial en una auditoría inviolable.
 
 ## Reportar una vulnerabilidad
 Usa el canal privado de GitHub: https://github.com/cponce123com-create/ruletea.pe/security/advisories/new
@@ -37,3 +37,6 @@ Archivo .rtb por evento: PBKDF2-HMAC-SHA256 600000 iteraciones, sal nueva, AES-2
 
 ### v0.19 — control remoto LAN
 El único tráfico propio es el mando local explícito: TLS 1.2/1.3, certificado EC temporal Keystore fijado por SHA-256 en invitación privada, prueba de posesión de 256 bits y confirmación presencial del anfitrión. Un peer y sesión acotada, secuencia exacta, límites, cierre al perder primer plano y sin reintentos automáticos. No exponer puertos al exterior, compartir invitaciones públicamente ni considerar el PIN una garantía ante un dispositivo comprometido. El código copiado puede quedar en el clipboard; no se garantiza su borrado. Solo se transmite estado y comandos acotados; no datos de gestión ni resultados. No se autoriza trust-all, tráfico claro ni nuevos componentes exportados. Pruebas loopback y revisión física/seguridad pendientes; ver docs/REMOTE-CONTROL.md.
+
+### Fase 1 — identidad e historial
+Los estados de retiro, las etiquetas históricas de obsequios y las reglas de elegibilidad se almacenan dentro del mismo sobre AES-GCM de operaciones. La numeración es el orden original del registro; no se recicla. La restauración con historial lleno requiere revisar y confirmar el plan exacto después de desbloquear el administrador; se reautentica el archivo antes de confirmar y la contraseña temporal se limpia al cancelar o finalizar. No se cambian los parámetros criptográficos, permisos, PIN ni TLS. El modo participantes muestra los alias públicamente por elección del organizador; los reportes y el historial usan códigos para participantes.

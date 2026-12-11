@@ -38,7 +38,7 @@ class StudioViewModelInstrumentedTest {
         override suspend fun eventPhoto(eventId: String,giftId: String?,uri: Uri): Result<OperationResult> = error("unused")
         override suspend fun eventReport(uri: Uri,eventId: String)=false
         override suspend fun exportSecureEvent(uri: Uri,library: EventLibrary,password: CharArray)=false
-        override suspend fun restoreSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Result<RestoredEvent> = error("unused")
+        override suspend fun restoreSecureEvent(uri: Uri,library: EventLibrary,password: CharArray,approval: RestoreHistoryReview?): Result<RestoredEvent> = error("unused")
     }
     private fun main(action: ()->Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(action)
     @Test fun stageOpensOnlyAfterDurableSaveAndFailedSaveKeepsPreviousLibrary() = runBlocking {
