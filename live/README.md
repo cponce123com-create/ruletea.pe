@@ -32,7 +32,7 @@ La app muestra un código de seis dígitos cuando se inicia una sesión. Escribi
 
 Un código corto puede ser adivinado: compartirlo únicamente de forma privada. El servicio limita globalmente los intentos a 20 por dos minutos en cada instancia para reducir el riesgo, pero esto no es protección absoluta y puede afectar a otros usuarios durante el bloqueo. La sesión puede perderse si el servicio se reinicia. No usar para información sensible; la pantalla muestra los nombres escritos en la ruleta a quien consiga acceso.
 
-La opción **Ruleta sencilla** se prepara en la página, acepta de 2 a 60 opciones y gira durante quince segundos (o sin animación si el navegador solicita reducir movimiento). Su resultado no se guarda ni sincroniza con Android y no controla inventario. El archivo JSON sigue disponible para quien lo necesite.
+La opción **Ruleta sencilla** se prepara en la página, acepta de 2 a 60 opciones y gira durante veinticinco segundos (o sin animación si el navegador solicita reducir movimiento). Su resultado no se guarda ni sincroniza con Android y no controla inventario. El archivo JSON sigue disponible para quien lo necesite.
 
 En la ruleta independiente, **Mezclar casillas** cambia su orden sin añadir ni quitar opciones. Cada casilla sigue teniendo la misma probabilidad; las etiquetas repetidas suman probabilidades. El acercamiento durante el frenado es visual y respeta la opción de reducir movimiento.
 

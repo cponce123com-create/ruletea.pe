@@ -19,3 +19,9 @@
 
 .wheel-space canvas { box-shadow: 0 0 0 3px #725533, 0 0 32px #efbd7240; }
 .pointer { border-top-color:#ffe5a8; filter:drop-shadow(0 3px 3px #332315); }
+
+.pointer { transform:translateX(-50%); }
+.pointer span { position:absolute; width:9px; height:38px; left:-4.5px; top:-5px; background:linear-gradient(90deg,#ad2932,#ff655b,#a82029); border-radius:5px; transform-origin:50% 0; transform:rotate(var(--flex,0deg)); box-shadow:0 2px 4px #0008; }
+.strength-control { display:grid; grid-template-columns:auto auto; align-items:center; gap:6px 12px; width:min(320px,100%); color:#eee; font-size:13px; text-align:left; }
+.strength-control output { text-align:right; color:#f4c579; font-weight:700; }
+.strength-control input { grid-column:1/-1; width:100%; accent-color:#f2bf70; }

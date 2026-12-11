@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments} from './model.mjs';
+import {parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments, wheelTravel} from './model.mjs';
 const event = {title:'Fiesta',seconds:10,segments:[{label:'Premio A',color:4294901760},{label:'Premio B',color:4278190335}]};
 const file = JSON.stringify({format:'ruletea-events',version:1,events:[event]});
 test('lee la configuración Android y transforma colores',()=>{const [e]=parseConfiguration(file); assert.equal(e.segments[0].color,'#ff0000'); assert.equal(e.segments[1].label,'Premio B');});
@@ -8,6 +8,8 @@ test('rechaza archivos incompatibles o con casillas incorrectas',()=>{for(const 
 test('muestreo rechaza el residuo sesgado',()=>{let n=0; const crypto={getRandomValues(a){a[0]=n++===0?4294967295:7;}}; assert.equal(randomIndex(3,crypto),1); assert.equal(n,2);});
 test('el ángulo apunta al centro para todos los tamaños',()=>{for(let n=2;n<=60;n++) for(let i=0;i<n;i++){const angle=targetRotation(713.2,n,i); const position=((angle+(i+.5)*360/n)%360+360)%360; assert.ok(position<1e-8 || 360-position<1e-8);}});
 
-test('ruleta sencilla valida opciones y usa quince segundos',()=>{const wheel=simpleWheel('Evento','Lupita\nIrina\nNicoll','Canasta');assert.equal(wheel.seconds,15);assert.equal(wheel.prize,'Canasta');assert.deepEqual(wheel.segments.map(s=>s.label),['Lupita','Irina','Nicoll']);assert.throws(()=>simpleWheel('','solo una',''));assert.throws(()=>simpleWheel('',Array(61).fill('A').join('\n'),''));});
+test('ruleta sencilla valida opciones y usa veinticinco segundos',()=>{const wheel=simpleWheel('Evento','Lupita\nIrina\nNicoll','Canasta');assert.equal(wheel.seconds,25);assert.equal(wheel.prize,'Canasta');assert.deepEqual(wheel.segments.map(s=>s.label),['Lupita','Irina','Nicoll']);assert.throws(()=>simpleWheel('','solo una',''));assert.throws(()=>simpleWheel('',Array(61).fill('A').join('\n'),''));});
 
 test('mezcla con Fisher-Yates preservando cada casilla sin alterar el original',()=>{const original=[{label:'A'},{label:'B'},{label:'B'},{label:'C'}];const values=[0,1,0];const crypto={getRandomValues(a){a[0]=values.shift();}};const mixed=shuffleSegments(original,crypto);assert.deepEqual(mixed.map(s=>s.label),['B','C','B','A']);assert.deepEqual(original.map(s=>s.label),['A','B','B','C']);assert.throws(()=>shuffleSegments([{label:'A'}]));});
+
+test('frenado continuo durante los últimos diez segundos y fuerza conserva ganador',()=>{let previous=0;for(let i=0;i<=1000;i++){const n=wheelTravel(i/1000);assert.ok(n>=previous-1e-12 && n<=1+1e-12);previous=n;}assert.equal(wheelTravel(1),1);assert.ok(Math.abs(wheelTravel(.6)-.75)<1e-10);for(let turns=3;turns<=7;turns++){const a=targetRotation(0,54,17,turns);const p=(a+17.5*360/54)%360;assert.ok(p<1e-8 || 360-p<1e-8);} });
