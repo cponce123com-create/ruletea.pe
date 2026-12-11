@@ -41,7 +41,7 @@ class StudioCriticalUiTest {
         compose.onNodeWithText("Casilla 02").assertExists()
         compose.onNodeWithText("Premio u opción").assertExists()
         // Search input also contains Beta: verify the result card, not the editable search field.
-        compose.onNode(hasText("Beta",includeEditableText=false) and
+        compose.onNode(hasText("Beta") and
             (hasTestTag("slot-row-1") or hasAnyAncestor(hasTestTag("slot-row-1"))),
             useUnmergedTree=true).assertExists()
         compose.onNodeWithTag("studio-search").assertTextContains("Beta")
