@@ -20,3 +20,6 @@ Metas: 60 FPS en dispositivo de referencia, p95 cercano al presupuesto de 16.7 m
 
 ## v0.24.0 — gestor de registros
 EventOverview construye una proyección de participantes, tickets, obsequios/alias, ganadores y entregas una vez por cambio de operaciones/historial. Las búsquedas y filtros reutilizan índices en memoria; no se escanea toda la lista de participantes/entregas por cada resultado. Se conserva prioridad del archivo de ganadores y entregas antiguas. No hay mediciones comparativas físicas aún: ejecutar el protocolo anterior y buscar/filtrar eventos de 500 inscritos y 500 resultados/entregas.
+
+## v1.0.4 — geometría de presentación
+WheelViewport conserva márgenes de zoom/puntero/proyección en tamaños variables; WheelFace limita texto denso y omite miniaturas de cara en más de 36 casillas (como antes), conserva imagen en resultado. Resultados externos multilinea cacheados. Pruebas de geometría y renderer no son benchmarks. Medir 2/26/40/50/60, 320–600 dp, 1/1.5/2 de fuente, perfiles y cámaras en el mismo dispositivo antes de declarar una mejora de rendimiento o legibilidad a distancia.

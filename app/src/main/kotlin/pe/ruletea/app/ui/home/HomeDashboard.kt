@@ -31,6 +31,7 @@ internal fun HomeEventCard(title: String,preview: ShowSettings?,ops: EventOperat
             Box(Modifier.fillMaxWidth().background(Brush.radialGradient(listOf(StudioRaised,StudioBackground)),StudioTokens.mediumShape)) {
                 WheelArtwork(visible,{0f},{false},Modifier.fillMaxWidth().height(176.dp))
             }
+            if(visible.wheel.segments.size>36) WheelLegendButton(visible.wheel)
         }
         Text("Modalidad: "+(ops?.drawRules?.mode ?: DrawMode.PRIZES).displayName(),style=MaterialTheme.typography.labelLarge,color=StudioGold)
         if(journal.isNotBlank()) Text(journal,color=MaterialTheme.colorScheme.error)

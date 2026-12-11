@@ -8,6 +8,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import pe.ruletea.engine.WheelFace
+import pe.ruletea.engine.WheelViewport
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
@@ -103,6 +108,10 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     private var textureJob: Job?=null
     private var photoJob: Job?=null
     private var frame=ExternalFrame()
+    private val faceLabels=WheelFace(settings.wheel.segments)
+    private data class ResultKey(val value: String,val width: Int,val height: Int,val color: Int)
+    private var resultKey: ResultKey?=null
+    private var resultLayout: StaticLayout?=null
     private var renderer: WheelRenderer?=null
     private var photo: Bitmap?=null
     private var logo: Bitmap?=null
@@ -136,7 +145,11 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         super.onSizeChanged(w,h,oldw,oldh)
         if(w<=0 || h<=0) return
         val layout=StageLayout.of(w.toFloat(),h.toFloat())
-        diameter=layout.diameter
+        val zoom=if(settings.effects && !settings.reducedMotion && settings.graphics!=GraphicsProfile.ECO && settings.cameraView==CameraView.CINEMA) 1.08f else 1f
+        val availableWidth=if(layout.wide) 2f*minOf(layout.centerX,layout.panelX-layout.panelWidth/2-layout.centerX) else w.toFloat()
+        val availableHeight=if(layout.wide) 2f*minOf(layout.centerY,h-layout.centerY) else 2f*minOf(layout.centerY,layout.panelY-layout.panelHeight/2-layout.centerY)
+        diameter=2f*WheelViewport.radius(availableWidth.coerceAtLeast(1f),availableHeight.coerceAtLeast(1f),settings.cameraView.tilt,zoom)
+        resultKey=null;resultLayout=null
         centerX=layout.centerX;centerY=layout.centerY
         panelX=layout.panelX;panelY=layout.panelY;panelWidth=layout.panelWidth;panelHeight=layout.panelHeight
         panelRect.set(panelX-panelWidth/2,panelY-panelHeight/2,panelX+panelWidth/2,panelY+panelHeight/2)
@@ -170,6 +183,10 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     }
     fun update(value: ExternalFrame) {
         frame=value
+        val announced=value.selected?.let { index -> settings.wheel.segments.getOrNull(index)?.label?.let { label ->
+            listOfNotNull("Resultado confirmado",faceLabels.reference(index),label,value.fixedPrize).joinToString(". ")
+        } } ?: value.phase
+        if(contentDescription!=announced) contentDescription=announced
         val next=value.selected?.let { value.resultPhotoId ?: settings.wheel.segments.getOrNull(it)?.imageId }
         if(next!=photoId) {
             photoId=next
@@ -187,6 +204,30 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         val usable=panelWidth*.88f
         if(length>usable && usable>0f) paint.textSize*=usable/length
         canvas.drawText(value,x,y-(paint.ascent()+paint.descent())/2,paint)
+    }
+    /** Cache wrapped full result text by content and viewport, not by animation frame. */
+    private fun drawResult(canvas: Canvas,value: String,top: Float,bottom: Float,color: Int) {
+        val availableWidth=(panelWidth*.88f).toInt().coerceAtLeast(1)
+        val availableHeight=(bottom-top).toInt().coerceAtLeast(1)
+        val key=ResultKey(value,availableWidth,availableHeight,color)
+        if(resultKey!=key) {
+            val textPaint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply { this.color=color;typeface=bold }
+            var size=minOf(panelWidth*.105f,panelHeight*.115f).coerceAtLeast(1f)
+            var built: StaticLayout
+            do {
+                textPaint.textSize=size
+                built=StaticLayout.Builder.obtain(value,0,value.length,textPaint,availableWidth)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).build()
+                if(built.height<=availableHeight || size<=1f) break
+                size=(size*.9f).coerceAtLeast(1f)
+            } while(true)
+            resultLayout=built;resultKey=key
+        }
+        val block=resultLayout ?: return
+        canvas.save()
+        canvas.clipRect(panelX-availableWidth/2f,top,panelX+availableWidth/2f,bottom)
+        canvas.translate(panelX-availableWidth/2f,top+(availableHeight-block.height).coerceAtLeast(0)/2f)
+        block.draw(canvas);canvas.restore()
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -225,16 +266,18 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         if(frame.countdown>0) label(canvas,frame.countdown.toString(),panelX,panelY+panelHeight*0.20f,titleSize*1.75f,accent)
         val result=frame.selected?.let { settings.wheel.segments.getOrNull(it)?.label }
         if(result!=null) {
-            label(canvas,"RESULTADO CONFIRMADO",panelX,panelY+panelHeight*.105f,titleSize*.56f,accent)
+            val reference=frame.selected?.let { faceLabels.reference(it) }
+            label(canvas,if(reference==null) "RESULTADO CONFIRMADO" else "RESULTADO · "+reference,panelX,panelY+panelHeight*.105f,titleSize*.56f,accent)
             photo?.let {
-                val edge=panelHeight*0.19f
+                val edge=minOf(panelHeight*.14f,panelWidth*.24f)
                 val scale=edge/maxOf(it.width,it.height)
                 val ww=it.width*scale; val hh=it.height*scale
-                val y=panelY+panelHeight*0.22f
+                val y=panelY+panelHeight*.205f
                 paint.color=android.graphics.Color.WHITE
                 canvas.drawBitmap(it,null,RectF(panelX-ww/2,y-hh/2,panelX+ww/2,y+hh/2),paint)
             }
-            label(canvas,if(frame.fixedPrize!=null) result+" · "+frame.fixedPrize else result,panelX,panelY+panelHeight*(if(photo==null) 0.26f else 0.39f),titleSize*1.24f,accent)
+            drawResult(canvas,if(frame.fixedPrize!=null) result+"\nPremio: "+frame.fixedPrize else result,
+                panelY+panelHeight*(if(photo==null) .15f else .285f),panelY+panelHeight*.47f,accent)
             celebration.draw(canvas,width.toFloat(),height.toFloat(),frame.cue.celebration)
         }
     }

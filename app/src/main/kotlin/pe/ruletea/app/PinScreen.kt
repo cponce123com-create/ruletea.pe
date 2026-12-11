@@ -15,6 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -47,7 +50,7 @@ internal fun PinScreen(store: PinStore, unlock: ()->Unit) {
                     PinField(pin,{pin=it;error=""},"PIN administrativo",!busy)
                     if(setup) PinField(confirmation,{confirmation=it;error=""},"Repetir PIN",!busy)
                     if(remaining>0) Text("Acceso bloqueado temporalmente · "+remaining+" s",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-                    if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                    if(error.isNotEmpty()) Text(error,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
                     Button(onClick={
                         busy=true
                         val input=pin
@@ -91,7 +94,7 @@ internal fun ChangePinDialog(store: PinStore, dismiss: ()->Unit) {
             PinField(old,{old=it;failed=false},"PIN actual",!busy)
             PinField(new,{new=it},"PIN nuevo",!busy)
             PinField(repeat,{repeat=it},"Repetir PIN nuevo",!busy)
-            if(failed) Text("No se pudo cambiar el PIN.",color=MaterialTheme.colorScheme.error)
+            if(failed) Text("No se pudo cambiar el PIN. Comprueba el PIN actual y la disponibilidad del almacenamiento.",color=MaterialTheme.colorScheme.error,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
             if(remaining>0) Text("Bloqueado temporalmente: "+remaining+" s")
         }
     },confirmButton={

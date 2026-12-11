@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import pe.ruletea.engine.*
 import androidx.compose.foundation.background
@@ -183,12 +185,13 @@ internal fun StudioMetric(value: String,label: String,modifier: Modifier=Modifie
 
 @Composable
 internal fun StudioBrand(modifier: Modifier=Modifier,large: Boolean=false) {
-    Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        StudioMark(Modifier.size(if(large) 56.dp else 40.dp))
+    val compact=LocalDensity.current.fontScale>=1.4f && !large
+    Row(modifier,verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        StudioMark(Modifier.size(if(large) 56.dp else if(compact) 28.dp else 40.dp))
         Column(Modifier.weight(1f,fill=false)) {
             Text("RULETEA.PE",style=if(large) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
                 fontWeight=FontWeight.Bold,color=StudioText)
-            Text("ESTUDIO DE EVENTOS",style=MaterialTheme.typography.labelSmall,color=StudioGold,letterSpacing=0.8.sp)
+            if(!compact) Text("ESTUDIO DE EVENTOS",style=MaterialTheme.typography.labelSmall,color=StudioGold,letterSpacing=0.8.sp)
         }
     }
 }
@@ -236,9 +239,9 @@ internal fun StudioFlowAction(number: String,title: String,subtitle: String,tag:
 
 @Composable
 internal fun StudioExpandButton(title: String,expanded: Boolean,onToggle: ()->Unit,tag: String) {
-    OutlinedButton(onClick=onToggle,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag(tag),
+    OutlinedButton(onClick=onToggle,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics { stateDescription=if(expanded) "Expandido" else "Contraído" }.testTag(tag),
         contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)) {
-        Text(title,Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
+        Text(title,Modifier.weight(1f))
         Text(if(expanded) "−" else "+",color=StudioGold,fontSize=20.sp)
     }
 }

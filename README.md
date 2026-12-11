@@ -88,5 +88,8 @@ Los obsequios con inventario reservan una unidad en la misma escritura que la ro
 ## v1.0.2 — integridad y sesión exclusiva (PR aprobado)
 Un único conjunto de adaptadores por almacén y propietario por proceso. La recuperación no puede ejecutarse desde una segunda ventana mientras hay una sesión viva. Los commits no confirmados bloquean lecturas y escrituras de gestión hasta reiniciar el proceso. Se valida el plan exacto antes del giro, coherencia de diario/archivo y el retorno autenticado de selectores. Las fotos se sincronizan a disco antes de guardar referencias. Sin cambios de formato ni criptografía. Ver [remediación](docs/V1.1-REMEDIATION.md).
 
-## v1.0.3 — administración profesional (candidato)
+## v1.0.3 — administración profesional (PR aprobado)
 Directorio con número permanente y búsqueda normalizada, confirmación de posibles homónimos al inscribir o adjudicar, filtros y resumen de entregas, cierre informado. Los eventos cerrados pueden archivarse en un documento RTB nuevo autenticado y comparado con el evento y sus fotos antes de retirar los registros locales. Conserva el archivo y su contraseña. No se limpia automáticamente ninguna foto. Ver [remediación](docs/V1.1-REMEDIATION.md).
+
+## v1.0.4 — escenario e interfaz adaptativa (candidato)
+La rueda de 37–60 casillas usa códigos legibles con lista consultable; los números originales se conservan, y el resultado completo no cambia. El botón principal se mantiene accesible, el panel prioriza resultado y cuenta regresiva, y las ventanas estrechas/fuentes grandes reorganizan controles. Se ajustan perspectiva, puntero y zoom; la pantalla externa envuelve las etiquetas largas. No cambia la selección ni el almacenamiento. Ver [remediación](docs/V1.1-REMEDIATION.md).

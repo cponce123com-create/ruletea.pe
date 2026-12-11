@@ -13,6 +13,7 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import pe.ruletea.engine.CinematicCue
 import pe.ruletea.engine.WheelProjection
+import pe.ruletea.engine.WheelViewport
 import kotlin.math.*
 
 /** Projected 3D cylinder with a textured front plane. Shared by both displays.
@@ -126,8 +127,7 @@ internal class WheelRenderer(
             canvas.drawArc(outline,-90f+index*step+rotation,step,false,paint)
             paint.style=Paint.Style.FILL
         }
-        val fraction=((rotation%step)+step)%step/step
-        val flex=if(moving && !settings.reducedMotion) sin(fraction*PI.toFloat())*10f else 0f
+        val flex=WheelViewport.pointerFlex(rotation,settings.wheel.segments.size,moving,settings.reducedMotion)
         // Fixed housing and flexible lever; the resting tip remains at local twelve o'clock.
         paint.color=Color.WHITE
         paint.shader=mountShader

@@ -9,8 +9,8 @@ android {
         applicationId = "pe.ruletea.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 31
-        versionName = "1.0.3"
+        versionCode = 32
+        versionName = "1.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }

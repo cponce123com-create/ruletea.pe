@@ -1,6 +1,10 @@
 package pe.ruletea.app
 
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import pe.ruletea.engine.Segment
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
@@ -22,7 +26,7 @@ class StagePanelUiTest {
                 if(running) ShowPhase.CRUISE else ShowPhase.COMPLETE,running,0,result,null,true,{1f},null,ready,false,false,
                 {running=true},{},Modifier.fillMaxSize())
         } }
-        compose.onNodeWithTag("stage-start").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("stage-start").assertIsNotEnabled()
         compose.onNodeWithText("Girar ruleta").assertExists()
         compose.onNodeWithText("Iniciar demostración").assertDoesNotExist()
         compose.onNodeWithText("DEMOSTRACIÓN GRATUITA").assertDoesNotExist()
@@ -41,11 +45,49 @@ class StagePanelUiTest {
             StagePanel(settings,"ESCENARIO LISTO",ShowPhase.COMPLETE,false,0,null,null,true,{1f},null,true,false,false,{},{},
                 Modifier.fillMaxSize(),openRemote={remoteOpened=true},choosePerson={})
         } }
-        compose.onNodeWithTag("stage-start").performScrollTo().assertIsEnabled()
+        compose.onNodeWithTag("stage-start").assertIsEnabled()
         compose.onNodeWithTag("stage-remote").assertDoesNotExist()
         compose.onNodeWithTag("stage-admin-tools").performScrollTo().performClick()
         compose.onNodeWithTag("stage-remote").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(remoteOpened) }
         compose.onNodeWithTag("stage-choose-person").performScrollTo().assertIsEnabled()
+    }
+    @Test fun startRemainsVisibleWhenScrollingControlsAtLargeFontScale() {
+        val settings=ShowStore.newEvent("Evento de accesibilidad")
+        var starts=0
+        var remoteOpened=false
+        compose.setContent {
+            val density=LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density,2f)) {
+                StudioTheme {
+                    Box(Modifier.width(300.dp).height(270.dp)) {
+                        StagePanel(settings,"ESCENARIO LISTO",ShowPhase.COMPLETE,false,0,null,null,true,{1f},null,true,false,false,
+                            {starts++},{},Modifier.fillMaxSize(),openRemote={remoteOpened=true},choosePerson={})
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("stage-start").assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithTag("stage-admin-tools").performScrollTo().performClick()
+        compose.onNodeWithTag("stage-remote").performScrollTo().performClick()
+        compose.onNodeWithTag("stage-start").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(remoteOpened);assertEquals(1,starts) }
+    }
+
+    @Test fun denseLegendAndFullResultAreAccessibleWithoutChangingLabels() {
+        val base=ShowStore.newEvent("Premios")
+        val settings=base.copy(wheel=base.wheel.copy(segments=List(60) { Segment("Obsequio "+(it+1),0xFF234567) }))
+        compose.setContent { StudioTheme {
+            Column(Modifier.fillMaxSize()) {
+                WheelLegendButton(settings.wheel)
+                ResultPresentation(settings,"Obsequio 60",null,false,{1f},resultReference="Casilla 60",prizeNote="Premio especial")
+            }
+        } }
+        compose.onNodeWithTag("stage-result-reference").assertTextEquals("Casilla 60")
+        compose.onNodeWithTag("stage-result-text").assertTextEquals("Obsequio 60")
+        compose.onNodeWithText("Premio: Premio especial").assertExists()
+        compose.onNodeWithTag("wheel-legend-open").performClick()
+        compose.onNodeWithTag("wheel-legend-list").performScrollToIndex(59)
+        compose.onNodeWithTag("wheel-legend-59").assertTextEquals("Casilla 60 — Obsequio 60")
     }
 }

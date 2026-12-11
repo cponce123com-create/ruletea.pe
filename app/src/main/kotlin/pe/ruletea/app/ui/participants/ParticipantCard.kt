@@ -15,9 +15,7 @@ internal fun ParticipantCard(person: FreeParticipant,number: Int,eligible: Boole
     StudioCard(person.alias,"Número gratuito: "+number.toString().padStart(2,'0')) {
         Text(when { person.retired -> "Retirado";!eligible -> "Excluido: ya ganó";confirmed -> "Ya ganó · elegible";else -> "Elegible" },color=if(eligible) StudioTeal else StudioMuted)
         Text(deliveries.toString()+" entregas registradas",style=MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick=edit,enabled=editable,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("ops-edit-person-"+person.id)) { Text("Editar") }
-            OutlinedButton(onClick=retire,enabled=editable,modifier=Modifier.weight(1f).heightIn(min=48.dp).testTag("ops-retire-person-"+person.id)) { Text(if(person.retired) "Reactivar" else "Retirar") }
-        }
+        StudioPair({ m -> OutlinedButton(onClick=edit,enabled=editable,modifier=m.heightIn(min=48.dp).testTag("ops-edit-person-"+person.id)) { Text("Editar") } },
+            { m -> OutlinedButton(onClick=retire,enabled=editable,modifier=m.heightIn(min=48.dp).testTag("ops-retire-person-"+person.id)) { Text(if(person.retired) "Reactivar" else "Retirar") } })
     }
 }

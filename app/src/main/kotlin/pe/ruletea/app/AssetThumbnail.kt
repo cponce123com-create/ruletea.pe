@@ -11,7 +11,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-internal fun AssetThumbnail(id: String?, modifier: Modifier, small: Boolean=false) {
+internal fun AssetThumbnail(id: String?, modifier: Modifier, small: Boolean=false,description: String?="Imagen de la casilla") {
     val context=LocalContext.current
     val assets=remember(context) { ImageAssets(context) }
     val bitmap by key(id,small,assets) {
@@ -19,5 +19,5 @@ internal fun AssetThumbnail(id: String?, modifier: Modifier, small: Boolean=fals
             value=withContext(Dispatchers.IO) { StageAssets.photo(assets,id,small)?.asImageBitmap() }
         }
     }
-    bitmap?.let { Image(it,contentDescription="Imagen de la casilla",modifier=modifier,contentScale=ContentScale.Fit) }
+    bitmap?.let { Image(it,contentDescription=description,modifier=modifier,contentScale=ContentScale.Fit) }
 }
