@@ -19,9 +19,9 @@ export function randomIndex(count, cryptoSource = globalThis.crypto) {
   do { cryptoSource.getRandomValues(value); } while (value[0] >= limit);
   return value[0] % count;
 }
-export function targetRotation(current, count, selected, turns = 7) {
-  if (!Number.isFinite(current) || !integer(count, 2, 60) || !integer(selected, 0, count - 1) || !integer(turns, 1, 20)) throw Error('Giro inválido.');
-  const center = (selected + .5) * 360 / count;
+export function targetRotation(current, count, selected, turns = 7, landingFraction = .5) {
+  if (!Number.isFinite(current) || !integer(count, 2, 60) || !integer(selected, 0, count - 1) || !integer(turns, 1, 20) || !Number.isFinite(landingFraction) || landingFraction < .1 || landingFraction > .9) throw Error('Giro inválido.');
+  const center = (selected + landingFraction) * 360 / count;
   const offset = ((360 - center - (current % 360)) % 360 + 360) % 360;
   return current + turns * 360 + offset;
 }

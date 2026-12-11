@@ -86,12 +86,12 @@ $('shuffle').addEventListener('click', () => {
 });
 spin.addEventListener('click', () => {
   if (!active || spinning) return;
-  let winner;
-  try { winner = randomIndex(active.segments.length); } catch (error) { $('error').textContent = error.message; return; }
+  let winner, landingFraction;
+  try { winner = randomIndex(active.segments.length); landingFraction = .1 + randomIndex(41)*.02; } catch (error) { $('error').textContent = error.message; return; }
   $('wheel-space').classList.remove('zoom');
   spinning = true; spin.disabled = true; $('spin-strength').disabled = true; $('shuffle').disabled = true; select.disabled = true; file.disabled = true; $('error').textContent = ''; $('result').textContent = 'Girando…';
   const turns=2 + Number($('spin-strength').value);
-  const start = rotation, end = targetRotation(rotation, active.segments.length, winner,turns), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start = rotation, end = targetRotation(rotation, active.segments.length, winner,turns,landingFraction), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const duration = reduced ? 0 : 25000; let first;
   function animate(now) {
     if (first === undefined) first = now;

@@ -37,3 +37,5 @@ La opción **Ruleta sencilla** se prepara en la página, acepta de 2 a 60 opcion
 En la ruleta independiente, **Mezclar casillas** cambia su orden sin añadir ni quitar opciones. Cada casilla sigue teniendo la misma probabilidad; las etiquetas repetidas suman probabilidades. El acercamiento durante el frenado es visual y respeta la opción de reducir movimiento.
 
 La versión actualizada de Android también comunica la fase visual para acercar la pantalla web durante el frenado. La duración del evento conectado sigue la configuración de la app. Una app anterior sigue conectando, pero no activa ese acercamiento automático.
+
+La rueda independiente puede detenerse en diferentes puntos de la casilla ganadora, incluidos puntos próximos a sus bordes. Esa posición se elige después del ganador y nunca cambia la casilla ganadora; la fuerza solo cambia las vueltas de la animación.
