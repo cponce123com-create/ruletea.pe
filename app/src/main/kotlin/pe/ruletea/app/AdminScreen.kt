@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -126,7 +127,7 @@ internal fun AdminScreen(
         reducedMotion=settings.reducedMotion;volume=settings.volume;externalDisplay=settings.externalDisplay
         cameraView=settings.cameraView;graphics=settings.graphics;finish=settings.finish;backdrop=settings.backdrop;mix=settings.mix;status="";bulkMode=false;selectedKeys=emptySet();onDraftChange(settings,null)
     }
-    val filtered=remember(slots,query) { slots.withIndex().filter { (i,s) -> query.isBlank() || s.label.contains(query.trim(),ignoreCase=true) || (i+1).toString()==query.trim() } }
+    val filtered=remember(slots,query) { slots.withIndex().filter { (i,s) -> query.isBlank() || s.label.contains(query.trim(),ignoreCase=true) || (i+1)==query.trim().toIntOrNull() } }
     val selectedCount=slots.count { it.key in selectedKeys }
     fun toggleSlot(key: String) { selectedKeys=if(key in selectedKeys) selectedKeys-key else selectedKeys+key }
     val homeScroll=rememberLazyListState()
@@ -165,6 +166,7 @@ internal fun AdminScreen(
                             Text(settings.wheel.title,style=MaterialTheme.typography.titleLarge)
                             Text(settings.wheel.segments.size.toString()+" casillas · "+settings.wheel.durationSeconds+" s · "+settings.theme.display,color=StudioMuted)
                             WheelArtwork(settings,{0f},{false},Modifier.fillMaxWidth().height(210.dp))
+                            if(settings.wheel.segments.size>36) WheelLegendButton(settings.wheel)
                             OutlinedButton(onClick={navigate(StudioPage.HOME)},modifier=Modifier.fillMaxWidth()) { Text("Volver a mis eventos") }
                         }
                     }
@@ -271,21 +273,20 @@ internal fun AdminScreen(
                                     FilledTonalButton(onClick={
                                         val slot=DraftSlot("Casilla "+(slots.size+1),theme.colors[slots.size%theme.colors.size])
                                         slots=slots+slot;query="";editKey=slot.key;notifyDraft()
-                                    },enabled=slots.size<60) { Text("+ Añadir") }
+                                    },enabled=slots.size<60,modifier=Modifier.heightIn(min=48.dp)) { Text("+ Añadir") }
                                 }
-                                if(valid) WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(180.dp))
+                                if(valid) {
+                                    WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(180.dp))
+                                    if(slots.size>36) WheelLegendButton(draft().wheel)
+                                }
                                 StudioExpandButton("Herramientas de edición",advancedEditor || bulkMode,{advancedEditor=!advancedEditor;if(!advancedEditor) {bulkMode=false;selectedKeys=emptySet()}},"editor-tools")
                                 if(advancedEditor || bulkMode) {
-                                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(onClick={previewDialog=true},enabled=valid,modifier=Modifier.weight(1f)){Text("Ampliar")}
-                                    OutlinedButton(onClick={orderDialog=true},modifier=Modifier.weight(1f).testTag("editor-order")){Text("Ordenar")}
+                                StudioPair({ m -> OutlinedButton(onClick={previewDialog=true},enabled=valid,modifier=m.heightIn(min=48.dp)){Text("Ampliar")} },
+                                    { m -> OutlinedButton(onClick={orderDialog=true},modifier=m.heightIn(min=48.dp).testTag("editor-order")){Text("Ordenar")} })
+                                StudioPair({ m -> OutlinedButton(onClick={bulkMode=!bulkMode;selectedKeys=emptySet()},modifier=m.heightIn(min=48.dp).testTag("bulk-mode")){Text(if(bulkMode) "Salir de selección" else "Selección múltiple")} },
+                                    { m -> OutlinedButton(onClick={layoutDialog=true},modifier=m.heightIn(min=48.dp)){Text("Distribución")} })
                                 }
-                                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(onClick={bulkMode=!bulkMode;selectedKeys=emptySet()},modifier=Modifier.weight(1f).testTag("bulk-mode")){Text(if(bulkMode) "Salir de selección" else "Selección múltiple")}
-                                    OutlinedButton(onClick={layoutDialog=true},modifier=Modifier.weight(1f)){Text("Distribución")}
-                                }
-                                }
-                                OutlinedTextField(query,{query=it.take(40)},modifier=Modifier.fillMaxWidth().testTag("studio-search"),label={Text("Buscar por nombre o número")},singleLine=true,trailingIcon={if(query.isNotEmpty()) TextButton(onClick={query=""}){Text("×")}})
+                                OutlinedTextField(query,{query=it.take(40)},modifier=Modifier.fillMaxWidth().testTag("studio-search"),label={Text("Buscar por nombre o número")},singleLine=true,trailingIcon={if(query.isNotEmpty()) TextButton(onClick={query=""},modifier=Modifier.heightIn(min=48.dp).semantics { contentDescription="Limpiar búsqueda" }){Text("×")}})
                                 Text(filtered.size.toString()+" de "+slots.size+" casillas · "+if(bulkMode) "toca para seleccionar" else "toca para editar",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                                 if(bulkMode) {
                                     Text(selectedCount.toString()+" seleccionadas (incluye las ocultas por búsqueda)",style=MaterialTheme.typography.labelMedium,color=StudioGold)
@@ -305,13 +306,13 @@ internal fun AdminScreen(
                         items(filtered,key={it.value.key}) { (index,slot) ->
                             Surface(
                                 onClick={if(bulkMode) toggleSlot(slot.key) else editKey=slot.key},
-                                modifier=Modifier.fillMaxWidth().testTag("slot-row-"+index),
+                                modifier=Modifier.fillMaxWidth().testTag("slot-row-"+index).semantics { if(bulkMode) stateDescription=if(slot.key in selectedKeys) "Seleccionada" else "No seleccionada" },
                                 shape=RoundedCornerShape(14.dp),
                                 color=if(bulkMode && slot.key in selectedKeys) StudioRaised else StudioPanel,
                                 border=androidx.compose.foundation.BorderStroke(1.dp,if(bulkMode && slot.key in selectedKeys) StudioGold else StudioLine)
                             ) {
                                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    Row(Modifier.fillMaxWidth().heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically,
+                                    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
                                         horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                         Box(Modifier.size(34.dp).background(Color(slot.color),RoundedCornerShape(10.dp)),contentAlignment=Alignment.Center) {
                                             if(slot.imageId!=null) AssetThumbnail(slot.imageId,Modifier.size(28.dp),small=true)

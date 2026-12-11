@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
     val displayPlan by session.planState
     val stageSettings=settings.copy(wheel=displayPlan?.wheel ?: settings.wheel)
     val config=stageSettings.wheel
+    val face=remember(config.segments) { WheelFace(config.segments) }
     val theme=settings.theme
     val context=LocalContext.current
     val latestOperations by rememberUpdatedState(operations)
@@ -295,8 +297,10 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
     Box(Modifier.fillMaxSize()) {
         StageBackdrop(settings) { CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA) }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp)) {
-            val wide=maxWidth.value/maxHeight.value.coerceAtLeast(1f)>=1.15f
-            val compact=maxHeight<340.dp
+            val fontScale=LocalDensity.current.fontScale
+            val wide=StageViewport.wide(maxWidth.value.coerceAtLeast(1f),maxHeight.value.coerceAtLeast(1f),fontScale)
+            val compact=maxHeight<340.dp || fontScale>=1.4f
+            val panelFraction=StageViewport.panelFraction(maxHeight.value.coerceAtLeast(1f),fontScale)
             val wheel: @Composable (Modifier)->Unit = { modifier ->
                 Box(modifier,contentAlignment=Alignment.Center) {
                     key(displayPlan) {
@@ -334,14 +338,14 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
                         DrawKind.MIXED_PERSON -> "Girar por participante"
                         DrawKind.MIXED_PRIZE -> "Girar por premio"
                         else -> "Girar ruleta"
-                    })
+                    },resultReference=selectedIndex?.let { face.reference(it) })
             }
             if(wide) Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                wheel(Modifier.weight(1.8f).fillMaxHeight())
+                wheel(Modifier.weight(if(fontScale>=1.4f) 1f else 1.3f).fillMaxHeight())
                 panel(Modifier.weight(1f).fillMaxHeight())
             } else Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                wheel(Modifier.weight(1f).fillMaxWidth())
-                panel(Modifier.weight(1.05f).fillMaxWidth())
+                wheel(Modifier.weight(1f-panelFraction).fillMaxWidth())
+                panel(Modifier.weight(panelFraction).fillMaxWidth())
             }
         }
         if(settings.effects && !settings.reducedMotion && phase==ShowPhase.CELEBRATION && result!=null) StageCelebration(settings,{phaseProgress})

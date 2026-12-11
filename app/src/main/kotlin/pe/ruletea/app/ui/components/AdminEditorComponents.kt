@@ -26,6 +26,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -64,14 +66,15 @@ internal fun <T> StudioChoice(label:String,selected:T,options:List<T>,display:(T
     Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
         Text(label,style=MaterialTheme.typography.labelMedium,color=StudioMuted)
         Box {
-            OutlinedButton(onClick={expanded=true},enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=StudioTokens.mediumShape,
+            OutlinedButton(onClick={expanded=true},enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics { stateDescription=label+": "+display(selected) },shape=StudioTokens.mediumShape,
                 contentPadding=PaddingValues(horizontal=12.dp,vertical=10.dp)) {
-                Text(display(selected),Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis,color=if(enabled) StudioText else StudioMuted)
+                Text(display(selected),Modifier.weight(1f),color=if(enabled) StudioText else StudioMuted)
                 Text("⌄",color=StudioGold,fontSize=19.sp)
             }
             DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
                 options.forEach { value ->
-                    DropdownMenuItem(text={Text(display(value),color=if(value==selected) StudioGold else StudioText)},onClick={expanded=false;change(value)})
+                    val active=value==selected
+                    DropdownMenuItem(text={Text(display(value),color=if(active) StudioGold else StudioText)},onClick={expanded=false;change(value)},modifier=Modifier.heightIn(min=48.dp).semantics { this.selected=active })
                 }
             }
         }
@@ -105,7 +108,7 @@ internal fun HistoryRow(entry:ResultEntry) {
 
 @Composable
 internal fun ConfirmStudio(title:String,message:String,action:String,close:()->Unit,confirm:()->Unit) {
-    AlertDialog(onDismissRequest=close,title={Text(title)},text={Text(message)},confirmButton={TextButton(onClick=confirm){Text(action)}},dismissButton={TextButton(onClick=close){Text("Cancelar")}})
+    AlertDialog(onDismissRequest=close,title={Text(title)},text={Column(Modifier.verticalScroll(rememberScrollState())) { Text(message) }},confirmButton={TextButton(onClick=confirm,modifier=Modifier.heightIn(min=48.dp)){Text(action)}},dismissButton={TextButton(onClick=close,modifier=Modifier.heightIn(min=48.dp)){Text("Cancelar")}})
 }
 
 @Composable
@@ -129,10 +132,8 @@ internal fun SlotDialog(slot:DraftSlot,theme:StageTheme,index:Int,count:Int,canI
             OutlinedButton(onClick=importImage,enabled=canImport && !modified,modifier=Modifier.fillMaxWidth()){Text(if(image==null) "Añadir imagen" else "Cambiar imagen")}
             if(image!=null) TextButton(onClick={image=null}){Text("Quitar imagen")}
             if(!canImport || modified) Text("Guarda los cambios antes de importar imágenes.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick={move(-1)},enabled=index>0 && !modified,modifier=Modifier.weight(1f)){Text("↑ Subir")}
-                OutlinedButton(onClick={move(1)},enabled=index<count-1 && !modified,modifier=Modifier.weight(1f)){Text("↓ Bajar")}
-            }
+            StudioPair({ m -> OutlinedButton(onClick={move(-1)},enabled=index>0 && !modified,modifier=m.heightIn(min=48.dp)){Text("↑ Subir")} },
+                { m -> OutlinedButton(onClick={move(1)},enabled=index<count-1 && !modified,modifier=m.heightIn(min=48.dp)){Text("↓ Bajar")} })
             TextButton(onClick={deleting=true},enabled=count>2){Text("Eliminar casilla",color=MaterialTheme.colorScheme.error)}
         }
     },confirmButton={

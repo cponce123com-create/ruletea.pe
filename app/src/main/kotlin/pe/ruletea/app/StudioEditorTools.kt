@@ -215,10 +215,11 @@ internal fun WheelPreviewDialog(settings: ShowSettings,close: ()->Unit) {
                 },contentAlignment=Alignment.Center) {
                 WheelArtwork(settings,{angle},{false},Modifier.fillMaxSize().graphicsLayer { scaleX=zoom;scaleY=zoom })
             }
+            WheelLegendButton(settings.wheel)
             Text("Zoom: "+(zoom*100).roundToInt()+"%",style=MaterialTheme.typography.labelLarge)
-            Slider(zoom,{zoom=it},valueRange=1f..2.5f,modifier=Modifier.testTag("preview-zoom"))
+            Slider(zoom,{zoom=it},valueRange=1f..2.5f,modifier=Modifier.testTag("preview-zoom").semantics { contentDescription="Ampliación de la vista previa" })
             Text("Rotación manual: "+angle.roundToInt()+"°",style=MaterialTheme.typography.labelLarge)
-            Slider(angle,{angle=it},valueRange=0f..360f)
+            Slider(angle,{angle=it},valueRange=0f..360f,modifier=Modifier.semantics { contentDescription="Rotación manual de la vista previa" })
             Text("Pellizca o arrastra para inspeccionar. No se registra ninguna ronda.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
             TextButton(onClick={zoom=1f;angle=0f}){Text("Restablecer vista")}
         }

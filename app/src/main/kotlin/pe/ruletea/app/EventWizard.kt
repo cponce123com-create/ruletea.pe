@@ -114,6 +114,7 @@ internal fun EventWizard(dismiss: ()->Unit,create: (ShowSettings)->Unit) {
                                 }
                                 StudioCard(name.trim(),selected.display+" · "+theme.display) {
                                     WheelArtwork(preview,{0f},{false},Modifier.fillMaxWidth().height(180.dp))
+                                    if(count>36) WheelLegendButton(preview.wheel)
                                     Text(count.toString()+" casillas · "+duration+" segundos",color=StudioGold,fontWeight=FontWeight.Medium)
                                     Text("Evento de premios. Personaliza las casillas; todas tienen el mismo tamaño.",style=MaterialTheme.typography.bodyMedium,color=StudioMuted)
                                 }

@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.selection.selectable
@@ -32,7 +34,7 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
     busy: Boolean,status: String,command: (EventCommand)->Unit,pickPhoto: (String?)->Unit,export: ()->Unit,back: ()->Unit,initialTab: OpsTab=OpsTab.GIFTS,
     guideStep: SetupStep?=null,guideNext: ()->Unit={},editCasillas: (()->Unit)?=null,chooseMode: (()->Unit)?=null,
     operationRevision: Long=0,archive: ((CharArray)->Unit)?=null,archiveStatus: String="") {
-    var tab by remember(ops.eventId,initialTab) { mutableStateOf(initialTab) }
+    var tab by rememberSaveable(ops.eventId,initialTab) { mutableStateOf(initialTab) }
     var addGift by remember { mutableStateOf(false) }
     var addPerson by remember { mutableStateOf(false) }
     var batchDialog by remember { mutableStateOf(false) }
@@ -54,7 +56,7 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
     var brandDialog by remember { mutableStateOf(false) }
     var modeDialog by remember { mutableStateOf(false) }
     var closeDialog by remember { mutableStateOf(false) }
-    var query by remember(tab) { mutableStateOf("") }
+    var query by rememberSaveable(tab) { mutableStateOf("") }
     val listState=rememberLazyListState()
     LaunchedEffect(tab) { listState.scrollToItem(0) }
     val editable=!busy && !ops.closed
@@ -77,16 +79,22 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
     val unassigned=remember(overview) { rounds.count { overview.state(it)==WinnerState.UNASSIGNED } }
     BackHandler { requestBack() }
     Surface(Modifier.fillMaxSize(),color=StudioBackground) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        val compactHeader=maxHeight<440.dp || LocalDensity.current.fontScale>=1.4f
+        Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                 TextButton(onClick={requestBack()},enabled=!busy,modifier=Modifier.heightIn(min=48.dp)) { Text("Atrás") }
                 StudioBrand(Modifier.weight(1f))
             }
             Column(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                if(guideStep!=null) SetupProgress(guideStep) else Text("Gestión de evento",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.semantics { heading() })
-                Text(settings.wheel.title,style=MaterialTheme.typography.titleMedium,color=StudioMuted,maxLines=2)
-                Text(ops.drawRules.mode.displayName()+" · "+if(ops.closed) "Cerrado" else "Abierto",style=MaterialTheme.typography.labelMedium,color=if(ops.closed) StudioGold else StudioTeal)
-                if(guideStep==null) Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                if(guideStep!=null) SetupProgress(guideStep)
+                else if(!compactHeader) Text("Gestión de evento",style=MaterialTheme.typography.headlineSmall,modifier=Modifier.semantics { heading() })
+                if(!compactHeader) {
+                    Text(settings.wheel.title,style=MaterialTheme.typography.titleMedium,color=StudioMuted,maxLines=2)
+                    Text(ops.drawRules.mode.displayName()+" · "+if(ops.closed) "Cerrado" else "Abierto",style=MaterialTheme.typography.labelMedium,color=if(ops.closed) StudioGold else StudioTeal)
+                }
+                if(guideStep==null && compactHeader) StudioChoice("Sección",tab,OpsTab.entries.toList(),{it.title},{tab=it})
+                else if(guideStep==null) Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
                     OpsTab.entries.chunked(2).forEach { group ->
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             group.forEach { item ->
@@ -96,22 +104,24 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                     }
                 }
                 if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if(archiveStatus.isNotBlank() && tab==OpsTab.BRAND) Text(archiveStatus,color=StudioGold,style=MaterialTheme.typography.bodySmall)
-                if(status.isNotBlank()) Text(status,style=MaterialTheme.typography.bodySmall,color=StudioGold,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }.testTag("ops-status"))
+                if(!compactHeader && archiveStatus.isNotBlank() && tab==OpsTab.BRAND) Text(archiveStatus,color=StudioGold,style=MaterialTheme.typography.bodySmall)
+                if(!compactHeader && status.isNotBlank()) Text(status,style=MaterialTheme.typography.bodySmall,color=StudioGold,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }.testTag("ops-status"))
             }
             LazyColumn(Modifier.weight(1f).widthIn(max=760.dp).fillMaxWidth().align(Alignment.CenterHorizontally).testTag("ops-list"),state=listState,contentPadding=PaddingValues(16.dp),
                 verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                if(compactHeader) item("compact-event-context") {
+                    Text(settings.wheel.title,style=MaterialTheme.typography.titleMedium,color=StudioMuted,modifier=Modifier.semantics { heading() })
+                    Text(ops.drawRules.mode.displayName()+" · "+if(ops.closed) "Cerrado" else "Abierto",color=StudioMuted)
+                    if(status.isNotBlank()) Text(status,color=StudioGold,modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite }.testTag("ops-status"))
+                    if(archiveStatus.isNotBlank() && tab==OpsTab.BRAND) Text(archiveStatus,color=StudioGold)
+                }
                 if(guideStep==null && (tab==OpsTab.MODE || tab==OpsTab.WINNERS)) item("metrics") {
                     StudioCard("Resumen del evento") {
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            StudioMetric(ops.gifts.filterNot { it.retired }.sumOf { ops.stock(it).availableForDraw }.toString(),"Para sortear",Modifier.weight(1f))
-                            StudioMetric(ops.participants.size.toString(),"Participantes",Modifier.weight(1f))
-                        }
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            StudioMetric((ops.winners.filter { w -> w.round.status==RoundStatus.REVEALED && w.participantId!=null && w.prizeLabel!=null }.map { it.round.roundId }+
-                                ops.deliveries.map { it.roundId }).distinct().size.toString(),"Adjudicados",Modifier.weight(1f))
-                            StudioMetric(ops.deliveries.size.toString(),"Entregas",Modifier.weight(1f))
-                        }
+                        StudioPair({ m -> StudioMetric(ops.gifts.filterNot { it.retired }.sumOf { ops.stock(it).availableForDraw }.toString(),"Para sortear",m) },
+                            { m -> StudioMetric(ops.participants.size.toString(),"Participantes",m) })
+                        StudioPair({ m -> StudioMetric((ops.winners.filter { w -> w.round.status==RoundStatus.REVEALED && w.participantId!=null && w.prizeLabel!=null }.map { it.round.roundId }+
+                                ops.deliveries.map { it.roundId }).distinct().size.toString(),"Adjudicados",m) },
+                            { m -> StudioMetric(ops.deliveries.size.toString(),"Entregas",m) })
                     }
                 }
                 when(tab) {
@@ -238,7 +248,7 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                     OpsTab.BRAND -> {
                         item("branding") {
                             StudioCard("Identidad pública","Configura el organizador y los mensajes públicos. En modo participantes, los alias también se muestran en la rueda.") {
-                                if(ops.branding.logoId!=null) AssetThumbnail(ops.branding.logoId,Modifier.fillMaxWidth().height(84.dp))
+                                if(ops.branding.logoId!=null) AssetThumbnail(ops.branding.logoId,Modifier.fillMaxWidth().height(84.dp),description="Logotipo del evento")
                                 Text(ops.branding.organizer.ifBlank { "Sin organizador" },style=MaterialTheme.typography.titleMedium)
                                 if(ops.branding.sponsor.isNotBlank()) Text("Patrocina: "+ops.branding.sponsor)
                                 if(ops.branding.welcome.isNotBlank()) Text(ops.branding.welcome,color=StudioMuted)
@@ -261,6 +271,7 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                 }
             }
             if(guideStep!=null) SetupNext(guideStep,ops.setupIssue(guideStep,settings.wheel),busy,guideNext,unsaved=modeDirty)
+        }
         }
     }
     if(leaveModeDialog) ConfirmStudio("Descartar modalidad sin guardar","Se conservará la modalidad guardada. ¿Quieres salir de este paso?","Descartar",{leaveModeDialog=false},{leaveModeDialog=false;modeDraft=savedMode;back()})

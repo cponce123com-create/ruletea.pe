@@ -27,6 +27,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.*
 import pe.ruletea.engine.CinematicCue
+import pe.ruletea.engine.WheelFace
+import pe.ruletea.engine.WheelViewport
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 /** Cache key contains only texture inputs; wheel position is read by the draw phase. */
 @Composable
@@ -36,7 +40,9 @@ internal fun WheelArtwork(
 ) {
     val context=LocalContext.current.applicationContext
     var dimensions by remember { mutableStateOf(IntSize.Zero) }
-    val diameter=(min(dimensions.width,dimensions.height)*0.80f).roundToInt().coerceAtLeast(1)
+    val face=remember(settings.wheel.segments) { WheelFace(settings.wheel.segments) }
+    val zoom=if(settings.effects && !settings.reducedMotion && settings.graphics!=GraphicsProfile.ECO && settings.cameraView==CameraView.CINEMA) 1.08f else 1f
+    val diameter=if(dimensions.width>0 && dimensions.height>0) (2*WheelViewport.radius(dimensions.width.toFloat(),dimensions.height.toFloat(),settings.cameraView.tilt,zoom)).roundToInt().coerceAtLeast(1) else 1
     val textureKey=remember(settings.wheel.segments,settings.theme,settings.finish,settings.graphics,diameter) {
         StageAssets.wheelKey(settings,diameter)
     }
@@ -54,14 +60,14 @@ internal fun WheelArtwork(
     val bitmap=prepared?.getOrNull()
     val callback by rememberUpdatedState(onReady)
     LaunchedEffect(bitmap) { callback(bitmap!=null) }
-    Box(modifier.onSizeChanged { dimensions=it },contentAlignment=Alignment.Center) {
+    Box(modifier.onSizeChanged { dimensions=it }.semantics { contentDescription=face.description },contentAlignment=Alignment.Center) {
         if(bitmap==null) {
-            if(prepared?.isFailure==true) Text("No se pudo preparar la ruleta")
+            if(prepared?.isFailure==true) Text("No se pudo preparar la ruleta. Vuelve al administrador y revisa las imágenes o la calidad gráfica.")
             else CircularProgressIndicator()
         } else {
             Box(Modifier.fillMaxSize().drawWithCache {
-                val actualDiameter=(min(size.width,size.height)*0.80f).coerceAtLeast(1f)
-                val renderer=WheelRenderer(settings,bitmap,size.width/2,size.height/2,actualDiameter/2f)
+                val radius=WheelViewport.radius(size.width.coerceAtLeast(1f),size.height.coerceAtLeast(1f),settings.cameraView.tilt,zoom)
+                val renderer=WheelRenderer(settings,bitmap,size.width/2,size.height/2,radius)
                 onDrawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas,angle(),selected(),moving(),cue()) } }
             })
         }
@@ -89,6 +95,7 @@ internal fun createWheelBitmap(settings: ShowSettings, diameter: Int, assets: Im
     paint.style=Paint.Style.FILL
     val inner=r*0.88f
     val box=RectF(c-inner,c-inner,c+inner,c+inner)
+    val face=WheelFace(settings.wheel.segments)
     val step=360f/settings.wheel.segments.size
     settings.wheel.segments.forEachIndexed { i,segment ->
         val start=-90f+i*step
@@ -104,12 +111,14 @@ internal fun createWheelBitmap(settings: ShowSettings, diameter: Int, assets: Im
         paint.color=ink
         paint.textAlign=Paint.Align.RIGHT
         paint.isFakeBoldText=true
-        paint.textSize=min(r*0.115f,r*0.49f*step*PI.toFloat()/180f)
-        val thumbnail=if(step>=10f) StageAssets.photo(assets,segment.imageId,small=true) else null
-        val available=if(thumbnail!=null) r*0.30f else r*0.57f
-        if(paint.measureText(segment.label)>available) paint.textSize*=available/paint.measureText(segment.label)
+        // Dense sectors use short radial codes at the outer face, where arc width is largest.
+        val visible=face.code(i)
+        paint.textSize=if(face.compact) min(r*.125f,r*.72f*step*PI.toFloat()/180f) else min(r*.115f,r*.49f*step*PI.toFloat()/180f)
+        val thumbnail=if(!face.compact) StageAssets.photo(assets,segment.imageId,small=true) else null
+        val available=if(face.compact) r*.40f else if(thumbnail!=null) r*.30f else r*.57f
+        if(paint.measureText(visible)>available) paint.textSize*=available/paint.measureText(visible)
         paint.setShadowLayer(1.5f,0f,1f,if(ink==android.graphics.Color.BLACK) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
-        canvas.drawText(segment.label,c+inner*0.93f,c-(paint.ascent()+paint.descent())/2,paint)
+        canvas.drawText(visible,c+inner*.95f,c-(paint.ascent()+paint.descent())/2,paint)
         paint.clearShadowLayer()
         if(thumbnail!=null) {
             val edge=min(r*0.17f,r*0.40f*step*PI.toFloat()/180f)
