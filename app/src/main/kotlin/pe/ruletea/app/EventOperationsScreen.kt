@@ -194,7 +194,7 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
                                 Text(statusOf(r),color=StudioGold)
                                 assigned[r.roundId]?.let { w ->
                                     if(w.ticket!=null) Text("Número: "+w.ticket.toString().padStart(2,'0'))
-                                    if(w.linkedRoundId!=null) Text("Vinculado a: "+w.linkedRoundId.take(12),style=MaterialTheme.typography.bodySmall)
+                                    w.linkedRoundId?.let { linked -> Text("Vinculado a: "+linked.take(12),style=MaterialTheme.typography.bodySmall) }
                                 }
                                 if(r.status==RoundStatus.RECOVERED) Text("Presentación no confirmada; no adjudicable.")
                                 if(participant!=null && r.status==RoundStatus.REVEALED)
