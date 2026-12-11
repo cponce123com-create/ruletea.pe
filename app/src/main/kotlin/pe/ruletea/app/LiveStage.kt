@@ -61,6 +61,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     val context=LocalContext.current
     val latestBegin by rememberUpdatedState(begin)
     val latestBeginFor by rememberUpdatedState(beginFor)
+    val latestOperations by rememberUpdatedState(operations)
+    val latestOperationsBusy by rememberUpdatedState(operationsBusy)
     var nextPerson by remember { mutableStateOf<FreeParticipant?>(null) }
     var roundPerson by remember { mutableStateOf<FreeParticipant?>(null) }
     var currentRoundId by remember { mutableStateOf<String?>(null) }
@@ -237,7 +239,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
         roundPerson=nextPerson;nextPerson=null;currentRoundId=null
         selectedIndex=null;phase=ShowPhase.INTRO;countdown=0;phaseProgress=0f;running=true;round++
     }
-    fun refreshReady() { controls.hostReady(wheelReady && storageError==null && latestForeground() && !choosePerson && !chooseWinner && !operationsBusy && (operations?.winners?.size ?: 0)<EventOperations.WINNER_LIMIT) }
+    fun refreshReady() { controls.hostReady(wheelReady && storageError==null && latestForeground() && !choosePerson && !chooseWinner && !latestOperationsBusy && (latestOperations?.winners?.size ?: 0)<EventOperations.WINNER_LIMIT) }
     fun releaseRemote() {
         controls.hostReleaseRemote()
         remoteMuted=false;remotePaused=false
@@ -261,7 +263,9 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
         onDispose { lifecycle?.removeObserver(observer);disconnectRemote() }
     }
     LaunchedEffect(inForeground,allowRemote) {
-        if(!inForeground || !allowRemote) { disconnectRemote();remoteDialog=false }
+        if(!inForeground || !allowRemote) {
+            disconnectRemote();remoteDialog=false;choosePerson=false;chooseWinner=false;nextPerson=null
+        }
     }
     LaunchedEffect(host) {
         val active=host ?: return@LaunchedEffect
@@ -342,7 +346,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                     if(allowRemote && inForeground && (!running || host!=null)) ({ remoteDialog=true }) else null,
                     if(host!=null) (if(linkState==RemoteLinkState.CONNECTED) "Mando: conectado" else "Mando: emparejando") else null,
                     if(beginFor!=null && allowRemote && inForeground) ({ choosePerson=true }) else null,
-                    nextPerson?.alias,{nextPerson=null},
+                    if(allowRemote && inForeground) nextPerson?.alias else null,{nextPerson=null},
                     if(assignWinner!=null && allowRemote && inForeground && result!=null && savedWinner?.round?.status==RoundStatus.REVEALED && savedWinner.participantId==null) ({chooseWinner=true}) else null,
                     if(allowRemote && inForeground) people.firstOrNull { it.id==savedWinner?.participantId }?.alias else null,
                     operationsBusy,if(allowRemote && inForeground) operationsStatus else "",
