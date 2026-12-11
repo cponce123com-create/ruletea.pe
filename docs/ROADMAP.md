@@ -1,4 +1,9 @@
 # Ruletea.pe
+## v0.20.0 — registro y manager de ganadores (en validación)
+- Archivo cifrado por evento de hasta 500 resultados, con registro antes del movimiento y actualización atómica al confirmar o recuperar la ronda.
+- Selección opcional de participante antes del giro y asignación posterior desde escenario o gestor. Búsqueda, filtros, reporte por códigos y respaldo cifrado. Entrega física independiente.
+- Pendiente CI, pruebas físicas, reglas de stock/repetición, correcciones auditables y exportación nominal/PDF. Siguiente: v0.21.0 participantes, números y mixta; v0.22.0 interfaz; v0.23.0 espectáculo; v0.24.0 optimización/auditoría; v1.0.0 APK firmado.
+
 ## v0.19.1 — producto orientado a eventos
 - Cambiar lenguaje del escenario, mando y asistente; fichas numeradas y premio legible. [Producto y eventos](PRODUCT-EVENTS.md).
 - Priorizar ganador antes/después del giro, manager y resumen; después participantes y modo mixto gratuitos. Mantener trabajo de escenario, UI, optimización, auditoría y firma. Propuestas todavía no implementadas; CI del parche pendiente.
