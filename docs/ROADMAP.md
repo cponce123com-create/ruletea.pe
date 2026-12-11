@@ -88,5 +88,8 @@
 - El inventario gratuito ya existe. Quedan transporte remoto autenticado, respaldo integral y APK firmado con clave del propietario.
 No hay pagos ni apuestas. El registro local no es inviolable y no reemplaza auditoría independiente. El modo RECOVERED informa que la presentación pudo interrumpirse; no confirma que el público haya visto el resultado. No hay Chromecast nativo ni motor OpenGL.
 
-## v0.24.0 — optimización y auditoría (candidato)
+## v0.24.0 — optimización y auditoría (CI validada)
 Fases 1–3 integradas en main. Optimización del gestor, confirmación de inscripción masiva y documentación de los gates de distribución. No se modifica motor de selección, cifrado ni permisos. Cierre sujeto a CI, pruebas físicas y firma del propietario. v1.0.0 requiere nueva revisión exacta de main y APK firmado, no se publica con clave debug.
+
+## v1.0.0 — candidato de distribución
+Versión y código actualizados, pruebas adicionales del empaquetado y registro de aceptación por APK. Sin cambios en el motor ni en datos/seguridad respecto a la base 0.24.0 validada. Pendientes CI de esta revisión, certificado del propietario, APK firmado y QA física. No declarar lanzamiento público hasta completar la aceptación.
