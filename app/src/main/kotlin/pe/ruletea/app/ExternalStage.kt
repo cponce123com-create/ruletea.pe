@@ -110,6 +110,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     private val brandLine=listOf(branding.organizer,branding.sponsor.takeIf { it.isNotBlank() }?.let { "Patrocina: "+it }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
     private var photoId: String?=null
     private var backdrop: StageBackdropRenderer?=null
+    private val celebration=StageCelebrationRenderer(settings)
     private val panelRect=RectF()
     private var diameter=0f
     private var centerX=0f
@@ -234,6 +235,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
                 canvas.drawBitmap(it,null,RectF(panelX-ww/2,y-hh/2,panelX+ww/2,y+hh/2),paint)
             }
             label(canvas,if(frame.fixedPrize!=null) result+" · "+frame.fixedPrize else result,panelX,panelY+panelHeight*(if(photo==null) 0.26f else 0.39f),titleSize*1.24f,accent)
+            celebration.draw(canvas,width.toFloat(),height.toFloat(),frame.cue.celebration)
         }
     }
     override fun onDetachedFromWindow() {
