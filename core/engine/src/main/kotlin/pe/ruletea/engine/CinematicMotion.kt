@@ -21,6 +21,26 @@ object CinematicMotion {
         return (distance/area).coerceIn(0f,1f)
     }
 
+    /** Reduce background music during the reveal without changing the user's master volume. */
+    fun musicGain(phase: ShowPhase): Float=when(phase) {
+        ShowPhase.INTRO -> .65f
+        ShowPhase.LAUNCH,ShowPhase.CRUISE -> 1f
+        ShowPhase.BRAKE -> .75f
+        ShowPhase.REVEAL -> .30f
+        ShowPhase.CELEBRATION -> .65f
+        ShowPhase.COMPLETE -> 0f
+    }
+
+    fun tickPitch(phase: ShowPhase,progress: Float): Float {
+        val p=smooth(progress)
+        return when(phase) {
+            ShowPhase.LAUNCH -> .85f+.25f*p
+            ShowPhase.CRUISE -> 1.10f
+            ShowPhase.BRAKE -> 1.10f-.30f*p
+            else -> 1f
+        }
+    }
+
     /** Continuous camera and light cues; no flashing or motion in accessibility mode. */
     fun cue(phase: ShowPhase,progress: Float,enabled: Boolean,reducedMotion: Boolean,cinematicCamera: Boolean): CinematicCue {
         if(!enabled || reducedMotion) return CinematicCue()
