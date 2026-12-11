@@ -85,5 +85,8 @@ La identidad de compilación pasa a 1.0.0 (versionCode 28), manteniendo pe.rulet
 ## v1.0.1 — inventario y fotografías (PR aprobado)
 Los obsequios con inventario reservan una unidad en la misma escritura que la ronda pendiente. Una confirmación adjudica la unidad; una recuperación sin confirmación libera la reserva sin repetir el giro. Entregar no descuenta dos veces. Las casillas agotadas o retiradas se excluyen del próximo plan, las fotos propias prevalecen y el catálogo ofrece una foto predeterminada. Los premios sin inventario permanecen repetibles. Consulta [gestión de eventos](docs/EVENT-OPERATIONS.md) y [remediación v1.1](docs/V1.1-REMEDIATION.md).
 
-## v1.0.2 — integridad y sesión exclusiva (candidato)
+## v1.0.2 — integridad y sesión exclusiva (PR aprobado)
 Un único conjunto de adaptadores por almacén y propietario por proceso. La recuperación no puede ejecutarse desde una segunda ventana mientras hay una sesión viva. Los commits no confirmados bloquean lecturas y escrituras de gestión hasta reiniciar el proceso. Se valida el plan exacto antes del giro, coherencia de diario/archivo y el retorno autenticado de selectores. Las fotos se sincronizan a disco antes de guardar referencias. Sin cambios de formato ni criptografía. Ver [remediación](docs/V1.1-REMEDIATION.md).
+
+## v1.0.3 — administración profesional (candidato)
+Directorio con número permanente y búsqueda normalizada, confirmación de posibles homónimos al inscribir o adjudicar, filtros y resumen de entregas, cierre informado. Los eventos cerrados pueden archivarse en un documento RTB nuevo autenticado y comparado con el evento y sus fotos antes de retirar los registros locales. Conserva el archivo y su contraseña. No se limpia automáticamente ninguna foto. Ver [remediación](docs/V1.1-REMEDIATION.md).

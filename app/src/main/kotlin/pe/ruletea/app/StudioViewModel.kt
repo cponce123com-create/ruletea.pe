@@ -77,7 +77,7 @@ internal class StudioViewModel(
     private var draftRevision=0L
     private var backupTarget: EventLibrary?=null
     private var restoring=false
-    private data class SecureTarget(val library: EventLibrary,val restore: Boolean,val password: CharArray)
+    private data class SecureTarget(val library: EventLibrary,val restore: Boolean,val password: CharArray,val archive: Boolean=false)
     private var secureTarget: SecureTarget?=null
     private data class PendingRestore(val target: SecureTarget,val uri: Uri,val review: RestoreHistoryReview)
     private var pendingRestore: PendingRestore?=null
@@ -351,6 +351,11 @@ internal class StudioViewModel(
         mutable.update { it.copy(backupBusy=true,backupStatus="") }
         return true
     }
+    fun prepareArchive(password: CharArray): Boolean {
+        if(mutable.value.operations?.closed!=true || !prepareSecureBackup(false,password)) { password.fill(0.toChar());return false }
+        secureTarget=checkNotNull(secureTarget).copy(archive=true)
+        return true
+    }
     fun receiveSecureBackup(uri: Uri?) {
         val target=secureTarget ?: return
         secureTarget=null
@@ -381,7 +386,12 @@ internal class StudioViewModel(
         val job=viewModelScope.launch {
             var retained=false
             try {
-                if(target.restore) {
+                if(target.archive) {
+                    val result=draftMutex.withLock { repository.archiveSecureEvent(uri,target.library,target.password) }
+                    mutable.update { previous -> result.fold({ archived -> previous.copy(library=archived.library,history=archived.history,operations=archived.operations,
+                        backupBusy=false,backupStatus="Evento archivado: "+archived.archivedTitle+". Respaldo cifrado verificado. Conserva el archivo y su contraseña.",page=StudioPage.HOME,draft=null,draftStatus="") },{ error -> previous.copy(backupBusy=false,
+                        backupStatus=if(error is BackupWriteUnconfirmed || error is StorageUnconfirmed) "No se confirmó el retiro local. Conserva el respaldo y reinicia la aplicación; no borres datos." else "No se pudo verificar y archivar. El evento local no se retiró. Comprueba el archivo y el espacio.") }) }
+                } else if(target.restore) {
                     val result=draftMutex.withLock { repository.restoreSecureEvent(uri,target.library,target.password,approval) }
                     val review=(result.exceptionOrNull() as? BackupReviewRequired)?.review
                     if(review!=null) {

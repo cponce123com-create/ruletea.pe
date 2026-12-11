@@ -25,11 +25,11 @@ class EventBackupTest {
     private data class Storage(val show: ShowStore,val ops: EventOperationsStore,val images: ImageAssets) {
         val backup get()=EventBackup(show,ops,images)
     }
-    private fun storage(): Storage {
+    private fun storage(gate: StorageWriteGate=StorageWriteGate()): Storage {
         val name="backup-test-"+UUID.randomUUID()
         names.add(name)
         val prefs=context.getSharedPreferences(name,Context.MODE_PRIVATE)
-        return Storage(ShowStore(prefs),EventOperationsStore(prefs,EventOperationsVault("pe.ruletea.test."+name)),ImageAssets(context,File(root,name)))
+        return Storage(ShowStore(prefs,gate),EventOperationsStore(prefs,EventOperationsVault("pe.ruletea.test."+name),gate),ImageAssets(context,File(root,name)))
     }
     @After fun clean() {
         password.fill(0.toChar())
@@ -141,5 +141,89 @@ class EventBackupTest {
         assertEquals(event.id,restored.library.activeId)
         assertEquals(listOf(item),restored.operations.legacyAwards)
         assertEquals(previous.toSet(),to.ops.read(before.activeId).legacyAwards.toSet())
+    }
+    @Test fun closedArchiveMovesOnlySelectedEventAndRestoresEverything() {
+        val store=storage()
+        val base=store.show.library()
+        val (id,photo)=image()
+        store.images.restoreImages(mapOf(id to photo))
+        val event=base.active.copy(wheel=base.active.wheel.copy(segments=base.active.wheel.segments.mapIndexed { i,slot ->
+            if(i==0) slot.copy(imageId=id) else slot
+        }))
+        val other=ShowStore.newEvent("Otro evento")
+        val library=EventLibrary(listOf(other,event),event.id)
+        assertTrue(store.show.confirmLibrary(library))
+        val label=event.wheel.segments.first().label
+        val round=RoundRecord(event.wheel.title,label,10,event.id,"archive-round")
+        val unrelated=RoundRecord(other.wheel.title,other.wheel.segments.first().label,20,other.id,"other-round")
+        assertTrue(store.show.beginRound(round));assertTrue(store.show.finishRound(round.roundId))
+        assertTrue(store.show.beginRound(unrelated));assertTrue(store.show.finishRound(unrelated.roundId))
+        assertTrue(store.ops.apply(event.id,EventCommand.AddGift(EventGift("g",label,1,id)),store.show.history()) is OperationResult.Saved)
+        assertTrue(store.ops.apply(event.id,EventCommand.Register(FreeParticipant("p","Alias privado")),store.show.history()) is OperationResult.Saved)
+        assertTrue(store.ops.apply(event.id,EventCommand.Deliver(round.roundId,"g","p",30),store.show.history()) is OperationResult.Saved)
+        assertTrue(store.ops.apply(event.id,EventCommand.Close(40),store.show.history()) is OperationResult.Saved)
+        val before=store.ops.read(event.id)
+        var encoded=ByteArray(0)
+        val result=store.backup.archive(library,password,
+            { produce -> encoded=ByteArrayOutputStream().also { produce(it) }.toByteArray() },
+            { ByteArrayInputStream(encoded) })
+        assertEquals(listOf(other),result.library.events)
+        assertEquals(listOf(unrelated),result.history)
+        assertEquals(result.library,store.show.library())
+        assertFalse(store.ops.read(event.id).hasData)
+        assertArrayEquals(photo,store.images.backupImage(id))
+        val restored=store.backup.restore(ByteArrayInputStream(encoded),result.library,password)
+        assertEquals(library,restored.library)
+        assertEquals(before,restored.operations)
+        assertEquals(listOf(unrelated,round),restored.history)
+        assertArrayEquals(photo,store.images.backupImage(id))
+    }
+    @Test fun archiveRejectsOpenEventCorruptReadbackAndWrongSnapshotWithoutRemovingLocalData() {
+        val store=storage()
+        val library=store.show.library()
+        val id=library.activeId
+        var published=false
+        assertTrue(runCatching { store.backup.archive(library,password,{published=true},{error("unused")}) }.isFailure)
+        assertFalse(published)
+        assertTrue(store.ops.apply(id,EventCommand.Close(1),emptyList()) is OperationResult.Saved)
+        val original=store.ops.read(id)
+        val unrelated=storage()
+        val another=unrelated.show.library()
+        // Same default event identity, but different operations: authentication alone is insufficient.
+        val wrong=ByteArrayOutputStream().also { unrelated.backup.write(it,another,password) }.toByteArray()
+        var encoded=ByteArray(0)
+        val write: ((java.io.OutputStream)->Unit)->Unit={produce ->
+            encoded=ByteArrayOutputStream().also { produce(it) }.toByteArray()
+        }
+        assertTrue(runCatching { store.backup.archive(library,password,write,{ByteArrayInputStream(wrong)}) }.isFailure)
+        assertEquals(library,store.show.library());assertEquals(original,store.ops.read(id))
+        assertTrue(runCatching { store.backup.archive(library,password,write,{
+            ByteArrayInputStream(encoded.copyOf().apply { this[lastIndex]=(this[lastIndex].toInt() xor 1).toByte() })
+        }) }.isFailure)
+        assertEquals(library,store.show.library());assertEquals(original,store.ops.read(id))
+        assertTrue(runCatching { store.backup.archive(library,password,{error("write failed")},{error("unused")}) }.isFailure)
+        assertEquals(library,store.show.library())
+        val result=store.backup.archive(library,password,write,{ByteArrayInputStream(encoded)})
+        assertEquals(1,result.library.events.size)
+        assertNotEquals(id,result.library.activeId)
+        assertFalse(store.ops.read(id).hasData)
+        assertEquals(original,store.backup.restore(ByteArrayInputStream(encoded),result.library,password).operations)
+    }
+    @Test fun unconfirmedLocalRemovalBlocksStorageButVerifiedArchiveRemainsRestorable() {
+        var fail=false
+        val gate=StorageWriteGate { editor -> if(fail) false else editor.commit() }
+        val store=storage(gate)
+        val library=store.show.library()
+        assertTrue(store.ops.apply(library.activeId,EventCommand.Close(1),emptyList()) is OperationResult.Saved)
+        val original=store.ops.read(library.activeId)
+        var encoded=ByteArray(0)
+        fail=true
+        val error=runCatching { store.backup.archive(library,password,
+            { produce -> encoded=ByteArrayOutputStream().also { produce(it) }.toByteArray() },
+            { ByteArrayInputStream(encoded) }) }.exceptionOrNull()
+        assertTrue(error is BackupWriteUnconfirmed)
+        assertTrue(gate.unconfirmed)
+        val independent=storage()
+        assertEquals(original,independent.backup.restore(ByteArrayInputStream(encoded),independent.show.library(),password).operations)
     }
 }

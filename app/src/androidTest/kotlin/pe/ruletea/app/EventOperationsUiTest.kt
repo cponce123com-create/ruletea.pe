@@ -132,4 +132,45 @@ class EventOperationsUiTest {
         compose.runOnIdle { assertFalse(open);assertEquals(2,ops.participants.size) }
     }
     private fun assertIsSaved(result: OperationResult)= (result as OperationResult.Saved).value
+    @Test fun individualDuplicateRequiresConsentAndEditingResetsIt() {
+        val people=listOf(FreeParticipant("p","Ana María",true),FreeParticipant("q","Luis"))
+        val result=AtomicReference<String?>()
+        compose.setContent { StudioTheme { AliasDialog({},people=people) {result.set(it)} } }
+        compose.onNodeWithTag("ops-alias").performTextReplacement("ANA MARÍA")
+        compose.onNodeWithTag("ops-duplicate-warning").assertExists()
+        compose.onNodeWithTag("ops-confirm-person").assertIsNotEnabled()
+        compose.onNodeWithTag("ops-duplicate-confirm").performScrollTo().performClick()
+        compose.onNodeWithTag("ops-confirm-person").assertIsEnabled()
+        compose.onNodeWithTag("ops-alias").performTextReplacement("Luis")
+        compose.onNodeWithTag("ops-confirm-person").assertIsNotEnabled()
+        compose.onNodeWithTag("ops-duplicate-confirm").performScrollTo().performClick()
+        compose.onNodeWithTag("ops-confirm-person").performClick()
+        compose.runOnIdle { assertEquals("Luis",result.get()) }
+    }
+    @Test fun winnerEditorRequiresConsentForHomonymsIncludingRetiredPeople() {
+        val people=listOf(FreeParticipant("p","Ana",true),FreeParticipant("q","Luis"))
+        val result=AtomicReference<FreeParticipant?>()
+        compose.setContent { StudioTheme { WinnerEditor("Registrar ganador","Premio",people,{}) {result.set(it)} } }
+        compose.onNodeWithTag("ops-winner-alias").performScrollTo().performTextReplacement("ANA")
+        compose.onNodeWithTag("ops-duplicate-warning").assertExists()
+        compose.onNodeWithText("01 · Ana (retirado)").assertExists()
+        compose.onNodeWithTag("ops-confirm-winner").assertIsNotEnabled()
+        compose.onNodeWithTag("ops-duplicate-confirm").performScrollTo().performClick()
+        compose.onNodeWithTag("ops-confirm-winner").performClick()
+        compose.runOnIdle {
+            assertEquals("ANA",result.get()?.alias)
+            assertNotEquals("p",result.get()?.id)
+        }
+    }
+    @Test fun closingWithUnresolvedResultsRequiresExplicitAcknowledgement() {
+        val row=RoundRecord("Evento","Canasta",1,"e","r")
+        val value=EventOperations("e",gifts=listOf(EventGift("g","Canasta",1)),winners=listOf(WinnerRound(row)))
+        var confirmed=false
+        compose.setContent { StudioTheme { CloseEventDialog(EventOverview(value,emptyList()),{}) {confirmed=true} } }
+        compose.onNodeWithTag("ops-delivery-summary").assertExists()
+        compose.onNodeWithTag("ops-confirm-close").assertIsNotEnabled()
+        compose.onNodeWithTag("ops-close-accept").performScrollTo().performClick()
+        compose.onNodeWithTag("ops-confirm-close").assertIsEnabled().performClick()
+        compose.runOnIdle { assertTrue(confirmed) }
+    }
 }

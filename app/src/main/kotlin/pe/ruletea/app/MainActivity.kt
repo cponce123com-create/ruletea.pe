@@ -115,12 +115,19 @@ class MainActivity : ComponentActivity() {
             fun editInGuide(page: StudioPage) { guideEditing=true;guideEditPage=page;managing=false;studio.navigate(page) }
             val library=state.library
             LaunchedEffect(library?.activeId) { if(guide!=null && library!=null && guideEventId!=library.activeId) leaveGuide() }
+            LaunchedEffect(state.backupStatus) {
+                if(state.backupStatus.startsWith("Evento archivado:")) { leaveGuide();remoteMode=false }
+            }
             val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveExport(if(pickerResult("history-export")) it else null) }
             val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { studio.receiveImage(if(pickerResult("wheel-image")) it else null) }
             val backupWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { studio.receiveBackup(if(pickerResult("config-write")) it else null) }
             val backupReader=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { studio.receiveBackup(if(pickerResult("config-read")) it else null) }
             val secureWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { studio.receiveSecureBackup(if(pickerResult("secure-write")) it else null) }
             val secureReader=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { studio.receiveSecureBackup(if(pickerResult("secure-read")) it else null) }
+            val archiveWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { studio.receiveSecureBackup(if(pickerResult("archive-write")) it else null) }
+            val archiveEvent: (CharArray)->Unit={ password ->
+                if(studio.prepareArchive(password)) launchPicker("archive-write",{archiveWriter.launch("ruletea-evento-archivado.rtb")},{studio.receiveSecureBackup(null)})
+            }
             val eventPhoto=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { studio.receiveEventPhoto(if(pickerResult("event-image")) it else null) }
             val eventReport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveEventReport(if(pickerResult("event-report")) it else null) }
             LaunchedEffect(state.openRequested) {
@@ -183,7 +190,7 @@ class MainActivity : ComponentActivity() {
                     },{if(guide!=null) guideBack() else managing=false},initialTab=managerTab,guideStep=guide,
                         guideNext={guide?.let { step -> if(step!=SetupStep.REVIEW && !state.operationsBusy && state.operations?.setupIssue(step,settings.wheel)==null) goToGuide(SetupStep.entries[step.ordinal+1]) }},
                         editCasillas=if(guide==SetupStep.PRIZES) ({editInGuide(StudioPage.WHEEL)}) else null,
-                        chooseMode=if(guide==SetupStep.PRIZES) ({goToGuide(SetupStep.MODE)}) else null,operationRevision=state.operationRevision)
+                        chooseMode=if(guide==SetupStep.PRIZES) ({goToGuide(SetupStep.MODE)}) else null,operationRevision=state.operationRevision,archive=archiveEvent,archiveStatus=state.backupStatus)
                     else AdminScreen(library,state.history,studio.pins,{studio.save(it)}, {studio.save(it,openAfter=true)}, {unlocked=false;studio.pickerGate.cancel()}, {data ->
                         if(studio.prepareExport(data)) launchPicker("history-export",{exporter.launch("ruletea-historial.csv")},{studio.receiveExport(null)})
                     },state.exportStatus,{ index ->
@@ -207,7 +214,7 @@ class MainActivity : ComponentActivity() {
                                 },{studio.receiveSecureBackup(null)})
                             }
                         },remoteClient={remoteMode=true},operations=state.operations,openManager={tab -> guide=null;guideEditing=false;managerTab=tab;managing=true},
-                        configure={goToGuide(SetupStep.MODE)},returnToGuide=if(guideEditing) ({guide?.let { goToGuide(it) }}) else null)
+                        configure={goToGuide(SetupStep.MODE)},returnToGuide=if(guideEditing) ({guide?.let { goToGuide(it) }}) else null,archive=archiveEvent)
                 }
             }
         }
