@@ -124,5 +124,11 @@ internal class EventOperationsStore(private val prefs: SharedPreferences,private
         else editor.remove(key(id))
         editor.remove(legacyKey(id))
     }
+    /** Only called after a closed event has been backed up and verified in full. */
+    @Synchronized fun stageArchived(editor: SharedPreferences.Editor,id: String) {
+        gate.checkHealthy()
+        check(read(id).closed)
+        editor.remove(key(id)).remove(legacyKey(id))
+    }
     fun markUnconfirmed() { gate.block() }
 }

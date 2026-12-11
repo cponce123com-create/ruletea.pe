@@ -18,14 +18,26 @@ import java.util.Locale
 
 /** Password is not saveable, not sent to logs and not persisted with the admin PIN. */
 @Composable
-internal fun SecureBackupDialog(restore: Boolean,dismiss: ()->Unit,confirm: (CharArray)->Unit) {
+internal fun SecureBackupDialog(restore: Boolean,dismiss: ()->Unit,confirm: (CharArray)->Unit,archiveTitle: String?=null) {
     var password by remember { mutableStateOf("") }
     var repeated by remember { mutableStateOf("") }
-    val valid=password.length in 12..128 && password.any { !it.isWhitespace() } && (restore || password==repeated)
+    var typedTitle by remember { mutableStateOf("") }
+    var acknowledged by remember { mutableStateOf(false) }
+    val valid=password.length in 12..128 && password.any { !it.isWhitespace() } && (restore || password==repeated) &&
+        (archiveTitle==null || (typedTitle==archiveTitle && acknowledged))
     fun close() { password="";repeated="";dismiss() }
-    AlertDialog(onDismissRequest={close()},title={Text(if(restore) "Restaurar evento cifrado" else "Crear respaldo cifrado")},
+    AlertDialog(onDismissRequest={close()},title={Text(if(archiveTitle!=null) "Archivar evento cerrado" else if(restore) "Restaurar evento cifrado" else "Crear respaldo cifrado")},
         text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                if(archiveTitle!=null) {
+                    Text("Evento: "+archiveTitle,style=MaterialTheme.typography.titleMedium)
+                    Text("Se trasladará el evento cerrado y sus registros locales a un archivo cifrado nuevo. Solo se quitarán de la biblioteca si se puede volver a leer y verificar el respaldo completo. Guarda el archivo y su contraseña; podrás restaurar el evento cerrado más adelante.",color=StudioGold)
+                    OutlinedTextField(typedTitle,{typedTitle=it.take(80);acknowledged=false},label={Text("Escribe el nombre exacto del evento")},modifier=Modifier.fillMaxWidth().testTag("archive-title"))
+                    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(acknowledged,{acknowledged=it},modifier=Modifier.testTag("archive-acknowledge"))
+                        Text("Confirmo el traslado fuera de la biblioteca y conservaré el respaldo.",Modifier.weight(1f))
+                    }
+                }
                 Text(if(restore) "Importa un evento con sus registros y fotos. No sobrescribe eventos existentes. Si se superan 100 rondas, podrás revisar cuáles saldrán del historial antes de confirmar."
                     else "Incluye el evento actual, fotos internas, inventario, participantes, entregas e historial retenido. No incluye PIN ni otros eventos.")
                 Text("Usa una frase de contraseña exclusiva y guárdala en un lugar seguro. Sin ella no se puede recuperar el archivo.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
@@ -39,7 +51,7 @@ internal fun SecureBackupDialog(restore: Boolean,dismiss: ()->Unit,confirm: (Cha
             }
         },confirmButton={TextButton(onClick={
             if(valid) { val secret=password.toCharArray();password="";repeated="";confirm(secret) }
-        },enabled=valid,modifier=Modifier.testTag("backup-confirm")) { Text(if(restore) "Elegir archivo" else "Guardar archivo") }},
+        },enabled=valid,modifier=Modifier.testTag("backup-confirm")) { Text(if(archiveTitle!=null) "Verificar y archivar" else if(restore) "Elegir archivo" else "Guardar archivo") }},
         dismissButton={TextButton(onClick={close()}){Text("Cancelar")}})
 }
 

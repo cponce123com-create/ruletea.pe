@@ -8,6 +8,7 @@ import java.io.OutputStream
 import java.security.MessageDigest
 
 internal data class RestoredEvent(val library: EventLibrary,val history: List<ResultEntry>,val operations: EventOperations,val discardedCount: Int=0)
+internal data class ArchivedEvent(val library: EventLibrary,val history: List<ResultEntry>,val operations: EventOperations,val archivedTitle: String)
 internal data class RestoreHistoryReview(val eventId: String,val metadataDigest: String,val merge: RestoreHistoryMerge)
 internal class BackupReviewRequired(val review: RestoreHistoryReview): IllegalStateException("BACKUP_REVIEW_REQUIRED")
 internal class BackupConflict: IllegalArgumentException("BACKUP_CONFLICT")
@@ -61,6 +62,53 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
                 require(total<=BackupEnvelope.MAX_TOTAL)
             }
             BackupEnvelope.write(output,password,frames)
+        } finally { frames.forEach { it.fill(0) } }
+    }
+
+    /**
+     * Move only the active closed event. The caller supplies a NEW verified document publisher
+     * and a fresh reader of that same document. Never remove local data on write/read/auth failure.
+     * In production StudioRepository holds the shared transaction monitor throughout.
+     */
+    fun archive(expected: EventLibrary,password: CharArray,
+        publish: ((OutputStream)->Unit)->Unit,read: ()->InputStream): ArchivedEvent {
+        check(show.library()==expected && show.readDraft(expected)==null)
+        val event=expected.active
+        val history=show.backupHistory()
+        val eventHistory=history.filter { it.eventId==event.id }
+        val value=ops.read(event.id).reconcileLegacyAwards(eventHistory)
+        check(value.closed)
+        validate(event,value,eventHistory)
+        publish { output -> write(output,expected,password) }
+        // Authenticate the actual exported file, then compare its complete snapshot and images.
+        val frames=read().use { BackupEnvelope.read(it,password) }
+        try {
+            val root=JSONObject(String(frames.first(),Charsets.UTF_8))
+            require(root.getString("format")=="ruletea-event-backup" && root.getInt("version")==1)
+            require(show.decode(root.getJSONObject("event"))==event)
+            require(ops.decode(event.id,root.getJSONObject("operations").toString())==value)
+            val rows=root.getJSONArray("history")
+            require(rows.length()==eventHistory.size)
+            require(List(rows.length()) { show.decodeResult(rows.getJSONObject(it)) }==eventHistory)
+            val ids=references(event,value).toList()
+            val images=root.getJSONArray("images")
+            require(images.length()==ids.size && frames.size==ids.size+1)
+            ids.forEachIndexed { index,id ->
+                require(images.getString(index)==id)
+                val original=assets.backupImage(id)
+                try { require(MessageDigest.isEqual(original,frames[index+1])) }
+                finally { original.fill(0) }
+            }
+            check(show.library()==expected && show.backupHistory()==history && show.readDraft(expected)==null)
+            check(ops.read(event.id).reconcileLegacyAwards(eventHistory)==value)
+            val remaining=expected.events.filter { it.id!=event.id }.ifEmpty { listOf(ShowStore.newEvent()) }
+            val next=EventLibrary(remaining,remaining.first().id)
+            val retained=history.filterNot { it.eventId==event.id }
+            val active=ops.read(next.activeId)
+            val saved=show.restoreEvent(expected,next,retained) { editor -> ops.stageArchived(editor,event.id) }
+            if(!saved) { ops.markUnconfirmed();throw BackupWriteUnconfirmed() }
+            // Files remain untouched; explicit cleanup may remove unreferenced thumbnails later.
+            return ArchivedEvent(next,retained,active,event.wheel.title)
         } finally { frames.forEach { it.fill(0) } }
     }
 

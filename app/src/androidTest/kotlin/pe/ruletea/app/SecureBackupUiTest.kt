@@ -32,4 +32,19 @@ class SecureBackupUiTest {
         compose.onNodeWithTag("restore-loss-confirm").performClick()
         compose.runOnIdle { assertTrue(accepted) }
     }
+    @Test fun archiveRequiresExactEventNameAndExplicitTransferConsent() {
+        var supplied: CharArray?=null
+        compose.setContent { StudioTheme { SecureBackupDialog(false,{}, { supplied=it },archiveTitle="Evento cerrado") } }
+        compose.onNodeWithTag("backup-password").performScrollTo().performTextReplacement("frase larga de prueba")
+        compose.onNodeWithTag("backup-repeat").performScrollTo().performTextReplacement("frase larga de prueba")
+        compose.onNodeWithTag("backup-confirm").assertIsNotEnabled()
+        compose.onNodeWithTag("archive-title").performScrollTo().performTextReplacement("Evento cerrado")
+        compose.onNodeWithTag("backup-confirm").assertIsNotEnabled()
+        compose.onNodeWithTag("archive-acknowledge").performScrollTo().performClick()
+        compose.onNodeWithTag("backup-confirm").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertArrayEquals("frase larga de prueba".toCharArray(),supplied)
+            supplied?.fill(0.toChar())
+        }
+    }
 }

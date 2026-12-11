@@ -15,7 +15,7 @@ internal fun WinnerCard(r: RoundRecord,prize: String,status: String,winner: Winn
     StudioCard(prize,"Ronda: "+r.roundId.take(12)) {
         Text(status,color=StudioGold)
         winner?.let { w ->
-            if(w.ticket!=null) Text("Número: "+w.ticket.toString().padStart(2,'0'))
+            if(w.ticket!=null && alias==null) Text("Número: "+w.ticket.toString().padStart(2,'0'))
             w.linkedRoundId?.let { linked -> Text("Vinculado a: "+linked.take(12),style=MaterialTheme.typography.bodySmall) }
         }
         if(r.status==RoundStatus.RECOVERED) Text("Presentación no confirmada; no adjudicable.")

@@ -59,7 +59,7 @@ internal fun AdminScreen(
     backupStatus: String="", backup: (Boolean)->Unit={}, manage: ()->Unit={}, eventClosed: Boolean=false, operationsExist: Boolean=false,
     secureBackup: (Boolean,CharArray)->Unit={_,secret->secret.fill(0.toChar())},remoteClient: ()->Unit={},
     operations: EventOperations?=null,openManager: ((OpsTab)->Unit)?=null,
-    configure: (() -> Unit)?=null,returnToGuide: (() -> Unit)?=null
+    configure: (() -> Unit)?=null,returnToGuide: (() -> Unit)?=null,archive: ((CharArray)->Unit)?=null
 ) {
     val settings=library.active
     val initial=remember(settings) { restoredDraft?.takeIf { it.isFor(settings) } }
@@ -82,6 +82,7 @@ internal fun AdminScreen(
     var wizard by remember { mutableStateOf(false) }
     var restoreDialog by remember { mutableStateOf(false) }
     var secureDialog by remember { mutableStateOf<Boolean?>(null) }
+    var archiveDialog by remember(settings.id) { mutableStateOf(false) }
     var deleteDialog by remember { mutableStateOf(false) }
     var cleanupDialog by remember { mutableStateOf(false) }
     var discardDialog by remember { mutableStateOf(false) }
@@ -188,6 +189,9 @@ internal fun AdminScreen(
                         if(!eventsOnly) item("hero") {
                             HomeEventCard(title,if(valid) draft() else null,operations,dirty,eventClosed,journalStatus,drawBlock)
                         }
+                        if(!eventsOnly && backupStatus.startsWith("Evento archivado:")) item("archive-success") {
+                            StudioCard("Archivo verificado") { Text(backupStatus,color=StudioTeal,modifier=Modifier.testTag("archive-success")) }
+                        }
                         if(!eventsOnly) item("event-flow") {
                             StudioCard {
                                 OutlinedButton(onClick={if(configure!=null) configure() else openSection(OpsTab.MODE)},enabled=managerEnabled && !eventClosed,
@@ -226,7 +230,9 @@ internal fun AdminScreen(
                                 TextButton(onClick={deleteDialog=true},enabled=!dirty && library.events.size>1 && !operationsExist,modifier=Modifier.heightIn(min=48.dp)) {
                                     Text("Eliminar evento",color=if(library.events.size>1 && !dirty) MaterialTheme.colorScheme.error else StudioMuted)
                                 }
-                                if(operationsExist) Text("El evento tiene registros de gestión y no se puede eliminar.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                if(operationsExist) Text("Los eventos con registros solo pueden trasladarse mediante un respaldo cifrado verificado después de cerrarlos.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                                if(eventClosed && archive!=null) OutlinedButton(onClick={archiveDialog=true},enabled=managerEnabled && journalStatus.isBlank(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("studio-archive")) { Text("Archivar evento cifrado") }
+                                if(backupStatus.isNotBlank()) Text(backupStatus,color=StudioGold,style=MaterialTheme.typography.bodySmall)
                                 if(library.events.size>=ShowStore.MAX_EVENTS) Text("Has alcanzado el límite de 20 eventos.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                                 if(dirty) Text("Guarda o descarta los cambios antes de cambiar de evento.",style=MaterialTheme.typography.bodySmall,color=StudioGold)
                             }
@@ -524,7 +530,8 @@ internal fun AdminScreen(
     if(discardDialog) ConfirmStudio("Descartar cambios","Se restaurará la última configuración guardada.","Descartar",{discardDialog=false},{reset();discardDialog=false})
     if(lockDialog) ConfirmStudio("Bloquear administrador","Los cambios se conservan como borrador local si su guardado se confirma.","Bloquear",{lockDialog=false},{lockDialog=false;lock()})
     if(cleanupDialog) ConfirmStudio("Liberar espacio","Solo se eliminarán miniaturas internas sin referencias. Las fotografías originales no se modifican.","Liberar",{cleanupDialog=false},{cleanupDialog=false;cleanupImages()})
-    secureDialog?.let { restore -> SecureBackupDialog(restore,{secureDialog=null}) { password -> secureDialog=null;secureBackup(restore,password) } }
+    secureDialog?.let { restore -> SecureBackupDialog(restore,{secureDialog=null},{ password -> secureDialog=null;secureBackup(restore,password) }) }
+    if(archiveDialog && archive!=null && eventClosed) SecureBackupDialog(false,{archiveDialog=false},{password -> archiveDialog=false;archive(password)},archiveTitle=settings.wheel.title)
     if(restoreDialog) ConfirmStudio("Importar eventos","Se añadirán copias de las configuraciones sin fotografías. No se modificará el historial ni el PIN. El límite total es de 20 eventos.","Importar",{restoreDialog=false},{restoreDialog=false;backup(true)})
     if(deleteDialog) ConfirmStudio("Eliminar evento","Se eliminará la configuración del evento. El historial se conservará.","Eliminar",{deleteDialog=false},{
         val remaining=library.events.filter { it.id!=settings.id }

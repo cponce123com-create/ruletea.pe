@@ -39,6 +39,7 @@ internal interface StudioDataSource {
     suspend fun eventReport(uri: Uri,eventId: String): Boolean
     suspend fun exportSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Boolean
     suspend fun restoreSecureEvent(uri: Uri,library: EventLibrary,password: CharArray,approval: RestoreHistoryReview?=null): Result<RestoredEvent>
+    suspend fun archiveSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Result<ArchivedEvent> = Result.failure(UnsupportedOperationException("ARCHIVE_UNAVAILABLE"))
 }
 
 /** IO boundary for the Studio. No Activity, Compose state or user-facing exception messages. */
@@ -328,6 +329,15 @@ internal class StudioRepository(
         true
     }.getOrDefault(false)
 
+    override suspend fun archiveSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Result<ArchivedEvent> = io("SECURE_ARCHIVE_FAILED") {
+        requireIdle()
+        require(uri.scheme=="content")
+        check(store.library()==library && store.readDraft(library)==null)
+        validateJournal(library)
+        portableBackup.archive(library,password,
+            { produce -> documents.encrypted(uri,produce) },
+            { app.contentResolver.openInputStream(uri) ?: error("ARCHIVE_READ_UNAVAILABLE") })
+    }
     override suspend fun restoreSecureEvent(uri: Uri,library: EventLibrary,password: CharArray,approval: RestoreHistoryReview?): Result<RestoredEvent> = io("SECURE_RESTORE_FAILED") {
         requireIdle()
         require(uri.scheme=="content")
