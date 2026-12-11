@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseConfiguration, randomIndex, targetRotation} from './model.mjs';
+const event = {title:'Fiesta',seconds:10,segments:[{label:'Premio A',color:4294901760},{label:'Premio B',color:4278190335}]};
+const file = JSON.stringify({format:'ruletea-events',version:1,events:[event]});
+test('lee la configuración Android y transforma colores',()=>{const [e]=parseConfiguration(file); assert.equal(e.segments[0].color,'#ff0000'); assert.equal(e.segments[1].label,'Premio B');});
+test('rechaza archivos incompatibles o con casillas incorrectas',()=>{for(const input of ['{}','not json',JSON.stringify({format:'ruletea-events',version:1,events:[{...event,segments:[event.segments[0]]}]}), JSON.stringify({format:'ruletea-events',version:1,events:[{...event,segments:[{label:'',color:1},event.segments[1]]}]})]) assert.throws(()=>parseConfiguration(input));});
+test('muestreo rechaza el residuo sesgado',()=>{let n=0; const crypto={getRandomValues(a){a[0]=n++===0?4294967295:7;}}; assert.equal(randomIndex(3,crypto),1); assert.equal(n,2);});
+test('el ángulo apunta al centro para todos los tamaños',()=>{for(let n=2;n<=60;n++) for(let i=0;i<n;i++){const angle=targetRotation(713.2,n,i); const position=((angle+(i+.5)*360/n)%360+360)%360; assert.ok(position<1e-8 || 360-position<1e-8);}});

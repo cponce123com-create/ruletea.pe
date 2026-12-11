@@ -1,0 +1,13 @@
+# Ruletea web: primera etapa
+
+Sitio estático para abrir configuraciones JSON exportadas desde Ruletea Android y girar en el navegador. En Android, guardar los cambios y usar **Más → Exportar configuración**; transferir el JSON al equipo y seleccionarlo en la página. Si contiene varios eventos, elegir uno de la lista. El archivo se lee localmente, sin enviarlo a un servidor.
+
+**Limitación esencial:** los giros web son independientes y no se reflejan en Android; no consultan inventario ni guardan ganadores. No usar la página para adjudicar premios con stock controlado ni asumir que el resultado aparecerá en la app. La exportación de configuración incluye todos los eventos configurados, sin imágenes, historial ni PIN. El cierre o la recarga de la página descarta la configuración y el resultado cargados. No se implementa enlace en vivo, QR, publicación de sesión ni sincronización.
+
+## Render
+
+El repositorio incluye `render.yaml` para un Static Site que publica `web`. También puede configurarse manualmente: raíz del repositorio, build `true`, directorio `web`. Crear un Blueprint desde el repositorio y seleccionar la rama fusionada. El sitio no necesita base de datos. El uso de Render puede estar sujeto a límites de ancho de banda y compilación; revisar el panel antes de publicar. Las cabeceras de `render.yaml` requieren un despliegue mediante Blueprint; si se configura manualmente, replicarlas en el panel.
+
+## Comprobación
+
+`node --test web/model.test.mjs`. Para probar la interfaz localmente servir el directorio `web` mediante un servidor HTTP y abrirlo en un navegador. Para la siguiente etapa se necesita un servicio con almacenamiento persistente, autorización de sesión y protocolo sincronizado; solo Android debe seleccionar y confirmar el resultado en los eventos gestionados por la app.
