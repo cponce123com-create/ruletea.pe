@@ -203,6 +203,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
     val webRunning by rememberUpdatedState(running)
     val webConfirming by rememberUpdatedState(confirming)
     val webSelected by rememberUpdatedState(selectedIndex)
+    val webPhase by rememberUpdatedState(phase)
+    val webProgress by rememberUpdatedState(phaseProgress)
     val webPrize by rememberUpdatedState(displayPlan?.fixedPrize)
     val webMode by rememberUpdatedState(displayPlan?.kind?.stageLabel() ?: "RULETA")
     val webAllowed by rememberUpdatedState(allowRemote && inForeground)
@@ -217,6 +219,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
                 .put("angle",webAngle.toDouble()).put("running",webRunning).put("confirming",webConfirming)
                 .put("selected",webSelected ?: JSONObject.NULL)
                 .put("mode",webMode).put("fixedPrize",webPrize ?: JSONObject.NULL)
+                .put("phase",webPhase.name).put("phaseProgress",webProgress.toDouble())
             try { transport.publish(frame);webStatus="Conectado" }
             catch(e: CancellationException) { throw e }
             catch(_: WebSessionExpired) {

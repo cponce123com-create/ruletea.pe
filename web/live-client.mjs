@@ -18,3 +18,8 @@ export function liveMessage(data, labels) {
   if (s.selected !== null) return `¡Resultado: ${labels[s.selected] ?? ''}!`;
   return s.running ? 'Girando…' : 'Lista para girar';
 }
+
+/** In a live session the app supplies the stage phase; old app versions simply omit it. */
+export function liveBrakeZoom(snapshot, reducedMotion) {
+  return !reducedMotion && snapshot?.phase === 'BRAKE' && Number.isFinite(snapshot.phaseProgress) && snapshot.phaseProgress >= .7 && snapshot.running && !snapshot.confirming;
+}

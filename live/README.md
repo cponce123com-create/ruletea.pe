@@ -35,3 +35,5 @@ Un código corto puede ser adivinado: compartirlo únicamente de forma privada. 
 La opción **Ruleta sencilla** se prepara en la página, acepta de 2 a 60 opciones y gira durante quince segundos (o sin animación si el navegador solicita reducir movimiento). Su resultado no se guarda ni sincroniza con Android y no controla inventario. El archivo JSON sigue disponible para quien lo necesite.
 
 En la ruleta independiente, **Mezclar casillas** cambia su orden sin añadir ni quitar opciones. Cada casilla sigue teniendo la misma probabilidad; las etiquetas repetidas suman probabilidades. El acercamiento durante el frenado es visual y respeta la opción de reducir movimiento.
+
+La versión actualizada de Android también comunica la fase visual para acercar la pantalla web durante el frenado. La duración del evento conectado sigue la configuración de la app. Una app anterior sigue conectando, pero no activa ese acercamiento automático.

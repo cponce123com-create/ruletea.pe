@@ -1,4 +1,4 @@
-import { readLiveSession, liveMessage } from './live-client.mjs';
+import { readLiveSession, liveMessage, liveBrakeZoom } from './live-client.mjs';
 import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments } from './model.mjs';
 const $ = id => document.getElementById(id);
 const file = $('config'), select = $('event'), canvas = $('wheel'), context = canvas.getContext('2d'), spin = $('spin');
@@ -110,6 +110,9 @@ if (liveId && liveKey && /^[A-Za-z0-9_-]{43}$/.test(liveId) && /^[A-Za-z0-9_-]{4
         const shape = JSON.stringify(eventsFromPhone[0]);
         if (shape !== lastShape) { events = eventsFromPhone; chooseEvent(0); spin.hidden = true; lastShape = shape; }
         lastSequence = snapshot.sequence;
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (liveBrakeZoom(snapshot,reduced)) $('wheel-space').classList.add('zoom');
+        else if (snapshot.selected === null && !snapshot.confirming) $('wheel-space').classList.remove('zoom');
         rotation = snapshot.angle % 360; draw();
         $('live-mode').hidden = !snapshot.mode; $('live-mode').textContent = snapshot.mode || '';
         $('live-prize').hidden = !snapshot.fixedPrize; $('live-prize').textContent = snapshot.fixedPrize ? `Premio: ${snapshot.fixedPrize}` : '';
