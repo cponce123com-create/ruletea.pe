@@ -54,7 +54,7 @@ internal fun PinScreen(store: PinStore, unlock: ()->Unit) {
                         scope.launch {
                             val ok=withContext(Dispatchers.IO) { runCatching { if(setup) store.create(input) else store.verify(input) }.getOrDefault(false) }
                             pin="";confirmation="";busy=false
-                            if(ok) unlock() else error=if(store.available()) "No se pudo validar el PIN." else "Almacenamiento protegido no disponible. Reinicia la aplicación."
+                            if(ok) unlock() else error=if(store.available()) "PIN incorrecto. Comprueba los dígitos. Tras cinco intentos fallidos, la espera aumenta." else "Almacenamiento protegido no disponible. Reinicia la aplicación."
                         }
                     },enabled=store.available() && !busy && remaining==0L && AdminPin.valid(pin) && (!setup || pin==confirmation),
                         modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),shape=RoundedCornerShape(12.dp)) {

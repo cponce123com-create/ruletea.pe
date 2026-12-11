@@ -51,6 +51,7 @@ internal class StudioRepository(
     override val pins=PinStore(app,pinPreferenceName,pinAlias)
     private val assets by lazy { ImageAssets(app) }
     private val portableBackup by lazy { EventBackup(store,eventStore,assets) }
+    private val documents by lazy { NewDocumentExport(app) }
     private var storageUnconfirmed=false
 
     private suspend fun <T> io(code: String,operation: ()->T): Result<T> = withContext(Dispatchers.IO) {
@@ -135,13 +136,12 @@ internal class StudioRepository(
     }
 
     override suspend fun export(uri: Uri,data: List<ResultEntry>): Boolean=io("HISTORY_EXPORT_FAILED") {
-        app.contentResolver.openOutputStream(uri,"wt")?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-            writer.write("\uFEFF")
-            writer.write(Csv.row(listOf("Evento","Resultado","Fecha UTC de inicio","ID evento","ID ronda","Estado"))+"\r\n")
-            data.forEach {
-                writer.write(Csv.row(listOf(it.event,it.label,Instant.ofEpochMilli(it.time).toString(),it.eventId,it.roundId,it.status.name))+"\r\n")
-            }
-        } ?: error("OUTPUT_UNAVAILABLE")
+        val csv=buildString {
+            append("\uFEFF")
+            append(Csv.row(listOf("Evento","Resultado","Fecha UTC de inicio","ID evento","ID ronda","Estado"))+"\r\n")
+            data.forEach { append(Csv.row(listOf(it.event,it.label,Instant.ofEpochMilli(it.time).toString(),it.eventId,it.roundId,it.status.name))+"\r\n") }
+        }.toByteArray(Charsets.UTF_8)
+        documents.bytes(uri,csv)
         true
     }.getOrDefault(false)
 
@@ -152,7 +152,7 @@ internal class StudioRepository(
     override suspend fun exportConfiguration(uri: Uri,library: EventLibrary): Boolean=io("CONFIG_EXPORT_FAILED") {
         val bytes=store.exportConfiguration(library).toByteArray(Charsets.UTF_8)
         require(bytes.size<=512*1024)
-        app.contentResolver.openOutputStream(uri,"wt")?.use { it.write(bytes) } ?: error("OUTPUT_UNAVAILABLE")
+        documents.bytes(uri,bytes)
         true
     }.getOrDefault(false)
 
@@ -205,16 +205,14 @@ internal class StudioRepository(
     override suspend fun eventReport(uri: Uri,eventId: String): Boolean=io("OPS_REPORT_FAILED") {
         val event=store.library().events.first { it.id==eventId }
         val rows=eventStore.read(eventId).report(event.wheel.title)
-        app.contentResolver.openOutputStream(uri,"wt")?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-            writer.write("\uFEFF")
-            rows.forEach { writer.write(Csv.row(it)+"\r\n") }
-        } ?: error("OUTPUT_UNAVAILABLE")
+        val csv=buildString { append("\uFEFF");rows.forEach { append(Csv.row(it)+"\r\n") } }.toByteArray(Charsets.UTF_8)
+        documents.bytes(uri,csv)
         true
     }.getOrDefault(false)
     override suspend fun exportSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Boolean=io("SECURE_EXPORT_FAILED") {
         require(uri.scheme=="content")
         check(store.library()==library && store.readDraft(library)==null)
-        app.contentResolver.openOutputStream(uri,"wt")?.use { portableBackup.write(it,library,password) } ?: error("OUTPUT_UNAVAILABLE")
+        documents.encrypted(uri) { portableBackup.write(it,library,password) }
         true
     }.getOrDefault(false)
 

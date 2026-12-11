@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
 import android.util.Log
+import android.os.SystemClock
+import android.provider.Settings
 import pe.ruletea.engine.AdminPin
 import pe.ruletea.engine.PinAttemptState
 
@@ -11,7 +13,9 @@ import pe.ruletea.engine.PinAttemptState
 class PinStore(
     context: Context,
     preferenceName: String="admin_access",
-    keyAlias: String="pe.ruletea.admin.pin.v1"
+    keyAlias: String="pe.ruletea.admin.pin.v1",
+    private val elapsed: ()->Long={SystemClock.elapsedRealtime()},
+    private val bootOverride: (() -> Int)?=null
 ) {
     private val app=context.applicationContext
     private val prefs: SharedPreferences by lazy { app.getSharedPreferences(preferenceName,Context.MODE_PRIVATE) }
@@ -22,7 +26,8 @@ class PinStore(
 
     fun configured(): Boolean = credential!=null || failed
     fun available(): Boolean = initialized && !failed
-    fun remainingSeconds(): Long = credential?.attempts?.remainingSeconds(System.currentTimeMillis().coerceAtLeast(0)) ?: 0
+    private fun bootCount(): Int=bootOverride?.invoke() ?: runCatching { Settings.Global.getInt(app.contentResolver,Settings.Global.BOOT_COUNT,-1) }.getOrDefault(-1)
+    fun remainingSeconds(): Long = credential?.attempts?.remainingSeconds(elapsed()) ?: 0
 
     /** Atomically migrate the salted legacy verifier and throttling state; never store a raw PIN. */
     @Synchronized fun initialize(): Boolean {
@@ -30,11 +35,13 @@ class PinStore(
         return guarded {
             if(prefs.contains(ENCRYPTED)) {
                 val encoded=checkNotNull(prefs.getString(ENCRYPTED,null))
-                credential=vault.open(encoded)
+                val value=vault.open(encoded,bootCount(),elapsed())
+                // Write the authenticated v2 epoch before exposing access; fail closed on error.
+                check(persist(value,false))
             } else if(prefs.contains("salt") || prefs.contains("hash") || prefs.contains("failures") || prefs.contains("blockedUntil")) {
                 val salt=Base64.decode(checkNotNull(prefs.getString("salt",null)),Base64.NO_WRAP)
                 val hash=Base64.decode(checkNotNull(prefs.getString("hash",null)),Base64.NO_WRAP)
-                val attempts=PinAttemptState(prefs.getInt("failures",0),prefs.getLong("blockedUntil",0))
+                val attempts=PinAttemptState.fromLegacy(prefs.getInt("failures",0),prefs.getLong("blockedUntil",0),bootCount(),elapsed())
                 check(persist(PinCredential(salt,hash,attempts),true))
             } else {
                 // An orphaned key indicates interrupted creation or missing credential data, not first use.
@@ -49,13 +56,13 @@ class PinStore(
         if(!available() || configured() || !AdminPin.valid(pin)) return false
         return guarded {
             val salt=AdminPin.newSalt()
-            persist(PinCredential(salt,AdminPin.derive(pin,salt),PinAttemptState()),true)
+            persist(PinCredential(salt,AdminPin.derive(pin,salt),PinAttemptState(boot=bootCount())),true)
         }
     }
     @Synchronized fun verify(pin: String): Boolean {
         if(!available()) return false
         val current=credential ?: return false
-        val now=System.currentTimeMillis().coerceAtLeast(0)
+        val now=elapsed()
         if(current.attempts.remainingSeconds(now)>0) return false
         return guarded {
             val success=AdminPin.matches(pin,current.salt,current.hash)
@@ -68,7 +75,7 @@ class PinStore(
         if(!AdminPin.valid(replacement) || !verify(old)) return false
         return guarded {
             val salt=AdminPin.newSalt()
-            persist(PinCredential(salt,AdminPin.derive(replacement,salt),PinAttemptState()),false)
+            persist(PinCredential(salt,AdminPin.derive(replacement,salt),PinAttemptState(boot=bootCount())),false)
         }
     }
     private fun persist(value: PinCredential,allowKeyCreation: Boolean): Boolean {

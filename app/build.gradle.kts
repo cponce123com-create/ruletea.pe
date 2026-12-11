@@ -4,11 +4,11 @@ plugins {
 }
 android {
     namespace = "pe.ruletea.app"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "pe.ruletea.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 26
         versionName = "0.23.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -41,7 +41,7 @@ v0.19: mando remoto opt-in en la misma Wi-Fi, TLS con certificado efímero fijad
 [Arquitectura y ADR](docs/ARCHITECTURE.md).
 
 ## Compilar y verificar
-Java 17, Android SDK 35, build-tools 36.0.0. Gradle Wrapper 9.4.1 versionado con checksum oficial.
+Java 17, Android SDK 36, build-tools 36.0.0. Gradle Wrapper 9.4.1 versionado con checksum oficial.
 ```bash
 ./gradlew :core:engine:test :app:lintDebug :app:assembleDebug
 ./gradlew :core:engine:jacocoTestReport :core:engine:jacocoTestCoverageVerification
@@ -61,7 +61,7 @@ semgrep scan --config ci/semgrep.yml --error --strict --metrics=off app/src/main
 ./gradlew -I ci/dependencies.init.gradle writeResolvedDependencies
 python3 ci/scan_dependencies.py build/security/resolved-dependencies.tsv
 ```
-Android CI ejecuta tests JVM, cobertura, lint debug/release, APK debug, candidato release sin firma, compilación instrumentada, validación del manifiesto de release y escaneos. El workflow instrumentado ejecuta tests en API 35 en PR, push a main y manualmente, más instalación/arranque del release con firma temporal exclusiva del emulador; requiere KVM. La generación del APK no implica que todos los jobs de seguridad/emulador estén aprobados. Consulta [Security](SECURITY.md).
+Android CI ejecuta tests JVM, cobertura, lint debug/release, APK debug, candidato release sin firma, compilación instrumentada, validación del manifiesto de release y escaneos. El workflow instrumentado ejecuta tests en API 36 en PR, push a main y manualmente, más instalación/arranque del release con firma temporal exclusiva del emulador; requiere KVM. La generación del APK no implica que todos los jobs de seguridad/emulador estén aprobados. Consulta [Security](SECURITY.md).
 
 ## Limitaciones
 Historial local acotado, no inviolable; RECOVERED conserva una selección de presentación interrumpida. PIN sin recuperación remota; pérdida de clave implica bloqueo. La rueda usa geometría proyectada Canvas, no motor GPU 3D. Pantallas compatibles con Android Presentation, sin Chromecast nativo. La firma del propietario requiere configuración del entorno release-signing. No hay publicación automática ni control remoto por Internet. El mando local requiere una red compatible y QA en dos dispositivos. El respaldo cifrado es por evento y no incluye PIN, claves del dispositivo, borradores ni historial ya expulsado.
@@ -69,3 +69,6 @@ Historial local acotado, no inviolable; RECOVERED conserva una selección de pre
 [Roadmap](docs/ROADMAP.md) · [QA visual](docs/UI-QA.md) · [Contribuir](CONTRIBUTING.md) · [Licencia Apache-2.0](LICENSE)
 
 Los archivos del Gradle Wrapper conservan sus avisos originales; véase `gradle/wrapper/UPSTREAM-LICENSE.txt`.
+
+## Fase 2 — correcciones técnicas (candidato)
+Orientación EXIF, sesión de giro retenida al recrear la Activity, espera de PIN creciente basada en tiempo transcurrido, retorno breve de selectores, exportación a documentos nuevos con verificación de contenido y SDK objetivo 36. Consultar las condiciones y pruebas físicas en docs/PHASE-2-QA.md.

@@ -91,4 +91,49 @@ class PinStoreInstrumentedTest {
         assertFalse(reopened.initialize())
         assertFalse(reopened.create("654321"))
     }
+    @Test fun monotonicDeadlineSurvivesProcessAndRebootAndEscalates() {
+        var now=1000L
+        var boot=10
+        fun fake()=PinStore(context,name,alias,{now},{boot})
+        val first=fake()
+        assertTrue(first.initialize());assertTrue(first.create("123456"))
+        repeat(5) { assertFalse(first.verify("654321")) }
+        assertEquals(60L,first.remainingSeconds())
+        now+=30_000
+        val reopened=fake();assertTrue(reopened.initialize())
+        assertEquals(30L,reopened.remainingSeconds())
+        assertFalse(reopened.verify("123456"))
+        boot++;now=100
+        val restarted=fake();assertTrue(restarted.initialize())
+        assertEquals(60L,restarted.remainingSeconds())
+        now+=60_000
+        repeat(5) { assertFalse(restarted.verify("654321")) }
+        assertEquals(120L,restarted.remainingSeconds())
+        now+=120_000
+        assertTrue(restarted.verify("123456"))
+        repeat(5) { assertFalse(restarted.verify("654321")) }
+        assertEquals(60L,restarted.remainingSeconds())
+    }
+    @Test fun encryptedV1MigratesWithSameKeyAndConservativeLock() {
+        var now=500L
+        fun fake()=PinStore(context,name,alias,{now},{9})
+        val first=fake();assertTrue(first.initialize());assertTrue(first.create("123456"))
+        val salt=AdminPin.newSalt()
+        val hash=AdminPin.derive("123456",salt)
+        val clear=java.nio.ByteBuffer.allocate(60).put(salt).put(hash).putInt(0).putLong(1L).array()
+        try {
+            val key=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(alias,null) as javax.crypto.SecretKey
+            val cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,key)
+            cipher.updateAAD("pe.ruletea.pin.v1".toByteArray(Charsets.UTF_8))
+            val legacy=Base64.encodeToString(byteArrayOf(1)+cipher.iv+cipher.doFinal(clear),Base64.NO_WRAP)
+            assertTrue(prefs.edit().putString("pin_ciphertext_v1",legacy).commit())
+            val migrated=fake();assertTrue(migrated.initialize())
+            assertEquals(60L,migrated.remainingSeconds())
+            assertEquals(2,Base64.decode(prefs.getString("pin_ciphertext_v1",""),Base64.NO_WRAP)[0].toInt())
+            assertFalse(migrated.verify("123456"))
+            now+=60_000
+            assertTrue(migrated.verify("123456"))
+        } finally { clear.fill(0);salt.fill(0);hash.fill(0) }
+    }
 }

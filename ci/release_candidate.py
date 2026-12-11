@@ -9,7 +9,7 @@ from pathlib import Path
 
 PACKAGE = "pe.ruletea.app"
 MIN_SDK = 26
-TARGET_SDK = 35
+TARGET_SDK = 36
 APK_NAME = "ruletea-release-unsigned.apk"
 
 def sha256(path):

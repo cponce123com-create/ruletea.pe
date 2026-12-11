@@ -4,13 +4,13 @@ from release_candidate import gradle_identity, apk_identity, verify_identity, ve
 class ReleaseCandidateTest(unittest.TestCase):
     def setUp(self):
         self.expected = gradle_identity('    versionName = "0.17.0"\n    versionCode = 19\n')
-        self.badging = ("package: name='pe.ruletea.app' versionCode='19' versionName='0.17.0' platformBuildVersionName='15'\n"
-                        "sdkVersion:'26'\ntargetSdkVersion:'35'\n")
+        self.badging = ("package: name='pe.ruletea.app' versionCode='19' versionName='0.17.0' platformBuildVersionName='16'\n"
+                        "sdkVersion:'26'\ntargetSdkVersion:'36'\n")
     def test_identity(self):
         self.assertEqual(self.expected, verify_identity(self.badging, self.expected))
         for data in (self.badging.replace("pe.ruletea.app", "other.app"),
                      self.badging.replace("versionCode='19'", "versionCode='18'"),
-                     self.badging.replace("targetSdkVersion:'35'", "targetSdkVersion:'34'"),
+                     self.badging.replace("targetSdkVersion:'36'", "targetSdkVersion:'35'"),
                      self.badging.replace("sdkVersion:'26'", "sdkVersion:'25'")):
             with self.assertRaises(ValueError):
                 verify_identity(data, self.expected)
