@@ -1,5 +1,5 @@
 import { readLiveSession, liveMessage } from './live-client.mjs';
-import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel } from './model.mjs';
+import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments } from './model.mjs';
 const $ = id => document.getElementById(id);
 const file = $('config'), select = $('event'), canvas = $('wheel'), context = canvas.getContext('2d'), spin = $('spin');
 let events = [], active = null, rotation = 0, spinning = false;
@@ -24,7 +24,8 @@ function chooseEvent(index) {
   const list = $('legend'); list.replaceChildren();
   active.segments.forEach((item, i) => { const li = document.createElement('li'), number = document.createElement('span'), dot = document.createElement('span'), label = document.createElement('span'); number.className = 'legend-index'; number.textContent = String(i + 1).padStart(2, '0'); dot.className = 'dot'; dot.style.backgroundColor = item.color; label.textContent = item.label; li.append(number, dot, label); list.append(li); });
   $('live-legend-list').replaceChildren(...Array.from(list.children, item => item.cloneNode(true)));
-  spin.disabled = false; draw();
+  $('wheel-space').classList.remove('zoom');
+  spin.disabled = false; $('shuffle').disabled = false; draw();
 }
 $('pair-form').addEventListener('submit', async event => {
   event.preventDefault(); const code=$('pair-code').value.trim();
@@ -60,19 +61,30 @@ file.addEventListener('change', async () => {
   finally { file.value = ''; }
 });
 select.addEventListener('change', () => { if (!spinning) chooseEvent(Number(select.value)); });
+$('shuffle').addEventListener('click', () => {
+  if (!active || spinning) return;
+  try {
+    const shuffled = shuffleSegments(active.segments);
+    const selected = Number(select.value) || 0;
+    events[selected] = {...active, segments: shuffled};
+    chooseEvent(selected); $('result').textContent = 'Casillas mezcladas. Todo listo para girar.'; $('error').textContent = '';
+  } catch (error) { $('error').textContent = error.message; }
+});
 spin.addEventListener('click', () => {
   if (!active || spinning) return;
   let winner;
   try { winner = randomIndex(active.segments.length); } catch (error) { $('error').textContent = error.message; return; }
-  spinning = true; spin.disabled = true; select.disabled = true; file.disabled = true; $('error').textContent = ''; $('result').textContent = 'Girando…';
+  $('wheel-space').classList.remove('zoom');
+  spinning = true; spin.disabled = true; $('shuffle').disabled = true; select.disabled = true; file.disabled = true; $('error').textContent = ''; $('result').textContent = 'Girando…';
   const start = rotation, end = targetRotation(rotation, active.segments.length, winner), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = reduced ? 0 : active.seconds * 1000; let first;
+  const duration = reduced ? 0 : 15000; let first;
   function animate(now) {
     if (first === undefined) first = now;
     const t = duration ? Math.min(1, (now - first) / duration) : 1;
+    if (t >= .75 && t < 1 && !reduced && $('zoom-enabled').checked) $('wheel-space').classList.add('zoom');
     rotation = start + (end - start) * (1 - Math.pow(1 - t, 4)); draw();
     if (t < 1) requestAnimationFrame(animate);
-    else { rotation = end % 360; draw(); $('result').textContent = `¡Resultado: ${active.segments[winner].label}!`; spinning = false; spin.disabled = false; select.disabled = false; file.disabled = false; }
+    else { rotation = end % 360; draw(); $('result').textContent = `¡Resultado: ${active.segments[winner].label}!`; spinning = false; spin.disabled = false; $('shuffle').disabled = false; select.disabled = false; file.disabled = false; }
   }
   requestAnimationFrame(animate);
 });
@@ -87,7 +99,7 @@ if (liveId && liveKey && /^[A-Za-z0-9_-]{43}$/.test(liveId) && /^[A-Za-z0-9_-]{4
   document.querySelector('.workspace').classList.add('live-workspace');
   document.querySelector('.notice').replaceChildren();
   const note = document.createElement('span'); note.textContent = 'Pantalla en vivo: la app controla la ruleta y confirma el resultado.'; document.querySelector('.notice').append(note);
-  spin.hidden = true; $('live-legend').hidden = false; let lastShape = '', lastSequence = 0;
+  spin.hidden = true; $('standalone-controls').hidden = true; $('fairness-note').hidden = true; $('live-legend').hidden = false; let lastShape = '', lastSequence = 0;
   async function pollLive() {
     try {
       const data = await readLiveSession(liveId, liveKey), snapshot = data.snapshot;

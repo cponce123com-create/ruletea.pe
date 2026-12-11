@@ -100,4 +100,4 @@ Sitio estático para cargar en el navegador la configuración JSON exportada des
 ## Pantalla web en vivo
 El escenario Android puede publicar una proyección temporal de solo lectura en un servicio Render. La app controla y confirma los giros. La sesión requiere Internet y se pierde al reiniciar el servicio. Instrucciones, privacidad y límites: [live/README.md](live/README.md).
 
-La web ofrece conexión por código temporal de seis dígitos y una ruleta sencilla independiente de seis segundos. Consultar condiciones de privacidad y funcionamiento en [la guía en vivo](live/README.md).
+La web ofrece conexión por código temporal de seis dígitos y una ruleta sencilla independiente de quince segundos. Consultar condiciones de privacidad y funcionamiento en [la guía en vivo](live/README.md).
