@@ -71,7 +71,7 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
         require(winners.size<=WINNER_LIMIT && winners.map { it.round.roundId }.distinct().size==winners.size)
         require(winners.count { it.round.status==RoundStatus.PENDING }<=1)
         require(winners.all { w -> w.round.eventId==eventId && (w.participantId==null || participants.any { it.id==w.participantId }) })
-        val linked=winners.filter { it.kind==DrawKind.MIXED_PRIZE && it.round.status!=RoundStatus.RECOVERED }
+        val linked=winners.filter { it.kind==DrawKind.MIXED_PRIZE }
         require(linked.map { it.linkedRoundId }.distinct().size==linked.size)
         require(winners.filter { it.kind==DrawKind.MIXED_PRIZE }.all { w -> winners.any { parent ->
             parent.round.roundId==w.linkedRoundId && parent.kind==DrawKind.MIXED_PERSON &&
@@ -80,7 +80,11 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
         require(deliveries.all { d -> winners.firstOrNull { it.round.roundId==d.roundId }?.let { w ->
             w.round.status==RoundStatus.REVEALED && w.prizeLabel==d.resultLabel && w.participantId==d.participantId
         } ?: true })
-        require(closedAt==null || (closedAt>=0 && winners.none { it.round.status==RoundStatus.PENDING }))
+        require(winners.filter { it.kind!=DrawKind.PRIZE }.all { w -> participants.getOrNull(checkNotNull(w.ticket)-1)?.id==w.participantId })
+        val awaiting=winners.filter { w -> w.kind==DrawKind.MIXED_PERSON && w.round.status==RoundStatus.REVEALED &&
+            linked.none { it.linkedRoundId==w.round.roundId } }
+        require(awaiting.size<=1 && (awaiting.isEmpty() || drawRules.mode==DrawMode.MIXED))
+        require(closedAt==null || (closedAt>=0 && winners.none { it.round.status==RoundStatus.PENDING } && awaiting.isEmpty()))
     }
     val closed get()=closedAt!=null
     val hasData get()=gifts.isNotEmpty() || participants.isNotEmpty() || deliveries.isNotEmpty() || branding!=EventBranding() || closed || winners.isNotEmpty() || drawRules!=DrawRules()
@@ -88,12 +92,19 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
 
     fun awaitingMixedPrize(): WinnerRound? = winners.lastOrNull { w ->
         w.kind==DrawKind.MIXED_PERSON && w.round.status==RoundStatus.REVEALED &&
-            winners.none { it.kind==DrawKind.MIXED_PRIZE && it.linkedRoundId==w.round.roundId && it.round.status!=RoundStatus.RECOVERED }
+            winners.none { it.kind==DrawKind.MIXED_PRIZE && it.linkedRoundId==w.round.roundId }
     }
 
     /** Repository calls this before motion, in the same transaction as the pending journal. */
     fun startWinner(round: RoundRecord,person: FreeParticipant?,selection: DrawSelection?=null): EventOperations {
         require(canCapture(round.roundId) && round.eventId==eventId && round.status==RoundStatus.PENDING)
+        require(if(selection==null) drawRules.mode==DrawMode.PRIZES else when(selection.kind) {
+            DrawKind.PRIZE -> false
+            DrawKind.PARTICIPANT -> drawRules.mode==DrawMode.PARTICIPANTS && selection.fixedPrize==drawRules.fixedPrize
+            DrawKind.NUMBER -> drawRules.mode==DrawMode.NUMBERS && selection.fixedPrize==drawRules.fixedPrize
+            DrawKind.MIXED_PERSON -> drawRules.mode==DrawMode.MIXED && awaitingMixedPrize()==null && winners.size<=WINNER_LIMIT-2
+            DrawKind.MIXED_PRIZE -> drawRules.mode==DrawMode.MIXED && awaitingMixedPrize()?.round?.roundId==selection.linkedRoundId
+        })
         val existing=person?.let { p -> participants.firstOrNull { it.id==p.id } }
         require(existing==null || existing==person)
         val people=if(person!=null && existing==null) participants+person else participants
@@ -164,10 +175,10 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
                         participants.any { it==command.participant }) OperationResult.Saved(this)
                         else reject(OperationError.DUPLICATE)
                 }
-                if(previous==null && winners.size>=WINNER_LIMIT) return reject(OperationError.LIMIT)
+                if(previous==null && winners.size>=WINNER_LIMIT-(if(awaitingMixedPrize()!=null) 1 else 0)) return reject(OperationError.LIMIT)
                 val existing=participants.firstOrNull { it.id==command.participant.id }
                 if(existing!=null && existing!=command.participant) return reject(OperationError.DUPLICATE)
-                if(existing==null && participants.size>=PARTICIPANT_LIMIT) return reject(OperationError.LIMIT)
+                if(existing==null && participants.size>=(if(drawRules.mode==DrawMode.PRIZES) PARTICIPANT_LIMIT else FREE_WHEEL_LIMIT)) return reject(OperationError.LIMIT)
                 val assigned=WinnerRound(round,command.participant.id)
                 copy(participants=if(existing==null) participants+command.participant else participants,
                     winners=if(previous==null) winners+assigned else winners.map { if(it==previous) assigned else it })
@@ -197,7 +208,7 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
     }
     /** Codes only: participant aliases are not included in the exported report. */
     fun report(title: String): List<List<String>> = buildList {
-        add(listOf("Tipo","Evento","ID","Etiqueta","Cantidad total","Entregadas","Disponibles","ID participante","ID ronda","Fecha UTC ms","Estado"))
+        add(listOf("Tipo","Evento","ID","Etiqueta","Cantidad total","Entregadas","Disponibles","ID participante","ID ronda","Fecha UTC ms","Estado","Modalidad","Número gratuito","Ronda vinculada"))
         add(listOf("EVENTO",title,eventId,"","","","","","",closedAt?.toString() ?: "",if(closed) "CERRADO" else "ABIERTO"))
         gifts.forEach { add(listOf("OBSEQUIO",title,it.id,it.label,it.quantity.toString(),delivered(it.id).toString(),available(it).toString(),"","","","")) }
         participants.forEach { add(listOf("PARTICIPANTE",title,it.id,"","","","","","","","REGISTRADO")) }
@@ -210,8 +221,8 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
                 w.participantId!=null -> "ADJUDICADO"
                 else -> "SIN ASIGNAR"
             }
-            add(listOf("RESULTADO",title,w.linkedRoundId.orEmpty(),w.prizeLabel ?: w.round.label,"","","",w.participantId.orEmpty(),w.round.roundId,w.round.time.toString(),state))
+            add(listOf("RESULTADO",title,"",w.prizeLabel ?: w.round.label,"","","",w.participantId.orEmpty(),w.round.roundId,w.round.time.toString(),state,w.kind.name,w.ticket?.toString().orEmpty(),w.linkedRoundId.orEmpty()))
         }
         deliveries.forEach { add(listOf("ENTREGA",title,it.giftId,it.resultLabel,"","1","",it.participantId,it.roundId,it.time.toString(),"ENTREGADO")) }
-    }
+    }.map { row -> row+List(14-row.size){""} }
 }
