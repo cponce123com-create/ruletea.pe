@@ -38,6 +38,9 @@ class StudioCriticalUiTest {
         compose.onNodeWithTag("studio-search").performScrollTo().performTextInput("Beta")
         compose.onNodeWithTag("studio-list").performScrollToIndex(2)
         compose.onNodeWithTag("slot-row-1").assertExists()
+        compose.onNodeWithText("Casilla 02").assertExists()
+        compose.onNodeWithText("Premio u opción").assertExists()
+        compose.onNodeWithText("Beta").assertExists()
         compose.onNodeWithTag("slot-row-0").assertDoesNotExist()
         compose.onNodeWithTag("studio-launch").assertExists().assertIsEnabled()
     }

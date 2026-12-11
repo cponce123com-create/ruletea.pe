@@ -178,7 +178,7 @@ internal fun EventOperationsScreen(settings: ShowSettings,ops: EventOperations,h
     }
     if(brandDialog) BrandingEditor(ops.branding,{brandDialog=false}){value->brandDialog=false;command(EventCommand.Branding(value))}
     if(closeDialog) AlertDialog(onDismissRequest={closeDialog=false},title={Text("¿Cerrar evento?")},
-        text={Text("Esta acción bloquea nuevas demostraciones, cambios de inventario y entregas. El reporte seguirá disponible. No existe reapertura en esta versión.")},
+        text={Text("Esta acción bloquea nuevos giros, cambios de inventario y entregas. El reporte seguirá disponible. No existe reapertura en esta versión.")},
         confirmButton={TextButton(onClick={closeDialog=false;command(EventCommand.Close(System.currentTimeMillis()))}){Text("Confirmar cierre")}},
         dismissButton={TextButton(onClick={closeDialog=false}){Text("Cancelar")}})
 }

@@ -5,7 +5,10 @@
 [![Coverage gate: 75% line / 60% branch](https://img.shields.io/badge/coverage%20gate-75%25%20lines%20%2F%2060%25%20branches-blue)](https://github.com/cponce123com-create/ruletea.pe/actions/workflows/android.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-Estudio Android local, sin servicios en la nube, para demostraciones de ruleta y sorteos gratuitos. Sin pagos ni apuestas.
+Estudio Android local, sin servicios en la nube, para organizar eventos de premios y sorteos gratuitos. Sin pagos ni apuestas.
+
+## v0.19.1
+Lenguaje orientado a eventos reales, acción Girar ruleta y fichas numeradas con recuadro de premio. Próximos flujos de ganadores y modalidades: [Producto y eventos](docs/PRODUCT-EVENTS.md).
 
 ## v0.19.0
 Interfaz Studio (Inicio, Ruleta, Ajustes, Historial), biblioteca de hasta 20 eventos, 2–60 casillas, imágenes, temas, cámaras y materiales, audio, seis fases, salida Android Presentation, CSV e historial recuperable. PIN administrativo cifrado con Keystore; migración de credenciales anteriores sin pedir un PIN nuevo. El acceso se bloquea si no puede autenticarse el almacenamiento.

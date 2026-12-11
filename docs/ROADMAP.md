@@ -1,4 +1,8 @@
 # Ruletea.pe
+## v0.19.1 — producto orientado a eventos
+- Cambiar lenguaje del escenario, mando y asistente; fichas numeradas y premio legible. [Producto y eventos](PRODUCT-EVENTS.md).
+- Priorizar ganador antes/después del giro, manager y resumen; después participantes y modo mixto gratuitos. Mantener trabajo de escenario, UI, optimización, auditoría y firma. Propuestas todavía no implementadas; CI del parche pendiente.
+
 ## v0.19.0 — mando remoto local
 - Invitación privada, TLS con certificado efímero y huella, aprobación presencial, pausa/silencio/inicio/estado y cierre de sesión. [Control remoto](REMOTE-CONTROL.md).
 - CI nuevo y pruebas físicas entre dispositivos pendientes. Siguiente lote v0.20: espectáculo cinematográfico; después interfaz, optimización, auditoría y firma.
