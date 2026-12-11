@@ -2,3 +2,5 @@
 [hidden]{display:none!important}.live-workspace{grid-template-columns:minmax(0,1fr)}
 
 .live-legend{text-align:left;max-width:490px;margin:12px auto;color:#e9e5f5}.live-legend summary{cursor:pointer;padding:12px;border:1px solid #55536f;border-radius:10px;font-weight:700}.live-legend .legend{max-height:240px;margin-top:8px}
+
+.entry{display:block;width:100%;padding:12px;margin:0 0 10px;border:1px solid #55536f;border-radius:10px;background:#25263e;color:#fff;font:inherit}.entry:focus{outline:2px solid #f2bf70}textarea.entry{resize:vertical}details summary{cursor:pointer;color:#e9c37a;font-weight:700}.file-button:disabled{opacity:.5;cursor:wait}
