@@ -219,6 +219,12 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
                 .put("mode",webMode).put("fixedPrize",webPrize ?: JSONObject.NULL)
             try { transport.publish(frame);webStatus="Conectado" }
             catch(e: CancellationException) { throw e }
+            catch(_: WebSessionExpired) {
+                if(webTransport===transport) {
+                    webTransport=null;webStatus="La sesión terminó o caducó. Inicia otra y comparte el nuevo enlace.";webDialog=true
+                }
+                return@LaunchedEffect
+            }
             catch(_: Exception) { webStatus="Sin conexión; intentando reconectar" }
             delay(500)
         }

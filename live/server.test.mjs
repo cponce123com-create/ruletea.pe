@@ -15,3 +15,21 @@ test('sesión privada publica, protege, invalida y caduca',async()=>{
  clock=1002;assert.equal((await request(path,'GET',session.viewer)).status,404);
  }finally{await new Promise(r=>server.close(r));}
 });
+test('proyección con 50 casillas conserva resultado y cierre sin dar permisos de edición al espectador',async()=>{
+ const server=createApp();await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
+ try {
+  const session=await (await fetch(base+'/api/sessions',{method:'POST'})).json(), path=`${base}/api/sessions/${session.id}`;
+  const headers=key=>({Authorization:`Bearer ${key}`,'Content-Type':'application/json'});
+  const frame={title:'Evento de prueba',segments:Array.from({length:50},(_,i)=>({label:`Premio ${i+1}`,color:4294901760})),angle:25,running:true,selected:null,confirming:true,sequence:1,mode:'PARTICIPANTES',fixedPrize:'Canasta'};
+  assert.equal((await fetch(path,{method:'PUT',headers:headers(session.host),body:JSON.stringify(frame)})).status,200);
+  assert.equal((await (await fetch(path,{headers:headers(session.viewer)})).json()).snapshot.selected,null);
+  assert.equal((await fetch(path,{method:'PUT',headers:headers(session.viewer),body:JSON.stringify({...frame,sequence:2})})).status,404);
+  const confirmed={...frame,sequence:2,running:false,confirming:false,selected:9};
+  assert.equal((await fetch(path,{method:'PUT',headers:headers(session.host),body:JSON.stringify(confirmed)})).status,200);
+  const visible=(await (await fetch(path,{headers:headers(session.viewer)})).json()).snapshot;
+  assert.equal(visible.segments.length,50);assert.equal(visible.segments[visible.selected].label,'Premio 10');assert.equal(visible.fixedPrize,'Canasta');
+  assert.equal((await fetch(path,{method:'DELETE',headers:headers(session.viewer)})).status,404);
+  assert.equal((await fetch(path,{method:'DELETE',headers:headers(session.host)})).status,200);
+  assert.equal((await fetch(path,{headers:headers(session.viewer)})).status,404);
+ } finally {await new Promise(r=>server.close(r));}
+});
