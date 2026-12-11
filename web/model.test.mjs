@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments, wheelTravel} from './model.mjs';
+import {parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments, wheelTravel, pointerContactDepth} from './model.mjs';
 const event = {title:'Fiesta',seconds:10,segments:[{label:'Premio A',color:4294901760},{label:'Premio B',color:4278190335}]};
 const file = JSON.stringify({format:'ruletea-events',version:1,events:[event]});
 test('lee la configuración Android y transforma colores',()=>{const [e]=parseConfiguration(file); assert.equal(e.segments[0].color,'#ff0000'); assert.equal(e.segments[1].label,'Premio B');});
@@ -15,3 +15,5 @@ test('mezcla con Fisher-Yates preservando cada casilla sin alterar el original',
 test('frenado continuo durante los últimos diez segundos y fuerza conserva ganador',()=>{let previous=0;for(let i=0;i<=1000;i++){const n=wheelTravel(i/1000);assert.ok(n>=previous-1e-12 && n<=1+1e-12);previous=n;}assert.equal(wheelTravel(1),1);assert.ok(Math.abs(wheelTravel(.6)-.75)<1e-10);for(let turns=3;turns<=7;turns++){const a=targetRotation(0,54,17,turns);const p=(a+17.5*360/54)%360;assert.ok(p<1e-8 || 360-p<1e-8);} });
 
 test('parada cerca de bordes permanece en la casilla seleccionada',()=>{for(let count=2;count<=60;count++)for(let selected=0;selected<count;selected++)for(const fraction of [.1,.5,.9]){const a=targetRotation(0,count,selected,4,fraction);const p=((a+(selected+fraction)*360/count)%360+360)%360;assert.ok(p<1e-8 || 360-p<1e-8);}assert.throws(()=>targetRotation(0,3,1,4,.99));});
+
+test('el extremo del puntero coincide con la longitud del tope en tamaños y zoom diferentes',()=>{for(const width of [200,320,490])for(const scale of [1,1.65]){const depth=pointerContactDepth(width,8,scale),outer=scale*(8+(width-16)*8/900),inner=scale*(8+(width-16)*39/900);assert.ok(depth>outer && depth<inner);}assert.throws(()=>pointerContactDepth(10,8,1));});
