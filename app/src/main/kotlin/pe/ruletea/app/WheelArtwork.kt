@@ -26,12 +26,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.*
+import pe.ruletea.engine.CinematicCue
 
 /** Cache key contains only texture inputs; wheel position is read by the draw phase. */
 @Composable
 internal fun WheelArtwork(
     settings: ShowSettings, angle: ()->Float, moving: ()->Boolean, modifier: Modifier,
-    selected: ()->Int?={null}, onReady: (Boolean)->Unit={}
+    selected: ()->Int?={null}, onReady: (Boolean)->Unit={},cue: ()->CinematicCue={CinematicCue()}
 ) {
     val context=LocalContext.current.applicationContext
     var dimensions by remember { mutableStateOf(IntSize.Zero) }
@@ -61,7 +62,7 @@ internal fun WheelArtwork(
             Box(Modifier.fillMaxSize().drawWithCache {
                 val actualDiameter=(min(size.width,size.height)*0.80f).coerceAtLeast(1f)
                 val renderer=WheelRenderer(settings,bitmap,size.width/2,size.height/2,actualDiameter/2f)
-                onDrawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas,angle(),selected(),moving()) } }
+                onDrawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas,angle(),selected(),moving(),cue()) } }
             })
         }
     }

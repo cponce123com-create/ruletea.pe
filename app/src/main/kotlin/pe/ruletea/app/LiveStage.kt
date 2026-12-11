@@ -159,7 +159,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
         val controller=external ?: return@LaunchedEffect
         snapshotFlow {
             ExternalFrame(angle,if(storageError!=null) "REGISTRO NO CONFIRMADO" else if(confirming) "CONFIRMANDO REGISTRO" else if(!running && selectedIndex==null) "ESCENARIO LISTO" else phase.caption(),countdown,selectedIndex,phase==ShowPhase.LAUNCH || phase==ShowPhase.CRUISE || phase==ShowPhase.BRAKE,if(running || selectedIndex!=null) phase.ordinal else -1,
-                displayPlan?.kind?.stageLabel() ?: "RULETA",displayPlan?.fixedPrize)
+                displayPlan?.kind?.stageLabel() ?: "RULETA",displayPlan?.fixedPrize,
+                CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA))
         }.collect { controller.update(it) }
     }
     LaunchedEffect(round) {
@@ -367,10 +368,9 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
             val wheel: @Composable (Modifier)->Unit = { modifier ->
                 Box(modifier,contentAlignment=Alignment.Center) {
                     key(displayPlan) {
-                        WheelArtwork(stageSettings,{angle},{spinning},Modifier.fillMaxSize().graphicsLayer {
-                            val cue=CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA)
-                            scaleX=cue.zoom;scaleY=cue.zoom
-                        },{selectedIndex},onReady={wheelReady=it})
+                        WheelArtwork(stageSettings,{angle},{spinning},Modifier.fillMaxSize(),{selectedIndex},onReady={wheelReady=it},cue={
+                            CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA)
+                        })
                     }
                 }
             }

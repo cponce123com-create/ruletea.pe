@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.graphics.SweepGradient
+import pe.ruletea.engine.CinematicCue
 import pe.ruletea.engine.WheelProjection
 import kotlin.math.*
 
@@ -41,6 +43,8 @@ internal class WheelRenderer(
     private val mountShader=LinearGradient(0f,-1.165f,0f,-1.055f,
         intArrayOf(settings.finish.sideLight.toInt(),settings.finish.sideDark.toInt()),null,Shader.TileMode.CLAMP)
     private val glass=LinearGradient(-0.7f,-0.97f,0.7f,0.97f,intArrayOf(0x12FFFFFF,0x00FFFFFF,0x12000000),null,Shader.TileMode.CLAMP)
+    private val rimReflection=SweepGradient(0f,0f,intArrayOf(0x00FFFFFF,0x00FFFFFF,0xB8FFFFFF.toInt(),0x00FFFFFF,0x00FFFFFF),floatArrayOf(0f,.32f,.42f,.52f,1f))
+    private val rimTrack=RectF(-.938f,-.938f,.938f,.938f)
     private val sides: List<Side>
 
     init {
@@ -76,12 +80,13 @@ internal class WheelRenderer(
         }
     }
 
-    fun draw(canvas: Canvas, angle: Float, selected: Int?, moving: Boolean) {
+    fun draw(canvas: Canvas, angle: Float, selected: Int?, moving: Boolean,cue: CinematicCue=CinematicCue()) {
         val step=360f/settings.wheel.segments.size
         val rotation=angle%360f
         canvas.save()
         canvas.translate(centerX,centerY)
-        canvas.scale(radius,radius)
+        val zoom=if(settings.effects && !settings.reducedMotion && settings.graphics!=GraphicsProfile.ECO) cue.zoom.coerceIn(1f,1.08f) else 1f
+        canvas.scale(radius*zoom,radius*zoom)
         paint.style=Paint.Style.FILL
         paint.shader=null
         paint.color=Color.WHITE
@@ -104,6 +109,15 @@ internal class WheelRenderer(
             paint.shader=glass
             canvas.drawCircle(0f,0f,0.965f,paint)
             paint.shader=null
+        }
+        if(settings.effects && !settings.reducedMotion && settings.graphics!=GraphicsProfile.ECO && cue.light>0f) {
+            canvas.save()
+            canvas.rotate(cue.sweep*270f-100f)
+            paint.color=Color.WHITE;paint.shader=rimReflection;paint.alpha=(cue.light*205f).toInt().coerceIn(0,255)
+            paint.style=Paint.Style.STROKE;paint.strokeWidth=.036f
+            canvas.drawOval(rimTrack,paint)
+            paint.shader=null;paint.alpha=255;paint.style=Paint.Style.FILL
+            canvas.restore()
         }
         selected?.takeIf { it in settings.wheel.segments.indices }?.let { index ->
             paint.color=Color.WHITE

@@ -17,11 +17,12 @@ import android.view.View
 import android.view.WindowManager
 import kotlin.math.min
 import pe.ruletea.engine.StageLayout
+import pe.ruletea.engine.CinematicCue
 import pe.ruletea.engine.EventBranding
 import kotlinx.coroutines.*
 
 /** Read-only snapshot. The presentation cannot start or select a round. */
-internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false,val phaseIndex: Int=-1,val modeLabel: String="RULETA DE PREMIOS",val fixedPrize: String?=null)
+internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false,val phaseIndex: Int=-1,val modeLabel: String="RULETA DE PREMIOS",val fixedPrize: String?=null,val cue: CinematicCue=CinematicCue())
 
 internal class ExternalStageController(
     private val context: Context,
@@ -188,9 +189,9 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        backdrop?.draw(canvas) ?: canvas.drawColor(settings.theme.dark.toInt())
+        backdrop?.draw(canvas,frame.cue) ?: canvas.drawColor(settings.theme.dark.toInt())
         val accent=settings.theme.accent.toInt()
-        renderer?.draw(canvas,frame.angle,frame.selected,frame.moving)
+        renderer?.draw(canvas,frame.angle,frame.selected,frame.moving,frame.cue)
         paint.shader=null;paint.style=Paint.Style.FILL;paint.color=0xD90C1119.toInt()
         canvas.drawRoundRect(panelRect,panelHeight*.045f,panelHeight*.045f,paint)
         paint.style=Paint.Style.STROKE;paint.strokeWidth=(panelHeight*.003f).coerceAtLeast(1f)

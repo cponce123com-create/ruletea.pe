@@ -1,7 +1,7 @@
 package pe.ruletea.engine
 
 /** Presentation only: no randomness, winner selection or persistence. */
-data class CinematicCue(val zoom: Float=1f,val light: Float=0f,val sweep: Float=0f,val reveal: Float=1f)
+data class CinematicCue(val zoom: Float=1f,val light: Float=0f,val sweep: Float=0f,val reveal: Float=1f,val celebration: Float=-1f)
 
 object CinematicMotion {
     private fun smooth(p: Float): Float { val x=p.coerceIn(0f,1f);return x*x*(3f-2f*x) }
@@ -46,6 +46,6 @@ object CinematicMotion {
         val index=phase.ordinal.coerceAtMost(ShowPhase.CELEBRATION.ordinal)
         val sweep=if(phase==ShowPhase.COMPLETE) 1f else (index+p)/6f
         return CinematicCue(if(cinematicCamera) zoom else 1f,light,sweep,
-            if(phase==ShowPhase.REVEAL) p else 1f)
+            if(phase==ShowPhase.REVEAL) p else 1f,if(phase==ShowPhase.CELEBRATION) progress.coerceIn(0f,1f) else -1f)
     }
 }
