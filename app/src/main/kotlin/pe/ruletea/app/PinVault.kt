@@ -17,7 +17,8 @@ internal data class PinCredential(val salt: ByteArray,val hash: ByteArray,val at
 }
 
 internal class PinVault(private val alias: String) {
-    private val aad="pe.ruletea.pin.v1".toByteArray(Charsets.UTF_8)
+    private fun aad(version: Int)="pe.ruletea.pin.v"+version
+    private fun aadBytes(version: Int)=aad(version).toByteArray(Charsets.UTF_8)
     fun hasKey(): Boolean=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(alias)
 
     private fun key(create: Boolean): SecretKey {
@@ -36,34 +37,39 @@ internal class PinVault(private val alias: String) {
     }
 
     fun seal(value: PinCredential, allowKeyCreation: Boolean): String {
-        val clear=ByteBuffer.allocate(60).put(value.salt).put(value.hash).putInt(value.attempts.failures)
-            .putLong(value.attempts.blockedUntil).array()
+        val clear=ByteBuffer.allocate(68).put(value.salt).put(value.hash).putInt(value.attempts.failures)
+            .putLong(value.attempts.blockedUntil).putInt(value.attempts.level).putInt(value.attempts.boot).array()
         try {
             val cipher=Cipher.getInstance("AES/GCM/NoPadding")
             // Provider creates a new random IV on every write.
             cipher.init(Cipher.ENCRYPT_MODE,key(allowKeyCreation))
-            cipher.updateAAD(aad)
+            cipher.updateAAD(aadBytes(2))
             val encrypted=cipher.doFinal(clear)
-            require(cipher.iv.size==12 && encrypted.size==76)
-            return Base64.encodeToString(byteArrayOf(1)+cipher.iv+encrypted,Base64.NO_WRAP)
+            require(cipher.iv.size==12 && encrypted.size==84)
+            return Base64.encodeToString(byteArrayOf(2)+cipher.iv+encrypted,Base64.NO_WRAP)
         } finally { clear.fill(0) }
     }
 
-    fun open(encoded: String): PinCredential {
+    fun open(encoded: String,boot: Int,now: Long): PinCredential {
         require(encoded.length<=256)
         val bytes=Base64.decode(encoded,Base64.NO_WRAP)
-        require(bytes.size==89 && bytes[0]==1.toByte())
+        require(bytes.isNotEmpty())
+        val version=bytes[0].toInt()
+        require((version==1 && bytes.size==89) || (version==2 && bytes.size==97))
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         // A missing/invalid key for an existing ciphertext must not create new credentials.
         cipher.init(Cipher.DECRYPT_MODE,key(false),GCMParameterSpec(128,bytes.copyOfRange(1,13)))
-        cipher.updateAAD(aad)
+        cipher.updateAAD(aadBytes(version))
         val clear=cipher.doFinal(bytes,13,bytes.size-13)
         try {
-            require(clear.size==60)
+            require(clear.size==if(version==1) 60 else 68)
             val buffer=ByteBuffer.wrap(clear)
             val salt=ByteArray(16).also { buffer.get(it) }
             val hash=ByteArray(32).also { buffer.get(it) }
-            return PinCredential(salt,hash,PinAttemptState(buffer.int,buffer.long))
+            val failures=buffer.int;val deadline=buffer.long
+            val attempts=if(version==1) PinAttemptState.fromLegacy(failures,deadline,boot,now)
+                else PinAttemptState(failures,deadline,buffer.int,buffer.int).forBoot(boot,now)
+            return PinCredential(salt,hash,attempts)
         } finally { clear.fill(0) }
     }
 }

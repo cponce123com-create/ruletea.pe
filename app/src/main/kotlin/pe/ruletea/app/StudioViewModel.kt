@@ -2,6 +2,9 @@ package pe.ruletea.app
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import pe.ruletea.engine.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -45,6 +48,25 @@ internal class StudioViewModel(
     private val mutable=MutableStateFlow(StudioState())
     val state=mutable.asStateFlow()
     val pins get()=repository.pins
+    // In-memory only: survive Activity recreation, never process death or normal background lock.
+    var adminUnlocked by mutableStateOf(false)
+    val pickerGate=PickerReturnGate()
+    var stageOpen by mutableStateOf(false)
+        private set
+    val stageSession=StageRoundSession(viewModelScope,::beginRoundFor,::finishRound)
+
+    fun openStage(): Boolean {
+        val current=mutable.value
+        val settings=current.library?.active ?: return false
+        val plan=current.operations?.drawPlan(settings.wheel) ?: return false
+        if(!adminUnlocked || stageOpen || current.journalStatus.isNotEmpty()) return false
+        stageSession.open(plan);stageOpen=true
+        return true
+    }
+    fun closeStage() {
+        if(stageSession.runningState.value) return
+        adminUnlocked=false;stageOpen=false;recoverJournal()
+    }
     private var imageTarget: ImageTarget?=null
     private val draftMutex=Mutex()
     private var draftRevision=0L
@@ -171,7 +193,7 @@ internal class StudioViewModel(
         }
         viewModelScope.launch {
             val ok=repository.export(uri,data)
-            mutable.update { it.copy(exportStatus=if(ok) "Historial exportado" else "No se pudo exportar") }
+            mutable.update { it.copy(exportStatus=if(ok) "Historial exportado" else "No se pudo exportar. Elige un documento nuevo y comprueba el espacio disponible.") }
         }
     }
 
@@ -218,7 +240,7 @@ internal class StudioViewModel(
                 ) }
             } else {
                 val ok=repository.exportConfiguration(uri,library)
-                mutable.update { it.copy(backupBusy=false,backupStatus=if(ok) "Respaldo de configuración exportado" else "No se pudo exportar el respaldo") }
+                mutable.update { it.copy(backupBusy=false,backupStatus=if(ok) "Respaldo de configuración exportado" else "No se pudo exportar el respaldo. Elige un archivo nuevo y comprueba el espacio disponible.") }
             }
         }
     }
@@ -356,7 +378,7 @@ internal class StudioViewModel(
                     }
                 } else {
                     val ok=draftMutex.withLock { repository.exportSecureEvent(uri,target.library,target.password) }
-                    mutable.update { it.copy(backupBusy=false,backupStatus=if(ok) "Respaldo cifrado exportado" else "No se pudo exportar. Comprueba las fotos y el espacio disponible.") }
+                    mutable.update { it.copy(backupBusy=false,backupStatus=if(ok) "Respaldo cifrado exportado" else "No se pudo exportar. Elige un archivo nuevo y comprueba las fotos y el espacio disponible.") }
                 }
             } finally { if(!retained) target.password.fill(0.toChar()) }
         }

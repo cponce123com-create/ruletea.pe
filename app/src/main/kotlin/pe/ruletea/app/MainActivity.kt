@@ -1,6 +1,8 @@
 package pe.ruletea.app
 
 import android.os.Bundle
+import android.os.SystemClock
+import android.app.KeyguardManager
 import pe.ruletea.engine.EventBranding
 import android.content.pm.ActivityInfo
 import android.view.WindowManager
@@ -16,6 +18,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Alignment
@@ -25,16 +28,37 @@ import androidx.compose.ui.unit.dp
 /** Android host: authentication session, activity-result launchers and window policy. */
 class MainActivity : ComponentActivity() {
     private val studio: StudioViewModel by viewModels()
-    private var unlocked by mutableStateOf(false)
+    private var unlocked: Boolean
+        get()=studio.adminUnlocked
+        set(value) { studio.adminUnlocked=value }
+    private fun deviceUnlocked(): Boolean = !(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
+    private fun pickerResult(kind: String) {
+        if(studio.pickerGate.complete(kind,SystemClock.elapsedRealtime(),lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),deviceUnlocked())) unlocked=true
+    }
+    private fun launchPicker(kind: String,launch: ()->Unit,failed: ()->Unit) {
+        if(!studio.pickerGate.begin(kind,SystemClock.elapsedRealtime(),unlocked)) { failed();return }
+        // Revoke access before dispatch, including a picker that uses a floating window.
+        unlocked=false
+        try { launch() } catch(_: Exception) {
+            pickerResult(kind)
+            failed()
+        }
+    }
     private var stageForeground by mutableStateOf(false)
 
-    override fun onResume() { super.onResume();stageForeground=true }
+    override fun onResume() {
+        super.onResume();stageForeground=true
+        // ActivityResultRegistry delivers matching results on STARTED. An ordinary return without a result cannot unlock.
+        studio.pickerGate.cancel()
+        if(!deviceUnlocked()) unlocked=false
+    }
     override fun onPause() { stageForeground=false;super.onPause() }
 
     override fun onStop() {
         super.onStop()
         if(!isChangingConfigurations) {
             unlocked=false
+            if(!deviceUnlocked()) studio.pickerGate.cancel()
             studio.consumeOpenRequest()
             studio.cancelRestoreReview()
         }
@@ -62,25 +86,25 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars=false
         }
         // A new Activity must never resume a previously interrupted stage without recovery.
-        if(savedInstanceState!=null && studio.state.value.library!=null) studio.recoverJournal()
+        if(savedInstanceState!=null && studio.state.value.library!=null && !studio.stageOpen) studio.recoverJournal()
         setContent {
             val state by studio.state.collectAsState()
-            var stage by remember { mutableStateOf(false) }
-            var managing by remember { mutableStateOf(false) }
-            var managerTab by remember { mutableStateOf(OpsTab.GIFTS) }
-            var remoteMode by remember { mutableStateOf(false) }
+            val stage=studio.stageOpen
+            var managing by rememberSaveable { mutableStateOf(false) }
+            var managerTab by rememberSaveable { mutableStateOf(OpsTab.GIFTS) }
+            var remoteMode by rememberSaveable { mutableStateOf(false) }
             val library=state.library
-            val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveExport(it) }
-            val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveImage(it) }
-            val backupWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { studio.receiveBackup(it) }
-            val backupReader=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveBackup(it) }
-            val secureWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { studio.receiveSecureBackup(it) }
-            val secureReader=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveSecureBackup(it) }
-            val eventPhoto=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { studio.receiveEventPhoto(it) }
-            val eventReport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveEventReport(it) }
+            val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { pickerResult("history-export");studio.receiveExport(it) }
+            val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pickerResult("wheel-image");studio.receiveImage(it) }
+            val backupWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { pickerResult("config-write");studio.receiveBackup(it) }
+            val backupReader=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pickerResult("config-read");studio.receiveBackup(it) }
+            val secureWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { pickerResult("secure-write");studio.receiveSecureBackup(it) }
+            val secureReader=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pickerResult("secure-read");studio.receiveSecureBackup(it) }
+            val eventPhoto=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pickerResult("event-image");studio.receiveEventPhoto(it) }
+            val eventReport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { pickerResult("event-report");studio.receiveEventReport(it) }
             LaunchedEffect(state.openRequested) {
                 if(state.openRequested) {
-                    if(unlocked && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) stage=true
+                    if(unlocked && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) studio.openStage()
                     studio.consumeOpenRequest()
                 }
             }
@@ -99,14 +123,13 @@ class MainActivity : ComponentActivity() {
                 val theme=settings.theme
                 MaterialTheme(colorScheme=if(stage) darkColorScheme(primary=Color(theme.accent),background=Color(theme.dark),surface=Color(theme.light),onPrimary=Color(0xFF30200C)) else StudioColors,typography=if(stage) Typography() else StudioTokens.typography,shapes=if(stage) Shapes() else StudioTokens.shapes) {
                     BackHandler(stage) { }
-                    if(stage) LiveStage(settings,{stageForeground},studio::beginRound,studio::finishRound,{
-                        unlocked=false;stage=false;studio.recoverJournal()
-                    },state.operations?.branding ?: EventBranding(),allowRemote=unlocked && stageForeground,
-                        people=state.operations?.participants.orEmpty(),beginFor=studio::beginRoundFor,
+                    if(stage) LiveStage(settings,{stageForeground},studio.stageSession,studio::closeStage,
+                        state.operations?.branding ?: EventBranding(),allowRemote=unlocked && stageForeground,
+                        people=state.operations?.participants.orEmpty(),
                         assignWinner={studio.eventCommand(it)},operations=state.operations,
                         operationsBusy=state.operationsBusy,operationsStatus=state.operationsStatus)
                     else if(state.imageBusy || state.backupBusy) Surface(Modifier.fillMaxSize()) {
-                        Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
+                        Column(Modifier.fillMaxSize().safeDrawingPadding(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
                             CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text("Procesando almacenamiento")
                         }
                     }
@@ -117,40 +140,35 @@ class MainActivity : ComponentActivity() {
                     else if(remoteMode) RemoteClientScreen(stageForeground) { remoteMode=false }
                     else if(managing && state.operations!=null) EventOperationsScreen(settings,checkNotNull(state.operations),state.history,state.operationsBusy,state.operationsStatus,studio::eventCommand,{ giftId ->
                         if(studio.prepareEventPhoto(giftId)) {
-                            unlocked=false
-                            try { eventPhoto.launch("image/*") } catch(_: Exception) { studio.receiveEventPhoto(null) }
+                            launchPicker("event-image",{eventPhoto.launch(arrayOf("image/*"))},{studio.receiveEventPhoto(null)})
                         }
                     },{
                         if(studio.prepareEventReport()) {
-                            unlocked=false
-                            try { eventReport.launch("ruletea-reporte-evento.csv") } catch(_: Exception) { studio.receiveEventReport(null) }
+                            launchPicker("event-report",{eventReport.launch("ruletea-reporte-evento.csv")},{studio.receiveEventReport(null)})
                         }
                     },{managing=false},initialTab=managerTab)
-                    else AdminScreen(library,state.history,studio.pins,{studio.save(it)}, {studio.save(it,openAfter=true)}, {unlocked=false}, {data ->
+                    else AdminScreen(library,state.history,studio.pins,{studio.save(it)}, {studio.save(it,openAfter=true)}, {unlocked=false;studio.pickerGate.cancel()}, {data ->
                         studio.prepareExport(data)
-                        try { exporter.launch("ruletea-historial.csv") } catch(_: Exception) { studio.receiveExport(null) }
+                        launchPicker("history-export",{exporter.launch("ruletea-historial.csv")},{studio.receiveExport(null)})
                     },state.exportStatus,{ index ->
                         if(studio.prepareImage(index)) {
-                            unlocked=false
-                            try { imagePicker.launch("image/*") } catch(_: Exception) { studio.cancelImage("No hay selector de imágenes disponible") }
+                            launchPicker("wheel-image",{imagePicker.launch(arrayOf("image/*"))},{studio.cancelImage("No hay selector de imágenes disponible")})
                         }
                     },state.imageStatus,studio::cleanupImages,state.journalStatus,state.page,studio::navigate,state.saveBusy,state.saveStatus,
                         state.draft,state.draftStatus,studio::updateDraft,state.backupStatus,{restore ->
                             if(studio.prepareBackup(restore)) {
-                                unlocked=false
-                                try {
-                                    if(restore) backupReader.launch("application/json")
+                                launchPicker(if(restore) "config-read" else "config-write",{
+                                    if(restore) backupReader.launch(arrayOf("application/json"))
                                     else backupWriter.launch("ruletea-eventos.json")
-                                } catch(_: Exception) { studio.cancelBackup() }
+                                },{studio.cancelBackup()})
                             }
                         },manage={managerTab=OpsTab.GIFTS;managing=true},eventClosed=state.operations?.closed==true,operationsExist=state.operations?.hasData==true,
                         secureBackup={restore,password ->
                             if(studio.prepareSecureBackup(restore,password)) {
-                                unlocked=false
-                                try {
-                                    if(restore) secureReader.launch("*/*")
+                                launchPicker(if(restore) "secure-read" else "secure-write",{
+                                    if(restore) secureReader.launch(arrayOf("*/*"))
                                     else secureWriter.launch("ruletea-evento.rtb")
-                                } catch(_: Exception) { studio.receiveSecureBackup(null) }
+                                },{studio.receiveSecureBackup(null)})
                             }
                         },remoteClient={remoteMode=true},operations=state.operations,openManager={tab -> managerTab=tab;managing=true})
                 }

@@ -24,7 +24,7 @@ Android exige certificado compatible y versionCode no decreciente para actualiza
 ## Verificación técnica
 `./gradlew :core:engine:test :app:lintDebug :app:lintRelease :app:assembleDebug :app:assembleRelease :app:connectedDebugAndroidTest`
 `python3 -m unittest discover -s ci -p 'test_*.py'`
-La instrumentación API 35 ejecuta una prueba de instalación/arranque de release con una clave efímera en un emulador desechable; esa firma no es distribuible y esa prueba no valida todo el escenario. La firma del propietario requiere configuración y ejecución posterior; no se afirma que exista un APK de producción firmado.
+La instrumentación API 36 ejecuta una prueba de instalación/arranque de release con una clave efímera en un emulador desechable; esa firma no es distribuible y esa prueba no valida todo el escenario. La firma del propietario requiere configuración y ejecución posterior; no se afirma que exista un APK de producción firmado.
 
 ## Referencias
 - https://developer.android.com/tools/apksigner

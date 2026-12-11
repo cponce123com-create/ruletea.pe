@@ -40,7 +40,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
-import java.util.UUID
 import kotlin.math.*
 
 private fun DrawKind.stageLabel(): String=when(this) {
@@ -62,32 +61,26 @@ private fun ShowPhase.caption(): String=when(this) {
 }
 
 @Composable
-internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: suspend (ResultEntry)->Boolean, finish: suspend (String)->Boolean, exit: ()->Unit, branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding(),allowRemote: Boolean=false,people: List<FreeParticipant> = emptyList(),
-    beginFor: (suspend (ResultEntry,FreeParticipant?)->Boolean)?=null,assignWinner: ((EventCommand.AssignWinner)->Unit)?=null,operations: EventOperations?=null,operationsBusy: Boolean=false,operationsStatus: String="") {
+internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session: StageRoundSession, exit: ()->Unit, branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding(),allowRemote: Boolean=false,people: List<FreeParticipant> = emptyList(),
+    assignWinner: ((EventCommand.AssignWinner)->Unit)?=null,operations: EventOperations?=null,operationsBusy: Boolean=false,operationsStatus: String="") {
     val nextPlan=remember(operations,settings.wheel) {
         (operations ?: EventOperations(settings.id)).drawPlan(settings.wheel)
     }
     val latestPlan by rememberUpdatedState(nextPlan)
-    var displayPlan by remember(settings.id) { mutableStateOf(nextPlan) }
+    val displayPlan by session.planState
     val stageSettings=settings.copy(wheel=displayPlan?.wheel ?: settings.wheel)
     val config=stageSettings.wheel
     val theme=settings.theme
     val context=LocalContext.current
-    val latestBegin by rememberUpdatedState(begin)
-    val latestBeginFor by rememberUpdatedState(beginFor)
     val latestOperations by rememberUpdatedState(operations)
     val latestOperationsBusy by rememberUpdatedState(operationsBusy)
     var nextPerson by remember { mutableStateOf<FreeParticipant?>(null) }
-    var roundPerson by remember { mutableStateOf<FreeParticipant?>(null) }
-    var currentRoundId by remember { mutableStateOf<String?>(null) }
+    val currentRoundId by session.idState
     var choosePerson by remember { mutableStateOf(false) }
     var chooseWinner by remember { mutableStateOf(false) }
-    val latestFinish by rememberUpdatedState(finish)
     val latestForeground by rememberUpdatedState(foreground)
-    val prepare=remember { PrepareRound() }
     val controls=remember(settings.id) { RemoteSessionGate { SystemClock.elapsedRealtime() } }
     DisposableEffect(controls) { onDispose { controls.hostReset() } }
-    val timeline=remember(config.durationSeconds) { PresentationTimeline(ShowTiming.of(config.durationSeconds)) }
     var audio by remember { mutableStateOf<StageAudio?>(null) }
     LaunchedEffect(settings.sound,settings.mix.music,context) {
         if(!settings.sound && !settings.mix.music) return@LaunchedEffect
@@ -102,15 +95,14 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
         }
     }
     var wheelReady by remember { mutableStateOf(false) }
-    var confirming by remember { mutableStateOf(false) }
-    var angle by remember { mutableFloatStateOf(0f) }
-    var phaseProgress by remember { mutableFloatStateOf(0f) }
-    var running by remember { mutableStateOf(false) }
-    var round by remember { mutableIntStateOf(0) }
-    var countdown by remember { mutableIntStateOf(0) }
-    var phase by remember { mutableStateOf(ShowPhase.COMPLETE) }
-    var selectedIndex by remember { mutableStateOf<Int?>(null) }
-    var storageError by remember { mutableStateOf<String?>(null) }
+    val confirming by session.confirmingState
+    val angle by session.angleState
+    val phaseProgress by session.progressState
+    val running by session.runningState
+    val countdown by session.countdownState
+    val phase by session.phaseState
+    val selectedIndex by session.selectedState
+    val storageError by session.errorState
     val inForeground=foreground()
     var remoteMuted by remember { mutableStateOf(false) }
     var remotePaused by remember { mutableStateOf(false) }
@@ -163,93 +155,31 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                 CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,settings.cameraView==CameraView.CINEMA))
         }.collect { controller.update(it) }
     }
-    LaunchedEffect(round) {
-        if(round==0) return@LaunchedEffect
-        try {
-            val plan=displayPlan
-            if(plan==null || plan!=latestPlan) {
-                storageError="La configuración cambió. Vuelve al administrador."
-                return@LaunchedEffect
-            }
-            val id=UUID.randomUUID().toString()
-            currentRoundId=id
-            val prepared=prepare.execute(plan.wheel,settings.id,id,System.currentTimeMillis())
-            val selected=prepared.selectedIndex
-            // The rendered name is never written into the unencrypted journal.
-            val record=prepared.record.copy(label=plan.options[selected].recordLabel)
-            storageError=null
-            selectedIndex=null
-            countdown=0
-            phase=ShowPhase.INTRO
-            val saved=latestBeginFor?.invoke(record,if(plan.automatic) null else roundPerson)
-                ?: if(plan.automatic) false else latestBegin(record)
-            if(!saved) {
-                storageError="No se pudo guardar la ronda. Vuelve al administrador."
-                phase=ShowPhase.COMPLETE
-                running=false
-                return@LaunchedEffect
-            }
-            phaseProgress=0f
-            if(focused && latestForeground() && !remoteMuted) narrator?.announce(ShowPhase.INTRO,settings.mix.narrationVolume)
-            val initial=angle
-            val target=WheelEngine.targetAngle(initial,config.segments.size,selected)
-            var start=SystemClock.elapsedRealtime()
-            var revealed=false
-            var lastStep=-1
-            var lastSound=0L
-            while(true) {
-                withFrameNanos { }
-                val now=SystemClock.elapsedRealtime()
-                val frame=timeline.frame(now-start)
-                val inSpin=frame.phase==ShowPhase.LAUNCH || frame.phase==ShowPhase.CRUISE || frame.phase==ShowPhase.BRAKE
-                if(revealed || frame.phase.ordinal<ShowPhase.REVEAL.ordinal) {
-                    phase=frame.phase
-                    countdown=frame.introSecondsLeft
-                    phaseProgress=frame.phaseProgress
-                }
-                if(inSpin && !settings.reducedMotion) {
-                    val timing=timeline.timing
-                    val fraction=CinematicMotion.distance(frame.spinProgress,timing.launch.toFloat()/timing.spin,timing.cruise.toFloat()/timing.spin)
-                    angle=initial+(target-initial)*fraction
-                    val tick=floor(angle/(360f/config.segments.size)).toInt()
-                    if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground() && focused && settings.sound && !remoteMuted) {
-                        audio?.tick(settings.volume/100f,CinematicMotion.tickPitch(frame.phase,frame.phaseProgress))
-                        lastSound=now
-                    }
-                    lastStep=tick
-                }
-                if(frame.phase.ordinal>=ShowPhase.REVEAL.ordinal && !revealed) {
-                    confirming=true
-                    val persisted=latestFinish(id)
-                    confirming=false
-                    if(!persisted) {
-                        storageError="No se pudo confirmar el cierre de la ronda. Vuelve al administrador."
-                        angle=initial%360f
-                        phase=ShowPhase.COMPLETE
-                        countdown=0
-                        running=false
-                        return@LaunchedEffect
-                    }
-                    angle=target%360f
-                    selectedIndex=selected
-                    revealed=true
-                    // A slow durable write must not consume the visual result interval.
-                    start=SystemClock.elapsedRealtime()-timeline.timing.intro-timeline.timing.spin
-                    phase=ShowPhase.REVEAL
-                    countdown=0
-                    phaseProgress=0f
-                    if(latestForeground() && focused && !remoteMuted) {
-                        if(settings.sound) audio?.reveal(settings.volume/100f)
-                        narrator?.announce(ShowPhase.REVEAL,settings.mix.narrationVolume)
-                    }
-                    continue
-                }
-                if(frame.phase==ShowPhase.COMPLETE) break
-            }
-        } finally {
+    LaunchedEffect(running,session) {
+        if(!running) {
             controls.hostRoundFinished()
-            running=false
+            return@LaunchedEffect
         }
+        var lastStep=-1
+        var lastSound=0L
+        while(running) {
+            withFrameNanos { }
+            session.advance()
+            val now=SystemClock.elapsedRealtime()
+            if(phase in ShowPhase.LAUNCH..ShowPhase.BRAKE && !settings.reducedMotion && !confirming) {
+                val tick=floor(angle/(360f/config.segments.size)).toInt()
+                if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground() && focused && settings.sound && !remoteMuted) {
+                    audio?.tick(settings.volume/100f,CinematicMotion.tickPitch(phase,phaseProgress))
+                    lastSound=now
+                }
+                lastStep=tick
+            }
+            if((phase==ShowPhase.INTRO || phase==ShowPhase.REVEAL) && latestForeground() && focused && !remoteMuted && session.takeCue(phase)) {
+                if(phase==ShowPhase.REVEAL && settings.sound) audio?.reveal(settings.volume/100f)
+                narrator?.announce(phase,settings.mix.narrationVolume)
+            }
+        }
+        controls.hostRoundFinished()
     }
     BackHandler(true) { if(!running) exit() }
     var remoteDialog by remember { mutableStateOf(false) }
@@ -260,20 +190,20 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
     var approval by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
     val remoteAllowed by rememberUpdatedState(allowRemote)
     fun startReservedRound() {
-        roundPerson=nextPerson;nextPerson=null;currentRoundId=null
-        selectedIndex=null;phase=ShowPhase.INTRO;countdown=0;phaseProgress=0f;running=true;round++
+        val person=nextPerson
+        nextPerson=null
+        if(!session.start(settings.id,latestPlan,person,settings.reducedMotion)) controls.hostRoundFinished()
     }
     fun refreshReady() {
-        controls.hostReady(wheelReady && storageError==null && latestForeground() && remoteAllowed && !choosePerson && !chooseWinner &&
+        controls.hostReady(!running && wheelReady && storageError==null && latestForeground() && remoteAllowed && !choosePerson && !chooseWinner &&
             !latestOperationsBusy && latestPlan!=null && latestPlan==displayPlan)
     }
     fun prepareNextWheel() {
         if(running || !latestForeground() || !remoteAllowed || latestOperationsBusy) return
         val plan=latestPlan ?: return
         if(plan==displayPlan) return
-        selectedIndex=null;currentRoundId=null;nextPerson=null;roundPerson=null
-        phase=ShowPhase.COMPLETE;countdown=0;phaseProgress=0f;angle=0f
-        wheelReady=false;displayPlan=plan
+        nextPerson=null;wheelReady=false
+        session.open(plan)
     }
     fun releaseRemote() {
         controls.hostReleaseRemote()
@@ -384,7 +314,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                     },exit,modifier,branding,remotePaused,
                     if(allowRemote && inForeground && (!running || host!=null)) ({ remoteDialog=true }) else null,
                     if(host!=null) (if(linkState==RemoteLinkState.CONNECTED) "Mando: conectado" else "Mando: emparejando") else null,
-                    if(beginFor!=null && allowRemote && inForeground && displayPlan?.kind==DrawKind.PRIZE) ({ choosePerson=true }) else null,
+                    if(allowRemote && inForeground && displayPlan?.kind==DrawKind.PRIZE) ({ choosePerson=true }) else null,
                     if(allowRemote && inForeground) nextPerson?.alias else null,{nextPerson=null},
                     if(assignWinner!=null && allowRemote && inForeground && result!=null && savedWinner?.round?.status==RoundStatus.REVEALED && savedWinner.participantId==null) ({chooseWinner=true}) else null,
                     if(allowRemote && inForeground) people.firstOrNull { it.id==savedWinner?.participantId }?.alias else null,

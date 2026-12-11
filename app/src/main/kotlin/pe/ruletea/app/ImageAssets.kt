@@ -3,6 +3,9 @@ package pe.ruletea.app
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import java.io.ByteArrayInputStream
 import android.net.Uri
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -29,23 +32,7 @@ internal class ImageAssets(context: Context,private val directoryOverride: File?
             }
             out.toByteArray()
         } ?: error("No se pudo abrir la imagen")
-        val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
-        BitmapFactory.decodeByteArray(raw,0,raw.size,bounds)
-        require(AssetRules.validDimensions(bounds.outWidth,bounds.outHeight)) { "Dimensiones no compatibles" }
-        val decoded=BitmapFactory.decodeByteArray(raw,0,raw.size,BitmapFactory.Options().apply {
-            inSampleSize=AssetRules.sampleSize(bounds.outWidth,bounds.outHeight)
-            inPreferredConfig=Bitmap.Config.ARGB_8888
-        }) ?: error("Imagen no válida")
-        val normalized=try {
-            val ratio=(AssetRules.MAX_EDGE.toFloat()/maxOf(decoded.width,decoded.height)).coerceAtMost(1f)
-            val scaled=Bitmap.createScaledBitmap(decoded,(decoded.width*ratio).roundToInt().coerceAtLeast(1),(decoded.height*ratio).roundToInt().coerceAtLeast(1),true)
-            try {
-                ByteArrayOutputStream().use { out ->
-                    check(scaled.compress(Bitmap.CompressFormat.PNG,100,out))
-                    out.toByteArray()
-                }
-            } finally { if(scaled!==decoded) scaled.recycle() }
-        } finally { decoded.recycle() }
+        val normalized=normalizeThumbnail(raw)
         val id=MessageDigest.getInstance("SHA-256").digest(normalized).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         check(directory.isDirectory || directory.mkdirs())
         val destination=File(directory,id+".png")
@@ -125,4 +112,48 @@ internal class ImageAssets(context: Context,private val directoryOverride: File?
         }
         if(missing.isNotEmpty()) StageAssets.clear()
     }
+}
+
+/** Decode within the existing limits, orient pixels, then strip metadata in the PNG. */
+internal fun normalizeThumbnail(raw: ByteArray): ByteArray {
+    require(raw.isNotEmpty() && raw.size.toLong()<=AssetRules.MAX_INPUT_BYTES)
+    val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
+    BitmapFactory.decodeByteArray(raw,0,raw.size,bounds)
+    require(AssetRules.validDimensions(bounds.outWidth,bounds.outHeight)) { "Dimensiones no compatibles" }
+    val orientation=try {
+        ByteArrayInputStream(raw).use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL) }
+    } catch(_: java.io.IOException) { ExifInterface.ORIENTATION_NORMAL }
+    val decoded=BitmapFactory.decodeByteArray(raw,0,raw.size,BitmapFactory.Options().apply {
+        inSampleSize=AssetRules.sampleSize(bounds.outWidth,bounds.outHeight)
+        inPreferredConfig=Bitmap.Config.ARGB_8888
+    }) ?: error("Imagen no válida")
+    try {
+        val ratio=(AssetRules.MAX_EDGE.toFloat()/maxOf(decoded.width,decoded.height)).coerceAtMost(1f)
+        val scaled=Bitmap.createScaledBitmap(decoded,(decoded.width*ratio).roundToInt().coerceAtLeast(1),(decoded.height*ratio).roundToInt().coerceAtLeast(1),true)
+        try {
+            val oriented=orientThumbnail(scaled,orientation)
+            try {
+                return ByteArrayOutputStream().use { out ->
+                    check(oriented.compress(Bitmap.CompressFormat.PNG,100,out))
+                    out.toByteArray()
+                }
+            } finally { if(oriented!==scaled) oriented.recycle() }
+        } finally { if(scaled!==decoded) scaled.recycle() }
+    } finally { decoded.recycle() }
+}
+
+/** EXIF's eight axis-aligned transforms, including reflected rotations. */
+internal fun orientThumbnail(source: Bitmap,orientation: Int): Bitmap {
+    val transform=when(orientation) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> floatArrayOf(-1f,0f,0f,0f,1f,0f,0f,0f,1f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> floatArrayOf(-1f,0f,0f,0f,-1f,0f,0f,0f,1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> floatArrayOf(1f,0f,0f,0f,-1f,0f,0f,0f,1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> floatArrayOf(0f,1f,0f,1f,0f,0f,0f,0f,1f)
+        ExifInterface.ORIENTATION_ROTATE_90 -> floatArrayOf(0f,-1f,0f,1f,0f,0f,0f,0f,1f)
+        ExifInterface.ORIENTATION_TRANSVERSE -> floatArrayOf(0f,-1f,0f,-1f,0f,0f,0f,0f,1f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> floatArrayOf(0f,1f,0f,-1f,0f,0f,0f,0f,1f)
+        else -> return source
+    }
+    val matrix=Matrix().apply { setValues(transform) }
+    return Bitmap.createBitmap(source,0,0,source.width,source.height,matrix,false)
 }
