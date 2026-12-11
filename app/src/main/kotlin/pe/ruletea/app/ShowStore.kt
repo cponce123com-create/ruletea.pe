@@ -123,13 +123,15 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
     // SharedPreferences can update its in-memory value even when the disk commit fails.
     // Refuse new rounds in this process after an unconfirmed write.
     private var ledgerWriteFailed=false
-    private fun persistLedger(value: RoundLedger): Boolean {
+    internal val roundWriteUnconfirmed get()=ledgerWriteFailed
+    private fun persistLedger(value: RoundLedger,stage: (SharedPreferences.Editor)->Unit = {}): Boolean {
         val a=JSONArray()
         value.history.forEach { a.put(encodeResult(it)) }
         val edit=prefs.edit().putString("history",a.toString())
         val pending=value.pending
         if(pending==null) edit.remove("pendingRound")
         else edit.putString("pendingRound",encodeResult(pending).toString())
+        stage(edit)
         val saved=edit.commit()
         if(!saved) { ledgerWriteFailed=true;Log.w("RuleteaStorage","ROUND_WRITE_UNCONFIRMED") }
         return saved
@@ -137,21 +139,28 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
     @Synchronized override fun history(): List<ResultEntry> = runCatching { ledger().history }.getOrElse {
         Log.w("RuleteaStorage","ROUND_READ_UNAVAILABLE");emptyList()
     }
-    @Synchronized override fun beginRound(record: ResultEntry): Boolean = runCatching {
+    @Synchronized override fun beginRound(record: ResultEntry): Boolean = beginRoundWith(record) { _,_ -> }
+    @Synchronized internal fun beginRoundWith(record: ResultEntry,stage: (SharedPreferences.Editor,RoundRecord)->Unit): Boolean = runCatching {
         if(ledgerWriteFailed) return false
         val next=ledger().begin(record) ?: return false
-        persistLedger(next)
+        persistLedger(next) { edit -> stage(edit,checkNotNull(next.pending)) }
     }.getOrElse { Log.w("RuleteaStorage","ROUND_OPERATION_UNAVAILABLE");false }
-    @Synchronized override fun finishRound(id: String): Boolean = runCatching {
-        if(ledgerWriteFailed) return false
-        val next=ledger().complete(id) ?: return false
-        persistLedger(next)
-    }.getOrElse { Log.w("RuleteaStorage","ROUND_OPERATION_UNAVAILABLE");false }
-    /** Preserve the preselected demo outcome after process interruption; never draw again. */
-    @Synchronized override fun recoverPending(): Boolean = runCatching {
+    @Synchronized override fun finishRound(id: String): Boolean = finishRoundWith(id) { _,_ -> }
+    @Synchronized internal fun finishRoundWith(id: String,stage: (SharedPreferences.Editor,RoundRecord)->Unit): Boolean = runCatching {
         if(ledgerWriteFailed) return false
         val current=ledger()
-        if(current.pending==null) true else persistLedger(current.recover())
+        val next=current.complete(id) ?: return false
+        if(next==current) true else persistLedger(next) { edit -> stage(edit,next.history.first()) }
+    }.getOrElse { Log.w("RuleteaStorage","ROUND_OPERATION_UNAVAILABLE");false }
+    /** Preserve the selected outcome after process interruption; never draw again. */
+    @Synchronized override fun recoverPending(): Boolean = recoverPendingWith { _,_ -> }
+    @Synchronized internal fun recoverPendingWith(stage: (SharedPreferences.Editor,RoundRecord)->Unit): Boolean = runCatching {
+        if(ledgerWriteFailed) return false
+        val current=ledger()
+        if(current.pending==null) true else {
+            val next=current.recover()
+            persistLedger(next) { edit -> stage(edit,next.history.first()) }
+        }
     }.getOrElse { Log.w("RuleteaStorage","ROUND_RECOVERY_UNAVAILABLE");false }
     @Synchronized internal fun backupHistory(): List<ResultEntry> {
         check(!ledgerWriteFailed)

@@ -39,7 +39,8 @@ internal class EventOperationsStore(private val prefs: SharedPreferences,private
     internal fun decode(id: String,raw: String): EventOperations {
         require(raw.length<=EventOperationsVault.MAX_CHARS)
         val o=JSONObject(raw)
-        require(o.getInt("version")==1 && o.getString("eventId")==id)
+        val version=o.getInt("version")
+        require(version in 1..2 && o.getString("eventId")==id)
         fun <T> list(name:String,limit:Int,decode:(JSONObject)->T): List<T> {
             val a=o.getJSONArray(name)
             require(a.length()<=limit)
@@ -51,18 +52,34 @@ internal class EventOperationsStore(private val prefs: SharedPreferences,private
             list("participants",EventOperations.PARTICIPANT_LIMIT){FreeParticipant(it.getString("id"),it.getString("alias"))},
             list("deliveries",EventOperations.DELIVERY_LIMIT){GiftDelivery(it.getString("round"),it.getString("gift"),it.getString("participant"),it.getString("label"),it.getLong("time"))},
             EventBranding(b.getString("organizer"),b.getString("sponsor"),b.getString("welcome"),b.optString("logo","").takeIf(String::isNotEmpty)),
-            if(o.isNull("closedAt")) null else o.getLong("closedAt"))
+            if(o.isNull("closedAt")) null else o.getLong("closedAt"),
+            if(version==1) emptyList() else list("winners",EventOperations.WINNER_LIMIT) {
+                WinnerRound(RoundRecord(it.getString("event"),it.getString("label"),it.getLong("time"),id,it.getString("round"),
+                    RoundStatus.valueOf(it.getString("status"))),it.optString("participant","").takeIf(String::isNotEmpty))
+            })
     }
     internal fun encode(v: EventOperations): String {
         fun <T> array(items:List<T>,encode:(T)->JSONObject)=JSONArray().apply { items.forEach { put(encode(it)) } }
-        val o=JSONObject().put("version",1).put("eventId",v.eventId)
+        val o=JSONObject().put("version",2).put("eventId",v.eventId)
             .put("gifts",array(v.gifts){JSONObject().put("id",it.id).put("label",it.label).put("quantity",it.quantity).put("image",it.imageId)})
             .put("participants",array(v.participants){JSONObject().put("id",it.id).put("alias",it.alias)})
             .put("deliveries",array(v.deliveries){JSONObject().put("round",it.roundId).put("gift",it.giftId).put("participant",it.participantId).put("label",it.resultLabel).put("time",it.time)})
             .put("branding",JSONObject().put("organizer",v.branding.organizer).put("sponsor",v.branding.sponsor).put("welcome",v.branding.welcome).put("logo",v.branding.logoId))
+            .put("winners",array(v.winners){w -> JSONObject().put("event",w.round.event).put("round",w.round.roundId)
+                .put("label",w.round.label).put("time",w.round.time).put("status",w.round.status.name)
+                .put("participant",w.participantId)})
             .put("closedAt",v.closedAt ?: JSONObject.NULL)
         return o.toString().also { require(it.length<=EventOperationsVault.MAX_CHARS) }
     }
+    /** Stage the encrypted winner record in the same preferences transaction as the journal. */
+    @Synchronized fun stageRound(editor: SharedPreferences.Editor,round: RoundRecord,person: FreeParticipant?=null) {
+        val id=round.eventId
+        val current=read(id)
+        val value=if(round.status==RoundStatus.PENDING) current.startWinner(round,person) else current.capture(round)
+        val create=!prefs.all.keys.any { it.startsWith("eventOpsV2:") }
+        editor.putString(key(id),vault.seal(id,encode(value),create)).remove(legacyKey(id))
+    }
+
     /** Stage encrypted data into the same preferences transaction as library/history. */
     @Synchronized fun stageRestored(editor: SharedPreferences.Editor,value: EventOperations,replacePristine: Boolean) {
         check(!failed)

@@ -88,8 +88,9 @@ internal class StudioViewModel(
         }
     }
 
-    suspend fun beginRound(entry: ResultEntry): Boolean {
-        val ok=repository.begin(entry)
+    suspend fun beginRound(entry: ResultEntry): Boolean = beginRoundFor(entry,null)
+    suspend fun beginRoundFor(entry: ResultEntry,person: FreeParticipant?): Boolean {
+        val ok=repository.beginFor(entry,person)
         if(!ok) mutable.update { it.copy(journalStatus="No se pudo guardar el inicio de la ronda.") }
         return ok
     }
@@ -97,6 +98,7 @@ internal class StudioViewModel(
         val result=repository.finish(id)
         mutable.update { previous -> previous.copy(
             history=if(result.ok) result.history else previous.history,
+            operations=result.operations ?: previous.operations,
             journalStatus=if(result.ok) "" else "El cierre del registro no pudo confirmarse."
         ) }
         return result.ok
@@ -107,6 +109,7 @@ internal class StudioViewModel(
             val result=repository.recover()
             mutable.update { previous -> previous.copy(
                 history=if(result.ok) result.history else previous.history,
+                operations=result.operations ?: previous.operations,
                 journalStatus=if(result.ok) "" else RECOVERY_ERROR
             ) }
         }

@@ -30,3 +30,6 @@ Inicio > Mis eventos / Crear evento. Asistente: modalidad, nombre/tema (Navidad 
 
 ## Criterio de aceptación
 Evento de prueba Navidad con 50 casillas, participante por giro, resultados confirmados guardados, identificación posterior cuando corresponda, resumen consistente tras reiniciar, distinción entregado/adjudicado, reporte y respaldo restaurado. Pruebas de 26/40/50/60 casillas, fuentes ampliadas, ausencia de participantes, cierre, giro remoto y recuperación. No declarar terminado el manager ni los nuevos modos hasta implementarlos y validar CI.
+
+## Implementación v0.20.0 — pendiente de validación
+Registro cifrado antes del giro, transición atómica a confirmado o recuperado, límite de 500 resultados por evento, gestor con filtros, asignación antes/después y reporte por códigos. Los giros anteriores descartados no se reconstruyen. Quedan reglas de stock y repetición, correcciones auditables, exportación nominal/PDF y pruebas físicas. No se transmiten nombres al mando ni a la salida externa.

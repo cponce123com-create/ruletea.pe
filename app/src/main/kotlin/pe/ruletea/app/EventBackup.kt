@@ -23,6 +23,10 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
         require(history.all { it.eventId==event.id && it.time>=0 && it.event.length in 1..80 &&
             it.label.length in 1..40 && (it.roundId.isEmpty() || validId(it.roundId)) })
         val rounds=history.filter { it.roundId.isNotEmpty() }.associateBy { it.roundId }
+        value.winners.forEach { winner ->
+            require(winner.round.status!=RoundStatus.PENDING)
+            rounds[winner.round.roundId]?.let { require(it==winner.round) }
+        }
         value.deliveries.forEach { delivery ->
             rounds[delivery.roundId]?.let { require(it.status==RoundStatus.REVEALED && it.label==delivery.resultLabel) }
         }
@@ -75,8 +79,8 @@ internal class EventBackup(private val show: ShowStore,private val ops: EventOpe
             if(!pristine && (expected.events.any { it.id==event.id } || existing.any { it.eventId==event.id })) throw BackupConflict()
             if(!pristine && expected.events.size>=EventLimits.MAX_EVENTS) throw BackupConflict()
             if(existing.size+history.size>RoundLedger.LIMIT) throw BackupConflict()
-            val importedIds=(history.map { it.roundId }.filter { it.isNotBlank() }+operations.deliveries.map { it.roundId }).toSet()
-            val occupied=(existing.map { it.roundId }.filter { it.isNotBlank() }+currentOps.flatMap { value -> value.deliveries.map { it.roundId } }).toSet()
+            val importedIds=(history.map { it.roundId }.filter { it.isNotBlank() }+operations.deliveries.map { it.roundId }+operations.winners.map { it.round.roundId }).toSet()
+            val occupied=(existing.map { it.roundId }.filter { it.isNotBlank() }+currentOps.flatMap { value -> value.deliveries.map { it.roundId }+value.winners.map { it.round.roundId } }).toSet()
             if(importedIds.any { it in occupied }) throw BackupConflict()
             val next=EventLibrary((if(pristine) emptyList() else expected.events)+event,event.id)
             val merged=history+existing
