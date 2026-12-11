@@ -21,7 +21,7 @@ import pe.ruletea.engine.EventBranding
 import kotlinx.coroutines.*
 
 /** Read-only snapshot. The presentation cannot start or select a round. */
-internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false,val phaseIndex: Int=-1)
+internal data class ExternalFrame(val angle: Float=0f,val phase: String="ESCENARIO LISTO",val countdown: Int=0,val selected: Int?=null,val moving: Boolean=false,val phaseIndex: Int=-1,val modeLabel: String="RULETA DE PREMIOS",val fixedPrize: String?=null)
 
 internal class ExternalStageController(
     private val context: Context,
@@ -218,7 +218,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         if(brandLine.isNotEmpty()) label(canvas,brandLine,panelX,panelY-panelHeight*.30f,titleSize*.55f,android.graphics.Color.WHITE)
         if(frame.phaseIndex<0 && branding.welcome.isNotBlank()) label(canvas,branding.welcome,panelX,panelY+panelHeight*.22f,titleSize*.70f,android.graphics.Color.WHITE)
         label(canvas,settings.wheel.title,panelX,panelY-panelHeight*0.23f,titleSize*0.95f,android.graphics.Color.WHITE)
-        label(canvas,"RULETA DE PREMIOS",panelX,panelY-panelHeight*0.12f,titleSize*0.52f,android.graphics.Color.WHITE)
+        label(canvas,frame.modeLabel,panelX,panelY-panelHeight*0.12f,titleSize*0.52f,android.graphics.Color.WHITE)
         label(canvas,frame.phase,panelX,panelY+panelHeight*.035f,titleSize*0.82f,accent)
         if(frame.countdown>0) label(canvas,frame.countdown.toString(),panelX,panelY+panelHeight*0.20f,titleSize*1.75f,accent)
         val result=frame.selected?.let { settings.wheel.segments.getOrNull(it)?.label }
@@ -232,7 +232,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
                 paint.color=android.graphics.Color.WHITE
                 canvas.drawBitmap(it,null,RectF(panelX-ww/2,y-hh/2,panelX+ww/2,y+hh/2),paint)
             }
-            label(canvas,result,panelX,panelY+panelHeight*(if(photo==null) 0.26f else 0.39f),titleSize*1.24f,accent)
+            label(canvas,if(frame.fixedPrize!=null) result+" · "+frame.fixedPrize else result,panelX,panelY+panelHeight*(if(photo==null) 0.26f else 0.39f),titleSize*1.24f,accent)
         }
     }
     override fun onDetachedFromWindow() {
