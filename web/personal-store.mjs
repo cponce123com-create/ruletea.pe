@@ -1,6 +1,7 @@
 import {newPersonalRound,addPersonalEntry,removePersonalEntry,addPersonalWager,closePersonalRound,previewPersonalRound,personalSlots} from './personal-model.mjs';
 import {randomIndex} from './model.mjs';
 const DB='ruletea-personal-local', STORE='rounds', KEY='active', HISTORY_LIMIT=100;
+export const personalNameKey=value=>value.normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('es');
 export function openPersonalStore() {
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open(DB,1);
@@ -36,7 +37,7 @@ export function changePersonalRound(db,action) {
         if(current.status!=='previewed') throw Error('Termina la ronda antes de comenzar otra.');
         const count=store.count();count.onsuccess=()=>{try{if(count.result>HISTORY_LIMIT)throw Error('Límite de historial alcanzado. Conserva los datos antes de continuar.');store.add(current,`history:${current.id}`);result=newPersonalRound(crypto.randomUUID());store.put(result,KEY);}catch(e){abort(e);}};
       } else {
-        if(action.type==='add') result=addPersonalEntry(current,action.entry);
+        if(action.type==='add') {if(current.wagers.some(w=>personalNameKey(w.name)===personalNameKey(action.entry.name)) && !action.allowDuplicate)throw Error('Ya existe ese nombre. Revisa y confirma si es otra persona.');result=addPersonalEntry(current,action.entry);}
         else if(action.type==='remove') result=removePersonalEntry(current,action.personId);
         else if(action.type==='spin') {const slots=personalSlots();result=previewPersonalRound(closePersonalRound(current),slots[randomIndex(slots.length)].slot);}
         else throw Error('Acción desconocida');
