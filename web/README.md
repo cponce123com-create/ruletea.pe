@@ -11,3 +11,5 @@ El repositorio incluye `render.yaml` para un Static Site que publica `web`. Tamb
 ## Comprobación
 
 `node --test web/model.test.mjs`. Para probar la interfaz localmente servir el directorio `web` mediante un servidor HTTP y abrirlo en un navegador. Para la siguiente etapa se necesita un servicio con almacenamiento persistente, autorización de sesión y protocolo sincronizado; solo Android debe seleccionar y confirmar el resultado en los eventos gestionados por la app.
+
+La opción de **pantalla en vivo** usa un Web Service diferente de la página estática independiente. Al desplegar el `render.yaml` actual, el servicio sirve ambos modos y la API en el mismo dominio. Consultar [la guía de pantalla en vivo](../live/README.md).

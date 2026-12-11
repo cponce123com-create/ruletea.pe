@@ -53,3 +53,32 @@ spin.addEventListener('click', () => {
 });
 $('fullscreen').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { $('error').textContent = 'La pantalla completa no está disponible en este navegador.'; } });
 draw();
+
+// A viewer URL keeps its credentials in the fragment, which browsers do not send in HTTP requests.
+const fragment = new URLSearchParams(location.hash.slice(1));
+const liveId = fragment.get('session'), liveKey = fragment.get('view');
+if (liveId && liveKey && /^[A-Za-z0-9_-]{43}$/.test(liveId) && /^[A-Za-z0-9_-]{43}$/.test(liveKey)) {
+  document.querySelector('.setup').hidden = true;
+  document.querySelector('.workspace').classList.add('live-workspace');
+  document.querySelector('.notice').replaceChildren();
+  const note = document.createElement('span'); note.textContent = 'Pantalla en vivo: la app controla la ruleta y confirma el resultado.'; document.querySelector('.notice').append(note);
+  spin.hidden = true; let lastShape = '', lastSequence = 0;
+  async function pollLive() {
+    try {
+      const response = await fetch(`/api/sessions/${liveId}`, {headers:{Authorization:`Bearer ${liveKey}`},cache:'no-store',redirect:'error'});
+      if (!response.ok) throw Error('La sesión terminó o caducó. Solicita un nuevo enlace.');
+      const data = await response.json(), snapshot = data.snapshot;
+      if (!snapshot) { $('result').textContent = 'Esperando a la app…'; }
+      else if (snapshot.sequence >= lastSequence) {
+        const eventsFromPhone = parseConfiguration(JSON.stringify({format:'ruletea-events',version:1,events:[{title:snapshot.title,seconds:10,segments:snapshot.segments}]}));
+        const shape = JSON.stringify(eventsFromPhone[0]);
+        if (shape !== lastShape) { events = eventsFromPhone; chooseEvent(0); spin.hidden = true; lastShape = shape; }
+        lastSequence = snapshot.sequence;
+        rotation = snapshot.angle % 360; draw();
+        $('result').textContent = data.ageMs > 2500 ? 'Conexión interrumpida. Esperando a la app…' : snapshot.confirming ? 'Confirmando registro…' : snapshot.selected !== null ? `¡Resultado: ${active.segments[snapshot.selected]?.label ?? ''}!` : snapshot.running ? 'Girando…' : 'Lista para girar';
+      }
+    } catch (error) { $('result').textContent = 'Sin conexión. Comprueba la red o solicita un nuevo enlace.'; }
+    setTimeout(pollLive, 500);
+  }
+  pollLive();
+}

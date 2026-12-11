@@ -28,6 +28,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -186,6 +192,59 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
         controls.hostRoundFinished()
     }
     BackHandler(true) { if(!running) exit() }
+    var webDialog by remember { mutableStateOf(false) }
+    var webAddress by remember { mutableStateOf("") }
+    var webTransport by remember { mutableStateOf<WebStageTransport?>(null) }
+    var webStatus by remember { mutableStateOf("") }
+    var webBusy by remember { mutableStateOf(false) }
+    val webScope=rememberCoroutineScope()
+    val webConfig by rememberUpdatedState(config)
+    val webAngle by rememberUpdatedState(angle)
+    val webRunning by rememberUpdatedState(running)
+    val webConfirming by rememberUpdatedState(confirming)
+    val webSelected by rememberUpdatedState(selectedIndex)
+    val webAllowed by rememberUpdatedState(allowRemote && inForeground)
+    val clipboard=LocalClipboardManager.current
+    LaunchedEffect(webTransport,allowRemote,inForeground) {
+        val transport=webTransport ?: return@LaunchedEffect
+        if(!allowRemote || !inForeground) { webTransport=null;return@LaunchedEffect }
+        while(true) {
+            val segments=JSONArray()
+            webConfig.segments.forEach { segments.put(JSONObject().put("label",it.label).put("color",it.color)) }
+            val frame=JSONObject().put("title",webConfig.title).put("segments",segments)
+                .put("angle",webAngle.toDouble()).put("running",webRunning).put("confirming",webConfirming)
+                .put("selected",webSelected ?: JSONObject.NULL)
+            try { transport.publish(frame);webStatus="Conectado" }
+            catch(e: CancellationException) { throw e }
+            catch(_: Exception) { webStatus="Sin conexión; intentando reconectar" }
+            delay(500)
+        }
+    }
+    if(webDialog && allowRemote && inForeground) AlertDialog(onDismissRequest={webDialog=false},
+        title={Text("Pantalla web en vivo")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("La pantalla mostrará el título y las casillas, incluidos los nombres que escribiste. Comparte el enlace solo con quienes deban verlo.")
+            if(webTransport==null) {
+                OutlinedTextField(value=webAddress,onValueChange={webAddress=it},label={Text("Dirección HTTPS de Render")},singleLine=true,enabled=!webBusy)
+                Text("Ejemplo: https://tu-servicio.onrender.com",style=MaterialTheme.typography.bodySmall)
+            } else {
+                Text("Enlace de visualización:")
+                Text(webTransport!!.viewerLink,style=MaterialTheme.typography.bodySmall)
+                TextButton(onClick={clipboard.setText(AnnotatedString(webTransport!!.viewerLink))}) { Text("Copiar enlace") }
+                Text("El enlace es privado y caduca al detener la sesión o por inactividad.",style=MaterialTheme.typography.bodySmall)
+            }
+            if(webStatus.isNotBlank()) Text(webStatus,style=MaterialTheme.typography.bodySmall)
+        }},confirmButton={
+            if(webTransport==null) TextButton(enabled=!webBusy,onClick={webBusy=true;webStatus="Conectando…";webScope.launch {
+                try {
+                    val created=WebStageTransport.create(webAddress)
+                    if(webAllowed) { webTransport=created;webStatus="Conectado" } else created.close()
+                }
+                catch(e: CancellationException) { throw e }
+                catch(_: Exception) { webStatus="No se pudo conectar. Verifica la dirección de Render y la conexión." }
+                finally { webBusy=false }
+            }}) { Text("Iniciar sesión") }
+            else TextButton(onClick={val old=webTransport;webTransport=null;webStatus="Sesión finalizada";webScope.launch { old?.close() }}) { Text("Finalizar sesión") }
+        },dismissButton={TextButton(onClick={webDialog=false}) { Text("Cerrar") }})
     var remoteDialog by remember { mutableStateOf(false) }
     var host by remember { mutableStateOf<RemoteHostTransport?>(null) }
     var linkState by remember { mutableStateOf(RemoteLinkState.OFF) }
@@ -338,7 +397,9 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
                         DrawKind.MIXED_PERSON -> "Girar por participante"
                         DrawKind.MIXED_PRIZE -> "Girar por premio"
                         else -> "Girar ruleta"
-                    },resultReference=selectedIndex?.let { face.reference(it) })
+                    },resultReference=selectedIndex?.let { face.reference(it) },
+                    openWeb=if(allowRemote && inForeground && !running) ({ webDialog=true }) else null,
+                    webLabel=if(webTransport!=null) "Pantalla web: conectada" else null)
             }
             if(wide) Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
                 wheel(Modifier.weight(if(fontScale>=1.4f) 1f else 1.3f).fillMaxHeight())
