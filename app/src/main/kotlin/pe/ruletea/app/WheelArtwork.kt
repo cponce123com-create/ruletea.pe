@@ -59,17 +59,24 @@ internal fun WheelArtwork(
     }
     val bitmap=prepared?.getOrNull()
     val callback by rememberUpdatedState(onReady)
+    val latestAngle by rememberUpdatedState(angle)
+    val latestMoving by rememberUpdatedState(moving)
+    val latestSelected by rememberUpdatedState(selected)
+    val latestCue by rememberUpdatedState(cue)
     LaunchedEffect(bitmap) { callback(bitmap!=null) }
     Box(modifier.onSizeChanged { dimensions=it }.semantics { contentDescription=face.description },contentAlignment=Alignment.Center) {
         if(bitmap==null) {
             if(prepared?.isFailure==true) Text("No se pudo preparar la ruleta. Vuelve al administrador y revisa las imágenes o la calidad gráfica.")
             else CircularProgressIndicator()
         } else {
-            Box(Modifier.fillMaxSize().drawWithCache {
-                val radius=WheelViewport.radius(size.width.coerceAtLeast(1f),size.height.coerceAtLeast(1f),settings.cameraView.tilt,zoom)
-                val renderer=WheelRenderer(settings,bitmap,size.width/2,size.height/2,radius)
-                onDrawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas,angle(),selected(),moving(),cue()) } }
-            })
+            val artwork=remember(settings,bitmap,zoom) {
+                Modifier.fillMaxSize().drawWithCache {
+                    val radius=WheelViewport.radius(size.width.coerceAtLeast(1f),size.height.coerceAtLeast(1f),settings.cameraView.tilt,zoom)
+                    val renderer=WheelRenderer(settings,bitmap,size.width/2,size.height/2,radius)
+                    onDrawBehind { drawIntoCanvas { renderer.draw(it.nativeCanvas,latestAngle(),latestSelected(),latestMoving(),latestCue()) } }
+                }
+            }
+            Box(artwork)
         }
     }
 }

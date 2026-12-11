@@ -40,9 +40,9 @@ class RemoteSessionGate(private val elapsedMillis: ()->Long) {
     @Synchronized fun state()=control
 
     /** The host, not the remote caller, owns readiness and round completion. */
-    @Synchronized fun hostReady(value: Boolean) { control=control.copy(ready=value) }
+    @Synchronized fun hostReady(value: Boolean) { if(control.ready!=value) control=control.copy(ready=value) }
     @Synchronized fun hostStart(): RemoteDecision=start()
-    @Synchronized fun hostRoundFinished() { control=control.copy(running=false) }
+    @Synchronized fun hostRoundFinished() { if(control.running) control=control.copy(running=false) }
     @Synchronized fun hostReset() { revoke();control=HostControlState() }
     @Synchronized fun hostReleaseRemote() { revoke();control=control.copy(paused=false,muted=false) }
 

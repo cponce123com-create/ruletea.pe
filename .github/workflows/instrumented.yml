@@ -68,6 +68,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             bash ci/run-gradle.sh :app:connectedDebugAndroidTest :app:assembleRelease
+            adb logcat -d -v brief -s RuleteaPerf:I '*:S' > "$RUNNER_TEMP/ruletea-perf.log"
             bash ci/release-smoke.sh
       - name: Upload instrumentation reports
         if: always()
@@ -78,4 +79,5 @@ jobs:
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
             ${{ runner.temp }}/ruletea-gradle.log
+            ${{ runner.temp }}/ruletea-perf.log
           if-no-files-found: ignore

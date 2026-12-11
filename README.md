@@ -91,5 +91,8 @@ Un único conjunto de adaptadores por almacén y propietario por proceso. La rec
 ## v1.0.3 — administración profesional (PR aprobado)
 Directorio con número permanente y búsqueda normalizada, confirmación de posibles homónimos al inscribir o adjudicar, filtros y resumen de entregas, cierre informado. Los eventos cerrados pueden archivarse en un documento RTB nuevo autenticado y comparado con el evento y sus fotos antes de retirar los registros locales. Conserva el archivo y su contraseña. No se limpia automáticamente ninguna foto. Ver [remediación](docs/V1.1-REMEDIATION.md).
 
-## v1.0.4 — escenario e interfaz adaptativa (candidato)
+## v1.0.4 — escenario e interfaz adaptativa (PR aprobado)
 La rueda de 37–60 casillas usa códigos legibles con lista consultable; los números originales se conservan, y el resultado completo no cambia. El botón principal se mantiene accesible, el panel prioriza resultado y cuenta regresiva, y las ventanas estrechas/fuentes grandes reorganizan controles. Se ajustan perspectiva, puntero y zoom; la pantalla externa envuelve las etiquetas largas. No cambia la selección ni el almacenamiento. Ver [remediación](docs/V1.1-REMEDIATION.md).
+
+## v1.0.5 — rendimiento y estrés (candidato)
+Reduce descodificaciones repetidas dentro de cada transacción, reutiliza índices del gestor y geometría de render, separa bloqueo de generación de texturas del de caché, y responde a presión de memoria. Las pruebas incluyen 20 eventos con hasta 500 inscritos/ganadores/entregas, 120 rondas con reloj simulado y solicitudes repetidas del mando. No se reducen verificaciones, cifrado ni límites; no se afirma una mejora de FPS o memoria física hasta medir. Ver [protocolo de rendimiento](docs/PERFORMANCE-QA.md).

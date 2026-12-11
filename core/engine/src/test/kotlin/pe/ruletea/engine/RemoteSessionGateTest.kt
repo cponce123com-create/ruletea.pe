@@ -72,4 +72,32 @@ class RemoteSessionGateTest {
         now=4999L
         assertEquals(RemoteDecision.EXPIRED,gate.accept(token,1,RemoteAction.START))
     }
+    @Test fun repeatedStatusAndStartRequestsKeepSingleReservationAcrossHundredRounds() {
+        val gate=RemoteSessionGate { 100L }
+        gate.approve().use { credential ->
+            val token=credential.copyForAuthenticatedTransport()
+            try {
+                gate.hostReady(true)
+                val ready=gate.state()
+                repeat(1000) { gate.hostReady(true) }
+                assertSame(ready,gate.state())
+                var seq=0L
+                repeat(100) {
+                    assertEquals(RemoteDecision.ACCEPTED,gate.accept(token,++seq,RemoteAction.START))
+                    repeat(10) {
+                        assertEquals(RemoteDecision.ACCEPTED,gate.accept(token,++seq,RemoteAction.STATUS))
+                        assertEquals(RemoteDecision.BUSY,gate.hostStart())
+                    }
+                    assertEquals(RemoteDecision.BUSY,gate.accept(token,++seq,RemoteAction.START))
+                    assertEquals(RemoteDecision.REPLAY,gate.accept(token,seq,RemoteAction.START))
+                    gate.hostRoundFinished()
+                    val idle=gate.state()
+                    gate.hostRoundFinished()
+                    assertSame(idle,gate.state())
+                }
+                assertFalse(gate.state().running)
+            } finally { token.fill(0) }
+        }
+        gate.revoke()
+    }
 }

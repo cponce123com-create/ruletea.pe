@@ -108,6 +108,7 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
     private var textureJob: Job?=null
     private var photoJob: Job?=null
     private var frame=ExternalFrame()
+    private var receivedFrame=false
     private val faceLabels=WheelFace(settings.wheel.segments)
     private data class ResultKey(val value: String,val width: Int,val height: Int,val color: Int)
     private var resultKey: ResultKey?=null
@@ -182,11 +183,15 @@ private class PublicStageView(context: Context,private val settings: ShowSetting
         }
     }
     fun update(value: ExternalFrame) {
-        frame=value
-        val announced=value.selected?.let { index -> settings.wheel.segments.getOrNull(index)?.label?.let { label ->
-            listOfNotNull("Resultado confirmado",faceLabels.reference(index),label,value.fixedPrize).joinToString(". ")
-        } } ?: value.phase
-        if(contentDescription!=announced) contentDescription=announced
+        val previous=frame
+        if(receivedFrame && previous==value) return
+        if(!receivedFrame || previous.selected!=value.selected || previous.phase!=value.phase || previous.fixedPrize!=value.fixedPrize) {
+            val announced=value.selected?.let { index -> settings.wheel.segments.getOrNull(index)?.label?.let { label ->
+                listOfNotNull("Resultado confirmado",faceLabels.reference(index),label,value.fixedPrize).joinToString(". ")
+            } } ?: value.phase
+            if(contentDescription!=announced) contentDescription=announced
+        }
+        frame=value;receivedFrame=true
         val next=value.selected?.let { value.resultPhotoId ?: settings.wheel.segments.getOrNull(it)?.imageId }
         if(next!=photoId) {
             photoId=next

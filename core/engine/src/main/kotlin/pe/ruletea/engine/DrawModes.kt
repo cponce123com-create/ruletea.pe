@@ -30,8 +30,12 @@ data class DrawPlan(val wheel: WheelConfig,val kind: DrawKind,val options: List<
 const val FREE_WHEEL_LIMIT=60
 
 /** Project eligible prizes only. Slot-specific photos take precedence over the catalog default. */
-fun EventOperations.prizeSegments(wheel: WheelConfig): List<Segment> = wheel.segments.filter { isPrizeDrawable(it.label) }
-    .map { slot -> slot.copy(label=resolvedPrizeLabel(slot.label),imageId=slot.imageId ?: giftForLabel(slot.label)?.imageId) }
+fun EventOperations.prizeSegments(wheel: WheelConfig): List<Segment> = wheel.segments.mapNotNull { slot ->
+    val gift=giftForLabel(slot.label)
+    if(gift!=null && (gift.retired || stock(gift).availableForDraw==0)) null
+    else if(gift==null) slot
+    else slot.copy(label=gift.label,imageId=slot.imageId ?: gift.imageId)
+}
 
 /** A rename must not absorb an unrelated slot that happens to have the requested name. */
 fun EventOperations.giftRenameConflicts(wheel: WheelConfig,giftId: String,label: String): Boolean =
@@ -53,7 +57,7 @@ fun EventOperations.drawPlan(prizeWheel: WheelConfig): DrawPlan? {
         val wheel=availableWheel ?: return null
         return DrawPlan(wheel,DrawKind.PRIZE,wheel.segments.map { DrawOption(it.label) })
     }
-    val fixed=fixedPrizeFor(prizeWheel)
+    val fixed=drawRules.fixedPrize?.let(::resolvedPrizeLabel)?.takeIf { candidate -> prizes.any { it.label==candidate } }
     if(drawRules.fixedPrize!=null && fixed==null) return null
     if(mode==DrawMode.MIXED) {
         val wheel=availableWheel ?: return null

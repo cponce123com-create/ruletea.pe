@@ -115,6 +115,11 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
         require(closedAt==null || (closedAt>=0 && winners.none { it.round.status==RoundStatus.PENDING } && awaiting.isEmpty()))
     }
     private val stockByGift by lazy { inventoryByGift() }
+    private val giftsByLabel by lazy { gifts.flatMap { gift -> gift.allLabels.map { it to gift } }.toMap() }
+    private val winnersById by lazy { winners.associateBy { it.round.roundId } }
+    private val legacyById by lazy { legacyAwards.filter { it.roundId.isNotBlank() }.associateBy { it.roundId } }
+    private val deliveredCounts by lazy { deliveries.groupingBy { it.giftId }.eachCount() }
+    private val confirmedIds by lazy { java.util.Collections.unmodifiableSet((winners.asSequence().filter { it.round.status==RoundStatus.REVEALED && it.prizeLabel!=null }.mapNotNull { it.participantId }+deliveries.asSequence().map { it.participantId }).toSet()) }
     fun stock(gift: EventGift): PrizeStock = checkNotNull(stockByGift[gift.id])
     val closed get()=closedAt!=null
     val hasData get()=gifts.isNotEmpty() || participants.isNotEmpty() || deliveries.isNotEmpty() || branding!=EventBranding() || closed || winners.isNotEmpty() || drawRules!=DrawRules() || legacyAwards.isNotEmpty()
@@ -129,16 +134,14 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
 
     /** The roster is append-only; the stored index is the permanent ticket. */
     /** Mixed selection alone is not a prize; an interrupted prize does not exclude the person. */
-    fun confirmedWinnerIds(): Set<String> =
-        (winners.filter { it.round.status==RoundStatus.REVEALED && it.prizeLabel!=null }.mapNotNull { it.participantId }+
-            deliveries.map { it.participantId }).toSet()
+    fun confirmedWinnerIds(): Set<String> = confirmedIds
 
     fun eligibleParticipants(rules: DrawRules=drawRules): List<IndexedValue<FreeParticipant>> {
         val excluded=if(rules.excludeWinners && rules.mode!=DrawMode.PRIZES) confirmedWinnerIds() else emptySet()
         return participants.withIndex().filter { !it.value.retired && it.value.id !in excluded }
     }
 
-    fun giftForLabel(label: String?): EventGift? = gifts.firstOrNull { it.matches(label) }
+    fun giftForLabel(label: String?): EventGift? = giftsByLabel[label]
     fun resolvedPrizeLabel(label: String): String=giftForLabel(label)?.label ?: label
     fun isPrizeActive(label: String): Boolean=giftForLabel(label)?.retired!=true
     fun isPrizeDrawable(label: String): Boolean=giftForLabel(label)?.let { !it.retired && stock(it).availableForDraw>0 } ?: true
@@ -176,7 +179,7 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
     /** Terminal transition is atomic with the journal, including legacy pending recovery. */
     fun capture(round: RoundRecord): EventOperations {
         require(round.status!=RoundStatus.PENDING && round.eventId==eventId)
-        val previous=winners.firstOrNull { it.round.roundId==round.roundId }
+        val previous=winnersById[round.roundId]
         if(previous!=null) {
             if(previous.round==round) return this
             require(previous.round.status==RoundStatus.PENDING && previous.round.copy(status=round.status)==round)
@@ -187,12 +190,12 @@ data class EventOperations(val eventId: String,val gifts: List<EventGift> = empt
     }
 
     fun confirmedRound(id: String,history: List<RoundRecord>): RoundRecord? =
-        (winners.firstOrNull { it.round.roundId==id }?.round
-            ?: legacyAwards.singleOrNull { it.roundId.isNotBlank() && it.roundId==id }
+        (winnersById[id]?.round
+            ?: legacyById[id]
             ?: history.singleOrNull { it.eventId==eventId && it.roundId==id })
             ?.takeIf { it.roundId.isNotBlank() && it.status==RoundStatus.REVEALED }
 
-    fun delivered(giftId: String)=deliveries.count { it.giftId==giftId }
+    fun delivered(giftId: String)=deliveredCounts[giftId] ?: 0
     /** Physical stock; use stock().availableForDraw for eligible prizes. */
     fun available(gift: EventGift)=gift.quantity-delivered(gift.id)
     fun referencedImages()=(gifts.mapNotNull { it.imageId }+listOfNotNull(branding.logoId)).toSet()

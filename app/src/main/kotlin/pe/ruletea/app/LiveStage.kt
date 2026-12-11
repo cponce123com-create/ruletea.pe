@@ -69,7 +69,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
     }
     val latestPlan by rememberUpdatedState(nextPlan)
     val displayPlan by session.planState
-    val stageSettings=settings.copy(wheel=displayPlan?.wheel ?: settings.wheel)
+    val stageSettings=remember(settings,displayPlan) { settings.copy(wheel=displayPlan?.wheel ?: settings.wheel) }
     val config=stageSettings.wheel
     val face=remember(config.segments) { WheelFace(config.segments) }
     val theme=settings.theme
@@ -284,7 +284,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
         if(linkState!=RemoteLinkState.CONNECTED) disconnectRemote()
         remoteDialog=false
     })
-    val savedWinner=operations?.winners?.firstOrNull { it.round.roundId==currentRoundId }
+    val savedWinner=remember(operations,currentRoundId) { operations?.winners?.firstOrNull { it.round.roundId==currentRoundId } }
     if(choosePerson && !running && allowRemote && inForeground) WinnerEditor("Participante del próximo giro","Opcional: selecciona o escribe un nombre.",people,{choosePerson=false}) {
         nextPerson=it;choosePerson=false
     }

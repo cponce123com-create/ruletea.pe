@@ -67,6 +67,15 @@ class MainActivity : ComponentActivity() {
             studio.cancelRestoreReview()
         }
     }
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        StageAssets.trimMemory(level)
+    }
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        StageAssets.clear()
+    }
     private fun immersive(active: Boolean) {
         requestedOrientation=if(active) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         val controller=WindowCompat.getInsetsController(window,window.decorView)
