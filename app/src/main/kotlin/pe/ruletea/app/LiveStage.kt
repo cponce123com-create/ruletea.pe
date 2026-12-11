@@ -142,8 +142,8 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
             focus?.close();audio?.stop();narrator?.stop()
         }
     }
-    LaunchedEffect(audio,focused,running,inForeground,settings.mix,remoteMuted) {
-        val level=if(focused && running && inForeground && settings.mix.music && !remoteMuted) settings.mix.musicVolume/100f else 0f
+    LaunchedEffect(audio,focused,running,inForeground,settings.mix,remoteMuted,phase) {
+        val level=if(focused && running && inForeground && settings.mix.music && !remoteMuted) settings.mix.musicVolume/100f*CinematicMotion.musicGain(phase) else 0f
         audio?.music(level)
     }
     val result=selectedIndex?.let { config.segments[it].label }
@@ -213,7 +213,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                     angle=initial+(target-initial)*fraction
                     val tick=floor(angle/(360f/config.segments.size)).toInt()
                     if(lastStep>=0 && tick!=lastStep && now-lastSound>=42 && latestForeground() && focused && settings.sound && !remoteMuted) {
-                        audio?.tick(settings.volume/100f)
+                        audio?.tick(settings.volume/100f,CinematicMotion.tickPitch(frame.phase,frame.phaseProgress))
                         lastSound=now
                     }
                     lastStep=tick
@@ -376,7 +376,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
             }
             val panel: @Composable (Modifier)->Unit = { modifier ->
                 StagePanel(stageSettings,phaseText,phase,running,countdown,result,selectedIndex?.let { config.segments[it].imageId },
-                    compact,{if(phase==ShowPhase.REVEAL) phaseProgress else 1f},
+                    compact,{CinematicMotion.cue(phase,phaseProgress,settings.effects && running,settings.reducedMotion,false).reveal},
                     storageError,wheelReady,externalConnected,narrationReady,
                     {
                         refreshReady()
