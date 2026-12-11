@@ -37,6 +37,7 @@ class WinnerArchiveRepositoryTest {
         assertTrue(first.finish("b").ok)
         assertTrue(first.eventCommand(event.id,EventCommand.AssignWinner("b",person)).getOrThrow() is OperationResult.Saved)
         assertTrue(first.beginFor(record("c"),person))
+        first.releaseSession()
         val reopened=repo().initialize().getOrThrow()
         assertEquals(3,reopened.operations.winners.size)
         assertEquals("p",reopened.operations.winners.first { it.round.roundId=="a" }.participantId)

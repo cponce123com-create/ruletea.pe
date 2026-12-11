@@ -28,6 +28,7 @@ class StudioRepositoryTest {
         val event=ShowStore.newEvent("Segundo evento")
         val library=EventLibrary(boot.library.events+event,event.id)
         assertTrue(repo.save(library))
+        repo.releaseSession()
         val reopened=repository()
         assertEquals(library,reopened.initialize().getOrThrow().library)
         val entry=ResultEntry(event.wheel.title,event.wheel.segments.first().label,123L,event.id,"round-repo")

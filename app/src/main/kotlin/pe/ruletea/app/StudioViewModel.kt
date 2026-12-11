@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,6 +19,8 @@ import kotlinx.coroutines.sync.withLock
 internal data class StudioState(
     val library: EventLibrary?=null,
     val startupFailed: Boolean=false,
+    val sessionOccupied: Boolean=false,
+    val storageFailed: Boolean=false,
     val history: List<ResultEntry> = emptyList(),
     val journalStatus: String="",
     val saveBusy: Boolean=false,
@@ -60,7 +63,8 @@ internal class StudioViewModel(
         val current=mutable.value
         val settings=current.library?.active ?: return false
         val plan=current.operations?.drawPlan(settings.wheel) ?: return false
-        if(!adminUnlocked || stageOpen || current.journalStatus.isNotEmpty()) return false
+        if(!adminUnlocked || stageOpen || current.storageFailed || current.journalStatus.isNotEmpty() ||
+            current.saveBusy || current.imageBusy || current.backupBusy || current.operationsBusy || current.draft!=null) return false
         stageSession.open(plan);stageOpen=true
         return true
     }
@@ -82,13 +86,24 @@ internal class StudioViewModel(
     private var pendingExport: List<ResultEntry> = emptyList()
 
     init {
+        repository.storageFailure?.let { failures ->
+            viewModelScope.launch {
+                failures.collect { failed ->
+                    if(failed) {
+                        adminUnlocked=false;pickerGate.cancel();stageOpen=false
+                        cancelRestoreReview()
+                        mutable.update { it.copy(storageFailed=true,openRequested=false,journalStatus=RECOVERY_ERROR) }
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             val boot=repository.initialize()
             mutable.update { previous ->
                 boot.fold({ value -> previous.copy(library=value.library,history=value.history,
                     journalStatus=if(value.recovered) "" else RECOVERY_ERROR,
                     draft=value.draft,operations=value.operations,draftStatus=if(value.draftWarning) "No se pudo leer el borrador anterior." else if(value.draft!=null) "Borrador recuperado" else "") },
-                    { previous.copy(startupFailed=true) })
+                    { error -> previous.copy(startupFailed=true,sessionOccupied=error is StudioSessionOccupied) })
             }
         }
     }
@@ -98,7 +113,7 @@ internal class StudioViewModel(
 
     fun save(value: EventLibrary,openAfter: Boolean=false) {
         val current=mutable.value
-        if(current.library==null || current.saveBusy || current.imageBusy || current.backupBusy || current.backupReview!=null || current.operationsBusy || (openAfter && current.journalStatus.isNotEmpty())) return
+        if(!adminUnlocked || stageOpen || current.storageFailed || current.library==null || current.saveBusy || current.imageBusy || current.backupBusy || current.backupReview!=null || current.operationsBusy || (openAfter && current.journalStatus.isNotEmpty())) return
         if(openAfter && current.operations?.closed==true) {
             mutable.update { it.copy(saveStatus="El evento está cerrado; no se pueden iniciar rondas.") };return
         }
@@ -116,7 +131,11 @@ internal class StudioViewModel(
 
     suspend fun beginRound(entry: ResultEntry): Boolean = beginRoundFor(entry,null)
     suspend fun beginRoundFor(entry: ResultEntry,person: FreeParticipant?): Boolean {
-        val ok=repository.beginFor(entry,person)
+        val current=mutable.value
+        val plan=stageSession.planState.value ?: return false
+        if(!adminUnlocked || !stageOpen || current.storageFailed || current.library?.activeId!=entry.eventId ||
+            current.operationsBusy || current.saveBusy || current.backupBusy || current.imageBusy || current.draft!=null) return false
+        val ok=repository.beginPlanned(entry,person,plan)
         if(!ok) mutable.update { it.copy(journalStatus="No se pudo guardar el inicio de la ronda.") }
         return ok
     }
@@ -130,6 +149,7 @@ internal class StudioViewModel(
         return result.ok
     }
     fun recoverJournal() {
+        if(stageOpen || stageSession.runningState.value || mutable.value.storageFailed) return
         mutable.update { it.copy(journalStatus="Comprobando el registro local…",openRequested=false) }
         viewModelScope.launch {
             val result=repository.recover()
@@ -145,7 +165,7 @@ internal class StudioViewModel(
         val current=mutable.value
         val event=current.library?.active ?: return false
         val slot=event.wheel.segments.getOrNull(index) ?: return false
-        if(current.imageBusy || current.saveBusy || current.backupBusy || current.operationsBusy || current.draft!=null || current.operations?.closed!=false) return false
+        if(!adminUnlocked || stageOpen || current.storageFailed || current.imageBusy || current.saveBusy || current.backupBusy || current.operationsBusy || current.draft!=null || current.operations?.closed!=false) return false
         imageTarget=ImageTarget(event.id,index,slot)
         mutable.update { it.copy(imageBusy=true,imageStatus="") }
         return true
@@ -158,7 +178,7 @@ internal class StudioViewModel(
         val target=imageTarget
         imageTarget=null
         val library=mutable.value.library
-        if(uri==null || target==null || library==null) { cancelImage();return }
+        if(!adminUnlocked || uri==null || target==null || library==null) { cancelImage();return }
         viewModelScope.launch {
             val imported=repository.importImage(uri,target,library)
             mutable.update { previous -> imported.fold(
@@ -170,7 +190,7 @@ internal class StudioViewModel(
     fun cleanupImages() {
         val current=mutable.value
         val library=current.library ?: return
-        if(current.imageBusy || current.saveBusy || current.backupBusy || current.operationsBusy || current.draft!=null) return
+        if(!adminUnlocked || stageOpen || current.storageFailed || current.imageBusy || current.saveBusy || current.backupBusy || current.operationsBusy || current.draft!=null) return
         mutable.update { it.copy(imageBusy=true,imageStatus="") }
         viewModelScope.launch {
             val result=repository.cleanup(library)
@@ -181,14 +201,16 @@ internal class StudioViewModel(
         }
     }
 
-    fun prepareExport(data: List<ResultEntry>) {
+    fun prepareExport(data: List<ResultEntry>): Boolean {
+        if(!adminUnlocked || stageOpen || mutable.value.storageFailed) return false
         pendingExport=data.toList()
         mutable.update { it.copy(exportStatus="") }
+        return true
     }
     fun receiveExport(uri: Uri?) {
         val data=pendingExport
         pendingExport=emptyList()
-        if(uri==null || data.isEmpty()) {
+        if(!adminUnlocked || uri==null || data.isEmpty()) {
             mutable.update { it.copy(exportStatus="Exportación cancelada") }
             return
         }
@@ -201,7 +223,7 @@ internal class StudioViewModel(
     /** Keep the most recent edit in memory immediately; serialize disk writes and explicit saves. */
     fun updateDraft(baseline: ShowSettings,draft: EditorDraft?) {
         val current=mutable.value
-        if(current.saveBusy || current.backupBusy || current.imageBusy || current.operationsBusy || current.library?.active!=baseline || current.draft==draft || (draft!=null && current.operations?.closed==true)) return
+        if(!adminUnlocked || stageOpen || current.storageFailed || current.saveBusy || current.backupBusy || current.imageBusy || current.operationsBusy || current.library?.active!=baseline || current.draft==draft || (draft!=null && current.operations?.closed==true)) return
         val revision=++draftRevision
         mutable.update { it.copy(draft=draft,draftStatus="Guardando borrador…") }
         viewModelScope.launch {
@@ -218,7 +240,7 @@ internal class StudioViewModel(
     fun prepareBackup(restore: Boolean): Boolean {
         val current=mutable.value
         val library=current.library ?: return false
-        if(current.backupBusy || current.imageBusy || current.saveBusy || current.operationsBusy || current.draft!=null) return false
+        if(!adminUnlocked || stageOpen || current.storageFailed || current.backupBusy || current.imageBusy || current.saveBusy || current.operationsBusy || current.draft!=null) return false
         restoring=restore;backupTarget=library
         mutable.update { it.copy(backupBusy=true,backupStatus="") }
         return true
@@ -231,7 +253,7 @@ internal class StudioViewModel(
         val library=backupTarget
         val restore=restoring
         backupTarget=null
-        if(uri==null || library==null) { cancelBackup();return }
+        if(!adminUnlocked || uri==null || library==null) { cancelBackup();return }
         viewModelScope.launch {
             if(restore) {
                 val result=draftMutex.withLock { repository.importConfiguration(uri,library) }
@@ -247,12 +269,13 @@ internal class StudioViewModel(
     }
 
     private fun operationsReady(current: StudioState): Boolean =
-        current.library!=null && current.operations?.eventId==current.library.activeId &&
+        adminUnlocked && !current.storageFailed && !stageSession.runningState.value &&
+            current.library!=null && current.operations?.eventId==current.library.activeId &&
             !current.operationsBusy && !current.saveBusy && !current.imageBusy && !current.backupBusy && current.backupReview==null && current.draft==null
 
     fun eventCommand(command: EventCommand) {
         val current=mutable.value
-        if(!operationsReady(current) || current.operations?.closed!=false) {
+        if(!operationsReady(current) || current.operations?.closed!=false || (stageOpen && command !is EventCommand.AssignWinner)) {
             if(command is EventCommand.RegisterBatch && !current.operationsBusy) mutable.update { it.copy(operationsStatus="No se inició el registro. Revisa el evento y los cambios pendientes.",operationRevision=it.operationRevision+1) }
             return
         }
@@ -286,28 +309,28 @@ internal class StudioViewModel(
     }
     fun prepareEventPhoto(giftId: String?): Boolean {
         val current=mutable.value
-        if(!operationsReady(current) || current.operations?.closed!=false) return false
+        if(stageOpen || !operationsReady(current) || current.operations?.closed!=false) return false
         photoTarget=checkNotNull(current.operations).eventId to giftId
         mutable.update { it.copy(operationsBusy=true,operationsStatus="") }
         return true
     }
     fun receiveEventPhoto(uri: Uri?) {
         val target=photoTarget;photoTarget=null
-        if(uri==null || target==null) {
+        if(!adminUnlocked || uri==null || target==null) {
             mutable.update { it.copy(operationsBusy=false,operationsStatus="Selección cancelada") };return
         }
         viewModelScope.launch { finishOperation(draftMutex.withLock { repository.eventPhoto(target.first,target.second,uri) }) }
     }
     fun prepareEventReport(): Boolean {
         val current=mutable.value
-        if(!operationsReady(current)) return false
+        if(stageOpen || !operationsReady(current)) return false
         reportTarget=checkNotNull(current.operations).eventId
         mutable.update { it.copy(operationsBusy=true,operationsStatus="") }
         return true
     }
     fun receiveEventReport(uri: Uri?) {
         val target=reportTarget;reportTarget=null
-        if(uri==null || target==null) {
+        if(!adminUnlocked || uri==null || target==null) {
             mutable.update { it.copy(operationsBusy=false,operationsStatus="Exportación cancelada") };return
         }
         viewModelScope.launch {
@@ -319,7 +342,7 @@ internal class StudioViewModel(
     fun prepareSecureBackup(restore: Boolean,password: CharArray): Boolean {
         val current=mutable.value
         val library=current.library
-        if(library==null || !operationsReady(current) || current.journalStatus.isNotEmpty() ||
+        if(library==null || stageOpen || !operationsReady(current) || current.journalStatus.isNotEmpty() ||
             !BackupEnvelope.validPassword(password)) {
             password.fill(0.toChar());return false
         }
@@ -331,7 +354,7 @@ internal class StudioViewModel(
     fun receiveSecureBackup(uri: Uri?) {
         val target=secureTarget ?: return
         secureTarget=null
-        if(uri==null) {
+        if(!adminUnlocked || uri==null) {
             target.password.fill(0.toChar())
             mutable.update { it.copy(backupBusy=false,backupStatus="Operación cancelada") }
             return
@@ -347,6 +370,7 @@ internal class StudioViewModel(
     }
 
     fun confirmRestoreReview() {
+        if(!adminUnlocked || mutable.value.storageFailed) { cancelRestoreReview();return }
         val pending=pendingRestore ?: return
         pendingRestore=null
         mutable.update { it.copy(backupBusy=true,backupReview=null,backupStatus="") }
@@ -361,6 +385,10 @@ internal class StudioViewModel(
                     val result=draftMutex.withLock { repository.restoreSecureEvent(uri,target.library,target.password,approval) }
                     val review=(result.exceptionOrNull() as? BackupReviewRequired)?.review
                     if(review!=null) {
+                        if(!adminUnlocked || mutable.value.storageFailed) {
+                            mutable.update { it.copy(backupBusy=false,backupReview=null,backupStatus="Restauración cancelada al bloquear el acceso. Vuelve a seleccionar el respaldo.") }
+                            return@launch
+                        }
                         pendingRestore=PendingRestore(target,uri,review)
                         retained=true
                         mutable.update { it.copy(backupBusy=false,backupReview=review,backupStatus="Revisa las rondas antes de restaurar.") }
@@ -392,6 +420,8 @@ internal class StudioViewModel(
         secureTarget?.password?.fill(0.toChar())
         pendingRestore?.target?.password?.fill(0.toChar())
         secureTarget=null;pendingRestore=null
+        adminUnlocked=false;pickerGate.cancel()
+        repository.releaseSession()
         super.onCleared()
     }
 

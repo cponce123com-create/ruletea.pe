@@ -8,7 +8,8 @@ import pe.ruletea.engine.*
 import java.util.UUID
 
 /** Local persistence adapter. JSON is decoded here, never in the domain or rendering code. */
-class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
+class ShowStore internal constructor(private val prefs: SharedPreferences,private val gate: StorageWriteGate) : RoundRepository {
+    constructor(prefs: SharedPreferences): this(prefs,StorageWriteGate())
     companion object {
         const val MAX_EVENTS=EventLimits.MAX_EVENTS
         fun newEvent(title: String="Nuevo evento"): ShowSettings = ShowSettings(WheelConfig(title,List(12) { i ->
@@ -34,7 +35,8 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
         return JSONObject().put("id",s.id).put("title",s.wheel.title).put("seconds",s.wheel.durationSeconds)
             .put("segments",a).put("theme",s.theme.name).put("sound",s.sound).put("effects",s.effects).put("revealStyle",s.revealStyle.name).put("reducedMotion",s.reducedMotion).put("volume",s.volume).put("externalDisplay",s.externalDisplay).put("cameraView",s.cameraView.name).put("graphics",s.graphics.name).put("finish",s.finish.name).put("backdrop",s.backdrop.name).put("music",s.mix.music).put("musicVolume",s.mix.musicVolume).put("narration",s.mix.narration).put("narrationVolume",s.mix.narrationVolume)
     }
-    fun library(): EventLibrary {
+    @Synchronized fun library(): EventLibrary {
+        gate.checkHealthy()
         // Do not silently replace an existing malformed library with demo defaults.
         val raw=prefs.getString("events",null)
         if(raw!=null) {
@@ -49,21 +51,23 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
         return EventLibrary(listOf(migrated),migrated.id).also { check(confirmLibrary(it)) }
     }
     private fun libraryEditor(library: EventLibrary): SharedPreferences.Editor {
+        gate.checkHealthy()
         require(library.events.isNotEmpty() && library.events.size<=MAX_EVENTS && library.events.any { it.id==library.activeId })
         val a=JSONArray()
         library.events.forEach { a.put(encode(it)) }
         return prefs.edit().putString("events",a.toString()).putString("activeId",library.activeId)
     }
-    fun saveLibrary(library: EventLibrary) { libraryEditor(library).apply() }
+    fun saveLibrary(library: EventLibrary) { check(confirmLibrary(library)) }
     /** Confirm the saved reference set on disk before deleting private thumbnails. */
-    @Synchronized fun confirmLibrary(library: EventLibrary): Boolean=runCatching { libraryEditor(library).commit() }.getOrDefault(false)
+    @Synchronized fun confirmLibrary(library: EventLibrary): Boolean=runCatching { gate.commit(libraryEditor(library)) }.getOrDefault(false)
 
     /** Save and remove the draft in one durable transaction, not two independent writes. */
     @Synchronized internal fun confirmEditorSave(library: EventLibrary): Boolean=runCatching {
-        libraryEditor(library).remove("editorDraftV1").commit()
+        gate.commit(libraryEditor(library).remove("editorDraftV1"))
     }.getOrDefault(false)
 
     @Synchronized internal fun readDraft(library: EventLibrary): EditorDraft? {
+        gate.checkHealthy()
         val raw=prefs.getString("editorDraftV1",null) ?: return null
         require(raw.length<=128*1024)
         val obj=JSONObject(raw)
@@ -82,7 +86,7 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
             require(raw.length<=128*1024)
             edit.putString("editorDraftV1",raw)
         }
-        edit.commit()
+        gate.commit(edit)
     }.getOrDefault(false)
 
     /** Portable settings-only format: deliberately excludes PIN, photos, history and round state. */
@@ -112,6 +116,7 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
     internal fun encodeResult(item: ResultEntry): JSONObject=JSONObject().put("event",item.event).put("label",item.label)
         .put("time",item.time).put("eventId",item.eventId).put("roundId",item.roundId).put("status",item.status.name)
     private fun ledger(): RoundLedger {
+        gate.checkHealthy()
         val a=JSONArray(prefs.getString("history","[]") ?: "[]")
         require(a.length()<=RoundLedger.LIMIT)
         val history=List(a.length()) { decodeResult(a.getJSONObject(it)) }
@@ -122,8 +127,8 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
     }
     // SharedPreferences can update its in-memory value even when the disk commit fails.
     // Refuse new rounds in this process after an unconfirmed write.
-    private var ledgerWriteFailed=false
-    internal val roundWriteUnconfirmed get()=ledgerWriteFailed
+    private val ledgerWriteFailed get()=gate.unconfirmed
+    internal val roundWriteUnconfirmed get()=gate.unconfirmed
     private fun persistLedger(value: RoundLedger,stage: (SharedPreferences.Editor)->Unit = {}): Boolean {
         val a=JSONArray()
         value.history.forEach { a.put(encodeResult(it)) }
@@ -132,8 +137,8 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
         if(pending==null) edit.remove("pendingRound")
         else edit.putString("pendingRound",encodeResult(pending).toString())
         stage(edit)
-        val saved=edit.commit()
-        if(!saved) { ledgerWriteFailed=true;Log.w("RuleteaStorage","ROUND_WRITE_UNCONFIRMED") }
+        val saved=gate.commit(edit)
+        if(!saved) Log.w("RuleteaStorage","ROUND_WRITE_UNCONFIRMED")
         return saved
     }
     @Synchronized override fun history(): List<ResultEntry> = runCatching { ledger().history }.getOrElse {
@@ -162,6 +167,7 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
             persistLedger(next) { edit -> stage(edit,next.history.first()) }
         }
     }.getOrElse { Log.w("RuleteaStorage","ROUND_RECOVERY_UNAVAILABLE");false }
+    @Synchronized internal fun journalSnapshot(): RoundLedger=ledger()
     @Synchronized internal fun migrationHistory(): List<ResultEntry> {
         check(!ledgerWriteFailed)
         return ledger().history
@@ -185,8 +191,6 @@ class ShowStore(private val prefs: SharedPreferences) : RoundRepository {
         checked.history.forEach { rows.put(encodeResult(it)) }
         val edit=libraryEditor(next).putString("history",rows.toString()).remove("pendingRound")
         stage(edit)
-        val saved=edit.commit()
-        if(!saved) ledgerWriteFailed=true
-        return saved
+        return gate.commit(edit)
     }
 }

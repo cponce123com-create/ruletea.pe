@@ -34,8 +34,10 @@ class MainActivity : ComponentActivity() {
         get()=studio.adminUnlocked
         set(value) { studio.adminUnlocked=value }
     private fun deviceUnlocked(): Boolean = !(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceLocked
-    private fun pickerResult(kind: String) {
-        if(studio.pickerGate.complete(kind,SystemClock.elapsedRealtime(),lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),deviceUnlocked())) unlocked=true
+    private fun pickerResult(kind: String): Boolean {
+        val granted=studio.pickerGate.complete(kind,SystemClock.elapsedRealtime(),lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),deviceUnlocked())
+        unlocked=granted && !studio.state.value.storageFailed
+        return unlocked
     }
     private fun launchPicker(kind: String,launch: ()->Unit,failed: ()->Unit) {
         if(!studio.pickerGate.begin(kind,SystemClock.elapsedRealtime(),unlocked)) { failed();return }
@@ -113,14 +115,14 @@ class MainActivity : ComponentActivity() {
             fun editInGuide(page: StudioPage) { guideEditing=true;guideEditPage=page;managing=false;studio.navigate(page) }
             val library=state.library
             LaunchedEffect(library?.activeId) { if(guide!=null && library!=null && guideEventId!=library.activeId) leaveGuide() }
-            val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { pickerResult("history-export");studio.receiveExport(it) }
-            val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pickerResult("wheel-image");studio.receiveImage(it) }
-            val backupWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { pickerResult("config-write");studio.receiveBackup(it) }
-            val backupReader=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pickerResult("config-read");studio.receiveBackup(it) }
-            val secureWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { pickerResult("secure-write");studio.receiveSecureBackup(it) }
-            val secureReader=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pickerResult("secure-read");studio.receiveSecureBackup(it) }
-            val eventPhoto=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pickerResult("event-image");studio.receiveEventPhoto(it) }
-            val eventReport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { pickerResult("event-report");studio.receiveEventReport(it) }
+            val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveExport(if(pickerResult("history-export")) it else null) }
+            val imagePicker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { studio.receiveImage(if(pickerResult("wheel-image")) it else null) }
+            val backupWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { studio.receiveBackup(if(pickerResult("config-write")) it else null) }
+            val backupReader=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { studio.receiveBackup(if(pickerResult("config-read")) it else null) }
+            val secureWriter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { studio.receiveSecureBackup(if(pickerResult("secure-write")) it else null) }
+            val secureReader=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { studio.receiveSecureBackup(if(pickerResult("secure-read")) it else null) }
+            val eventPhoto=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { studio.receiveEventPhoto(if(pickerResult("event-image")) it else null) }
+            val eventReport=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { studio.receiveEventReport(if(pickerResult("event-report")) it else null) }
             LaunchedEffect(state.openRequested) {
                 if(state.openRequested) {
                     if(unlocked && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && studio.openStage()) leaveGuide()
@@ -128,12 +130,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
             LaunchedEffect(stage) { immersive(stage) }
-            if(library==null) {
+            if(library==null || state.storageFailed) {
                 StudioTheme {
                     Surface(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
-                            if(!state.startupFailed) { StudioMark(Modifier.size(72.dp));Spacer(Modifier.height(20.dp));CircularProgressIndicator();Spacer(Modifier.height(12.dp));Text("Preparando tu estudio") }
-                            else Text("No se pudo abrir el almacenamiento local protegido. No se restablecieron los datos. Revisa el dispositivo y reinicia la aplicación.")
+                            when {
+                                state.storageFailed -> {
+                                    Text("Almacenamiento no confirmado",style=MaterialTheme.typography.titleLarge)
+                                    Text("Se bloqueó la gestión para proteger tus registros. Libera espacio si es necesario, cierra la aplicación por completo y vuelve a abrirla. No borres sus datos.")
+                                    Button(onClick={finish()},modifier=Modifier.heightIn(min=48.dp)) { Text("Cerrar ventana") }
+                                }
+                                state.sessionOccupied -> {
+                                    Text("Ruletea ya está abierta en otra ventana.",style=MaterialTheme.typography.titleLarge)
+                                    Text("Regresa a la ventana original para terminar el sorteo. Esta ventana no recuperará ni modificará las rondas.")
+                                    Button(onClick={finish()},modifier=Modifier.heightIn(min=48.dp)) { Text("Cerrar esta ventana") }
+                                }
+                                !state.startupFailed -> { StudioMark(Modifier.size(72.dp));Spacer(Modifier.height(20.dp));CircularProgressIndicator();Spacer(Modifier.height(12.dp));Text("Preparando tu estudio") }
+                                else -> Text("No se pudo abrir el almacenamiento local protegido. No se restablecieron los datos. Revisa el dispositivo y reinicia la aplicación.")
+                            }
                         }
                     }
                 }
@@ -152,7 +166,7 @@ class MainActivity : ComponentActivity() {
                             CircularProgressIndicator();Spacer(Modifier.height(16.dp));Text("Procesando almacenamiento")
                         }
                     }
-                    else if(!unlocked) PinScreen(studio.pins) { unlocked=lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+                    else if(!unlocked) PinScreen(studio.pins) { unlocked=lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && deviceUnlocked() && !studio.state.value.storageFailed }
                     else if(state.backupReview!=null) Surface(Modifier.fillMaxSize()) {
                         RestoreHistoryDialog(checkNotNull(state.backupReview),studio::cancelRestoreReview,studio::confirmRestoreReview)
                     }
@@ -171,8 +185,7 @@ class MainActivity : ComponentActivity() {
                         editCasillas=if(guide==SetupStep.PRIZES) ({editInGuide(StudioPage.WHEEL)}) else null,
                         chooseMode=if(guide==SetupStep.PRIZES) ({goToGuide(SetupStep.MODE)}) else null,operationRevision=state.operationRevision)
                     else AdminScreen(library,state.history,studio.pins,{studio.save(it)}, {studio.save(it,openAfter=true)}, {unlocked=false;studio.pickerGate.cancel()}, {data ->
-                        studio.prepareExport(data)
-                        launchPicker("history-export",{exporter.launch("ruletea-historial.csv")},{studio.receiveExport(null)})
+                        if(studio.prepareExport(data)) launchPicker("history-export",{exporter.launch("ruletea-historial.csv")},{studio.receiveExport(null)})
                     },state.exportStatus,{ index ->
                         if(studio.prepareImage(index)) {
                             launchPicker("wheel-image",{imagePicker.launch(arrayOf("image/*"))},{studio.cancelImage("No hay selector de imágenes disponible")})
