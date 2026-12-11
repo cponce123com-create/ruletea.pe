@@ -101,3 +101,6 @@ Sitio estático para cargar en el navegador la configuración JSON exportada des
 El escenario Android puede publicar una proyección temporal de solo lectura en un servicio Render. La app controla y confirma los giros. La sesión requiere Internet y se pierde al reiniciar el servicio. Instrucciones, privacidad y límites: [live/README.md](live/README.md).
 
 La web ofrece conexión por código temporal de seis dígitos y una ruleta sencilla independiente de veinticinco segundos. Consultar condiciones de privacidad y funcionamiento en [la guía en vivo](live/README.md).
+
+## Registro presencial en prueba
+La página de prueba local permite registrar participantes y fichas de S/ 0,50 en ocho opciones y ensayar una rueda de 54 casillas. El historial depende del navegador y no hay autenticación ni pagos; el respaldo local no está cifrado. No es apta para operaciones con dinero real. Ver [límites y reglas](docs/PRESENCIAL-BASE.md).
