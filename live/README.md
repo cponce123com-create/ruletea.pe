@@ -13,7 +13,7 @@ El enlace contiene dos secretos de lectura en el fragmento y no se envía al ser
 
 ## Alcance y limitaciones
 
-- Una única instancia del servidor mantiene las sesiones en memoria durante un máximo de 10 minutos sin publicaciones del teléfono. Reinicios, despliegues o suspensión del servicio las eliminan: crear otra sesión. No hay persistencia de sesiones ni garantía de entrega; la autoridad y el almacenamiento siguen en Android.
+- Una única instancia del servidor mantiene las sesiones en memoria durante un máximo de 10 minutos sin publicaciones del teléfono. Reinicios o despliegues pueden eliminarlas: la app avisa cuando la sesión ya no existe y permite iniciar otra. La suspensión y los límites del servicio pueden interrumpir la conexión. No hay persistencia de sesiones ni garantía de entrega; la autoridad y el almacenamiento siguen en Android.
 - Tras una pérdida de red la página muestra la interrupción y vuelve a intentar. Se envía una instantánea aproximadamente cada medio segundo mientras la app está en primer plano. Hay retardo variable; no se garantiza sincronía audiovisual exacta ni continuidad sin Internet.
 - Se transmite el ángulo actual, por lo que la posición de la rueda puede revelar visualmente el resultado cerca del final. El texto de resultado solo se publica después de la confirmación local. No usar la pantalla como prueba criptográfica o auditoría del sorteo.
 - El servicio aplica límites básicos de sesiones y tamaño, pero no sustituye una revisión de seguridad independiente ni protección completa contra abuso. La versión gratuita de Render puede suspenderse tras inactividad, presentar arranque lento y tiene límites de uso. Verificar el servicio y la conectividad antes de un evento.
@@ -23,3 +23,5 @@ El enlace contiene dos secretos de lectura en el fragmento y no se envía al ser
 ## Verificación
 
 `node --test web/model.test.mjs web/live-client.test.mjs live/server.test.mjs`. Además ejecutar los controles Android del repositorio y probar en dos dispositivos reales: vinculación, varias modalidades y 50–60 casillas, confirmación/fallo de almacenamiento, bloqueo y retorno, rotación de pantalla, reconexión, vencimiento, reinicio del servidor y cierre de sesión. Los tests automatizados no sustituyen esa prueba integral.
+
+En la pantalla en vivo, **Ver todas las casillas** despliega la lista de números y premios, útil para ruedas con muchos espacios.

@@ -23,6 +23,7 @@ function chooseEvent(index) {
   active = events[index]; rotation = 0; $('title').textContent = active.title; $('count').textContent = `${active.segments.length} casillas · selección uniforme`; $('result').textContent = 'Todo listo para girar';
   const list = $('legend'); list.replaceChildren();
   active.segments.forEach((item, i) => { const li = document.createElement('li'), number = document.createElement('span'), dot = document.createElement('span'), label = document.createElement('span'); number.className = 'legend-index'; number.textContent = String(i + 1).padStart(2, '0'); dot.className = 'dot'; dot.style.backgroundColor = item.color; label.textContent = item.label; li.append(number, dot, label); list.append(li); });
+  $('live-legend-list').replaceChildren(...Array.from(list.children, item => item.cloneNode(true)));
   spin.disabled = false; draw();
 }
 file.addEventListener('change', async () => {
@@ -63,7 +64,7 @@ if (liveId && liveKey && /^[A-Za-z0-9_-]{43}$/.test(liveId) && /^[A-Za-z0-9_-]{4
   document.querySelector('.workspace').classList.add('live-workspace');
   document.querySelector('.notice').replaceChildren();
   const note = document.createElement('span'); note.textContent = 'Pantalla en vivo: la app controla la ruleta y confirma el resultado.'; document.querySelector('.notice').append(note);
-  spin.hidden = true; let lastShape = '', lastSequence = 0;
+  spin.hidden = true; $('live-legend').hidden = false; let lastShape = '', lastSequence = 0;
   async function pollLive() {
     try {
       const data = await readLiveSession(liveId, liveKey), snapshot = data.snapshot;

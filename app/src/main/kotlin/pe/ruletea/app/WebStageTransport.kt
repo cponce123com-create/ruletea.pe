@@ -6,6 +6,12 @@ import org.json.JSONObject
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 
+internal class WebSessionExpired: IllegalStateException("WEB_SESSION_EXPIRED")
+internal fun checkWebResponseStatus(status: Int,authenticated: Boolean) {
+    if(status==404 && authenticated) throw WebSessionExpired()
+    check(status in 200..299) { "WEB_REQUEST_FAILED" }
+}
+
 /** An ephemeral, outbound-only projection. Android remains the authority for every round. */
 internal class WebStageTransport private constructor(private val base: String,private val id: String,
     private val host: String,val viewerLink: String) {
@@ -33,7 +39,7 @@ internal class WebStageTransport private constructor(private val base: String,pr
                 c.setRequestProperty("Accept","application/json")
                 if(auth!=null) c.setRequestProperty("Authorization","Bearer $auth")
                 if(payload!=null) { c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) } }
-                check(c.responseCode in 200..299)
+                checkWebResponseStatus(c.responseCode,auth!=null)
                 val text=c.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
                     val buffer=CharArray(16385);var count=0
                     while(count<buffer.size) { val n=reader.read(buffer,count,buffer.size-count);if(n<0) break;if(n>0) count+=n }
