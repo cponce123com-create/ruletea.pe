@@ -28,6 +28,7 @@ internal data class StudioState(
     val draftStatus: String="",
     val backupBusy: Boolean=false,
     val backupStatus: String="",
+    val backupReview: RestoreHistoryReview?=null,
     val operations: EventOperations?=null,
     val operationsBusy: Boolean=false,
     val operationsStatus: String=""
@@ -51,6 +52,8 @@ internal class StudioViewModel(
     private var restoring=false
     private data class SecureTarget(val library: EventLibrary,val restore: Boolean,val password: CharArray)
     private var secureTarget: SecureTarget?=null
+    private data class PendingRestore(val target: SecureTarget,val uri: Uri,val review: RestoreHistoryReview)
+    private var pendingRestore: PendingRestore?=null
     private var photoTarget: Pair<String,String?>?=null
     private var reportTarget: String?=null
     private var pendingExport: List<ResultEntry> = emptyList()
@@ -72,7 +75,7 @@ internal class StudioViewModel(
 
     fun save(value: EventLibrary,openAfter: Boolean=false) {
         val current=mutable.value
-        if(current.library==null || current.saveBusy || current.imageBusy || current.backupBusy || current.operationsBusy || (openAfter && current.journalStatus.isNotEmpty())) return
+        if(current.library==null || current.saveBusy || current.imageBusy || current.backupBusy || current.backupReview!=null || current.operationsBusy || (openAfter && current.journalStatus.isNotEmpty())) return
         if(openAfter && current.operations?.closed==true) {
             mutable.update { it.copy(saveStatus="El evento está cerrado; no se pueden iniciar rondas.") };return
         }
@@ -222,7 +225,7 @@ internal class StudioViewModel(
 
     private fun operationsReady(current: StudioState): Boolean =
         current.library!=null && current.operations?.eventId==current.library.activeId &&
-            !current.operationsBusy && !current.saveBusy && !current.imageBusy && !current.backupBusy && current.draft==null
+            !current.operationsBusy && !current.saveBusy && !current.imageBusy && !current.backupBusy && current.backupReview==null && current.draft==null
 
     fun eventCommand(command: EventCommand) {
         val current=mutable.value
@@ -307,17 +310,45 @@ internal class StudioViewModel(
             mutable.update { it.copy(backupBusy=false,backupStatus="Operación cancelada") }
             return
         }
+        executeSecureBackup(target,uri,null)
+    }
+
+    fun cancelRestoreReview() {
+        val pending=pendingRestore ?: return
+        pendingRestore=null
+        pending.target.password.fill(0.toChar())
+        mutable.update { it.copy(backupBusy=false,backupReview=null,backupStatus="Restauración cancelada. No se modificó el historial.") }
+    }
+
+    fun confirmRestoreReview() {
+        val pending=pendingRestore ?: return
+        pendingRestore=null
+        mutable.update { it.copy(backupBusy=true,backupReview=null,backupStatus="") }
+        executeSecureBackup(pending.target,pending.uri,pending.review)
+    }
+
+    private fun executeSecureBackup(target: SecureTarget,uri: Uri,approval: RestoreHistoryReview?) {
         val job=viewModelScope.launch {
+            var retained=false
             try {
                 if(target.restore) {
-                    val result=draftMutex.withLock { repository.restoreSecureEvent(uri,target.library,target.password) }
+                    val result=draftMutex.withLock { repository.restoreSecureEvent(uri,target.library,target.password,approval) }
+                    val review=(result.exceptionOrNull() as? BackupReviewRequired)?.review
+                    if(review!=null) {
+                        pendingRestore=PendingRestore(target,uri,review)
+                        retained=true
+                        mutable.update { it.copy(backupBusy=false,backupReview=review,backupStatus="Revisa las rondas antes de restaurar.") }
+                        return@launch
+                    }
                     mutable.update { previous ->
                         result.fold({ restored -> previous.copy(library=restored.library,history=restored.history,
-                            operations=restored.operations,backupBusy=false,backupStatus="Evento restaurado con sus registros y fotos",
+                            operations=restored.operations,backupBusy=false,backupReview=null,
+                            backupStatus=if(restored.discardedCount==0) "Evento restaurado con sus registros y fotos"
+                                else "Evento restaurado. Se conservaron las 100 rondas más recientes; "+restored.discardedCount+" salieron del historial general.",
                             draft=null,draftStatus="",page=StudioPage.HOME) }, { error ->
                             previous.copy(library=if(error is BackupWriteUnconfirmed) null else previous.library,
-                                startupFailed=error is BackupWriteUnconfirmed,backupBusy=false,backupStatus=when(error) {
-                                is BackupConflict -> "No se importó: evento duplicado o límite de eventos/rondas alcanzado."
+                                startupFailed=error is BackupWriteUnconfirmed,backupBusy=false,backupReview=null,backupStatus=when(error) {
+                                is BackupConflict -> "No se importó: evento duplicado, límite de eventos o respaldo cambiado. Revisa el archivo."
                                 is BackupWriteUnconfirmed -> "No se confirmó la escritura. Reinicia la aplicación antes de continuar."
                                 else -> "No se pudo restaurar. Revisa la contraseña, archivo y espacio disponible."
                             },journalStatus=if(error is BackupWriteUnconfirmed) RECOVERY_ERROR else previous.journalStatus)
@@ -327,13 +358,14 @@ internal class StudioViewModel(
                     val ok=draftMutex.withLock { repository.exportSecureEvent(uri,target.library,target.password) }
                     mutable.update { it.copy(backupBusy=false,backupStatus=if(ok) "Respaldo cifrado exportado" else "No se pudo exportar. Comprueba las fotos y el espacio disponible.") }
                 }
-            } finally { target.password.fill(0.toChar()) }
+            } finally { if(!retained) target.password.fill(0.toChar()) }
         }
-        job.invokeOnCompletion { target.password.fill(0.toChar()) }
+        job.invokeOnCompletion { cause -> if(cause!=null) target.password.fill(0.toChar()) }
     }
     override fun onCleared() {
         secureTarget?.password?.fill(0.toChar())
-        secureTarget=null
+        pendingRestore?.target?.password?.fill(0.toChar())
+        secureTarget=null;pendingRestore=null
         super.onCleared()
     }
 

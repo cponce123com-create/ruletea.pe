@@ -201,10 +201,16 @@ internal fun studioDrawBlock(ops: EventOperations?,wheel: WheelConfig): String? 
         ops.closed -> "Evento cerrado. Consulta los registros."
         ops.winners.any { it.round.status==RoundStatus.PENDING } -> "Hay una ronda pendiente de recuperar."
         ops.winners.size>=EventOperations.WINNER_LIMIT -> "Límite de resultados alcanzado."
-        ops.drawRules.fixedPrize?.let { prize -> wheel.segments.none { it.label==prize } }==true ->
-            "Elige un premio establecido que exista en la ruleta."
-        ops.drawRules.mode!=DrawMode.PRIZES && ops.participants.size !in 2..FREE_WHEEL_LIMIT ->
-            "Registra de 2 a "+FREE_WHEEL_LIMIT+" participantes para esta modalidad."
+        ops.drawRules.fixedPrize!=null && ops.fixedPrizeFor(wheel)==null ->
+            "El premio establecido no está disponible. Elige otro premio o reactiva el obsequio."
+        (ops.drawRules.mode==DrawMode.PRIZES || ops.drawRules.mode==DrawMode.MIXED) && ops.prizeSegments(wheel).size<2 ->
+            "Se necesitan al menos dos casillas de premios activos. Reactiva o agrega obsequios."
+        ops.drawRules.mode!=DrawMode.PRIZES && ops.awaitingMixedPrize()==null && ops.eligibleParticipants().isEmpty() ->
+            "No quedan participantes elegibles. Registra o reactiva personas, o cambia la regla de exclusión."
+        ops.drawRules.mode!=DrawMode.PRIZES && ops.awaitingMixedPrize()==null && ops.eligibleParticipants().size==1 ->
+            "Solo queda un participante elegible. Registra o reactiva otro; no se puede girar con una sola casilla."
+        ops.drawRules.mode!=DrawMode.PRIZES && ops.awaitingMixedPrize()==null && ops.eligibleParticipants().size>FREE_WHEEL_LIMIT ->
+            "Hay más de 60 participantes elegibles. Retira temporalmente personas hasta tener como máximo 60."
         else -> "No hay una ronda disponible con la configuración actual."
     }
 }

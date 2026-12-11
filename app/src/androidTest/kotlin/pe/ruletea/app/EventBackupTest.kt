@@ -109,13 +109,13 @@ class EventBackupTest {
         assertTrue(from.show.beginRound(RoundRecord(original.active.wheel.title,original.active.wheel.segments.first().label,10,original.activeId,"pending")))
         assertTrue(runCatching { from.backup.write(ByteArrayOutputStream(),original,password) }.isFailure)
     }
-    @Test fun historyCapacityDoesNotSilentlyEvictExistingRecords() {
+    @Test fun historyCapacityRequiresExactApprovalAndRetainsNewestRecords() {
         val from=storage()
         val start=from.show.library()
         val event=ShowStore.newEvent("Evento portable")
         val source=EventLibrary(start.events+event,event.id)
         assertTrue(from.show.confirmLibrary(source))
-        val item=RoundRecord(event.wheel.title,event.wheel.segments.first().label,1,event.id,"source-r")
+        val item=RoundRecord(event.wheel.title,event.wheel.segments.first().label,1000,event.id,"source-r")
         assertTrue(from.show.beginRound(item))
         assertTrue(from.show.finishRound(item.roundId))
         val encoded=ByteArrayOutputStream().also { from.backup.write(it,source,password) }.toByteArray()
@@ -125,9 +125,19 @@ class EventBackupTest {
             RoundRecord(before.active.wheel.title,before.active.wheel.segments.first().label,i.toLong(),before.activeId,"existing-"+i)
         }
         assertTrue(to.show.restoreEvent(before,before,previous) { })
-        assertTrue(runCatching { to.backup.restore(ByteArrayInputStream(encoded),before,password) }.exceptionOrNull() is BackupConflict)
+        val review=(runCatching { to.backup.restore(ByteArrayInputStream(encoded),before,password) }.exceptionOrNull() as BackupReviewRequired).review
+        assertEquals(listOf(previous.first()),review.merge.discarded)
         assertEquals(before,to.show.library())
         assertEquals(previous,to.show.history())
         assertFalse(to.ops.read(before.activeId).hasData)
+        val wrong=review.copy(metadataDigest="wrong")
+        assertTrue(runCatching { to.backup.restore(ByteArrayInputStream(encoded),before,password,wrong) }.exceptionOrNull() is BackupReviewRequired)
+        assertEquals(previous,to.show.history())
+        val restored=to.backup.restore(ByteArrayInputStream(encoded),before,password,review)
+        assertEquals(1,restored.discardedCount)
+        assertEquals(RoundLedger.LIMIT,restored.history.size)
+        assertEquals(item,restored.history.first())
+        assertEquals(review.merge.retained,to.show.history())
+        assertEquals(event.id,restored.library.activeId)
     }
 }

@@ -397,7 +397,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, begin: s
                     nextStepLabel=if(nextPlan?.kind==DrawKind.MIXED_PRIZE) "Preparar giro del premio" else "Preparar siguiente rueda",
                     startBlocked=nextPlan==null || nextPlan!=displayPlan || !inForeground || !allowRemote,
                     blockedReason=if(!allowRemote && !running) "Vuelve al administrador y desbloquea el acceso para iniciar otra ronda." else if(nextPlan==null && storageError==null && !running)
-                        "No hay una ronda disponible. Revisa participantes, premio y límite en el administrador." else null,
+                        studioDrawBlock(operations,settings.wheel) ?: "No hay una ronda disponible. Revisa el administrador." else null,
                     startLabel=when(displayPlan?.kind) {
                         DrawKind.MIXED_PERSON -> "Girar por participante"
                         DrawKind.MIXED_PRIZE -> "Girar por premio"

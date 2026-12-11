@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         if(!isChangingConfigurations) {
             unlocked=false
             studio.consumeOpenRequest()
+            studio.cancelRestoreReview()
         }
     }
     private fun immersive(active: Boolean) {
@@ -110,6 +111,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     else if(!unlocked) PinScreen(studio.pins) { unlocked=lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+                    else if(state.backupReview!=null) Surface(Modifier.fillMaxSize()) {
+                        RestoreHistoryDialog(checkNotNull(state.backupReview),studio::cancelRestoreReview,studio::confirmRestoreReview)
+                    }
                     else if(remoteMode) RemoteClientScreen(stageForeground) { remoteMode=false }
                     else if(managing && state.operations!=null) EventOperationsScreen(settings,checkNotNull(state.operations),state.history,state.operationsBusy,state.operationsStatus,studio::eventCommand,{ giftId ->
                         if(studio.prepareEventPhoto(giftId)) {

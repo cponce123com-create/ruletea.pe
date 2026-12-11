@@ -33,4 +33,15 @@ class RoundLedgerTest {
         assertTrue(RoundLedger(listOf(legacy)).begin(record("new"))!!.recover().history.contains(legacy))
         assertNull(RoundLedger(emptyList()).begin(record("")))
     }
+    @Test fun restorationSortsBothHistoriesAndKeepsNewestWithStableTies() {
+        val existing=(1..100).map { record("local-"+it).copy(time=it.toLong()) }
+        val imported=listOf(record("new").copy(time=101),record("old").copy(time=0),record("tie").copy(time=100))
+        val plan=RoundLedger.mergeForRestore(existing,imported)
+        assertEquals(100,plan.retained.size)
+        assertEquals(listOf("new","local-100","tie"),plan.retained.take(3).map { it.roundId })
+        assertEquals(listOf("local-2","local-1","old"),plan.discarded.map { it.roundId })
+        assertEquals(existing,existing.toList())
+        assertFailsWith<IllegalArgumentException> { RoundLedger.mergeForRestore(existing,listOf(existing.first())) }
+        assertEquals(emptyList(),RoundLedger.mergeForRestore(emptyList(),emptyList()).discarded)
+    }
 }

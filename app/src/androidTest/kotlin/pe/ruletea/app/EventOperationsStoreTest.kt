@@ -50,4 +50,31 @@ class EventOperationsStoreTest {
         assertTrue(runCatching { store.apply("e",EventCommand.Close(1),emptyList()) }.isFailure)
         assertEquals("broken",prefs.getString("eventOpsV1:e",null))
     }
+    @Test fun versionsOneThroughThreeRemainReadableAndPhaseOneFieldsRoundTrip() {
+        val store=operations()
+        val original=EventOperations("e",gifts=listOf(EventGift("g","Regalo",3)),participants=listOf(FreeParticipant("p","Ana")))
+        for(version in 1..3) {
+            val json=org.json.JSONObject(store.encode(original)).put("version",version)
+            json.remove("excludeWinners")
+            val gift=json.getJSONArray("gifts").getJSONObject(0)
+            gift.remove("retired");gift.remove("previousLabels")
+            json.getJSONArray("participants").getJSONObject(0).remove("retired")
+            if(version==1) json.remove("winners")
+            if(version<3) { json.remove("drawMode");json.remove("fixedPrize") }
+            assertEquals(original,store.decode("e",json.toString()))
+        }
+        store.apply("e",EventCommand.AddGift(original.gifts.single()),emptyList())
+        store.apply("e",EventCommand.Register(original.participants.single()),emptyList())
+        store.apply("e",EventCommand.EditGift("g","Canasta",4),emptyList())
+        store.apply("e",EventCommand.SetGiftRetired("g",true),emptyList())
+        store.apply("e",EventCommand.EditParticipant("p","Ana María"),emptyList())
+        store.apply("e",EventCommand.SetParticipantRetired("p",true),emptyList())
+        store.apply("e",EventCommand.SetDrawRules(DrawRules(excludeWinners=false)),emptyList())
+        val restored=operations().read("e")
+        assertEquals(FreeParticipant("p","Ana María",true),restored.participants.single())
+        assertEquals(EventGift("g","Canasta",4,retired=true,previousLabels=setOf("Regalo")),restored.gifts.single())
+        assertFalse(restored.drawRules.excludeWinners)
+        assertEquals(restored,store.decode("e",store.encode(restored)))
+        assertFalse(checkNotNull(prefs.getString("eventOpsV2:e",null)).contains("Ana María"))
+    }
 }

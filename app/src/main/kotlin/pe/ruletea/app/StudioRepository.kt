@@ -33,7 +33,7 @@ internal interface StudioDataSource {
     suspend fun eventPhoto(eventId: String,giftId: String?,uri: Uri): Result<OperationResult>
     suspend fun eventReport(uri: Uri,eventId: String): Boolean
     suspend fun exportSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Boolean
-    suspend fun restoreSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Result<RestoredEvent>
+    suspend fun restoreSecureEvent(uri: Uri,library: EventLibrary,password: CharArray,approval: RestoreHistoryReview?=null): Result<RestoredEvent>
 }
 
 /** IO boundary for the Studio. No Activity, Compose state or user-facing exception messages. */
@@ -182,10 +182,15 @@ internal class StudioRepository(
         check(store.library().activeId==eventId)
         if(command is EventCommand.Close) check(recoverRounds())
         else check(eventStore.read(eventId).winners.none { it.round.status==RoundStatus.PENDING })
-        if(command is EventCommand.SetDrawRules && command.rules.fixedPrize!=null &&
-            store.library().active.wheel.segments.none { it.label==command.rules.fixedPrize })
-            OperationResult.Rejected(OperationError.INVALID)
-        else eventStore.apply(eventId,command,store.history())
+        val operations=eventStore.read(eventId)
+        val wheel=store.library().active.wheel
+        when {
+            command is EventCommand.SetDrawRules && command.rules.fixedPrize!=null &&
+                operations.fixedPrizeFor(wheel,command.rules.fixedPrize)==null -> OperationResult.Rejected(OperationError.INVALID)
+            command is EventCommand.EditGift && operations.giftRenameConflicts(wheel,command.giftId,command.label) ->
+                OperationResult.Rejected(OperationError.DUPLICATE)
+            else -> eventStore.apply(eventId,command,store.history())
+        }
     }
 
     override suspend fun eventPhoto(eventId: String,giftId: String?,uri: Uri): Result<OperationResult> = io("OPS_PHOTO_FAILED") {
@@ -213,11 +218,11 @@ internal class StudioRepository(
         true
     }.getOrDefault(false)
 
-    override suspend fun restoreSecureEvent(uri: Uri,library: EventLibrary,password: CharArray): Result<RestoredEvent> = io("SECURE_RESTORE_FAILED") {
+    override suspend fun restoreSecureEvent(uri: Uri,library: EventLibrary,password: CharArray,approval: RestoreHistoryReview?): Result<RestoredEvent> = io("SECURE_RESTORE_FAILED") {
         require(uri.scheme=="content")
         check(store.library()==library && store.readDraft(library)==null)
         try {
-            app.contentResolver.openInputStream(uri)?.use { portableBackup.restore(it,library,password) } ?: error("INPUT_UNAVAILABLE")
+            app.contentResolver.openInputStream(uri)?.use { portableBackup.restore(it,library,password,approval) } ?: error("INPUT_UNAVAILABLE")
         } catch(e: BackupWriteUnconfirmed) {
             storageUnconfirmed=true
             throw e
