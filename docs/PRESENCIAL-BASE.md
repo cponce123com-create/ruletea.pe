@@ -24,3 +24,9 @@ La vista previa aritmética interpreta 1 como devolución del importe, 2 como pa
 Antes de cualquier uso real faltan, entre otros, reglas completas de especiales y múltiples ganadores, inventario y valor de premios, condiciones de cierre y anulación, registro durable y recuperación, pruebas de concurrencia y auditoría independiente. También corresponde verificar la normativa y autorizaciones aplicables a la operación concreta; no se supone que la normativa de plataformas a distancia se aplique automáticamente a un evento presencial.
 
 Referencia de distribución: [reglamento de Pennsylvania, secciones de Crazy Time](https://www.pacodeandbulletin.gov/secure/pacode/data/058/chapter690/058_0690.pdf). Referencia peruana para juegos a distancia: [MINCETUR, Ley 31557 y reglamento](https://apuestasdeportivas.mincetur.gob.pe/).
+
+## Prototipo de rondas en memoria
+
+El modelo permite ensayar apertura, registro de apuestas identificadas por participante, cierre y vista previa por casilla; ya no admite añadir apuestas después del cierre. Distingue personas con el mismo nombre mediante identificadores y agrupa sus opciones antes de calcular la vista previa. La selección debe proceder de un componente externo; el modelo no determina el resultado. Los estados y apuestas creados por el modelo se congelan para evitar cambios accidentales a través de sus referencias.
+
+Estas restricciones no son controles de seguridad: el código ejecutado por el navegador puede manipularse, los datos no son durables ni autenticados, y no existe caja, autorización, trazabilidad, recuperación o garantía contra duplicados entre procesos. No se han definido la adjudicación ni el pago de especiales. El módulo no está conectado a la interfaz o al servicio y no debe emplearse para aceptar o liquidar dinero real.

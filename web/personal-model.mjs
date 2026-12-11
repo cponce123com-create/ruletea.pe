@@ -25,3 +25,45 @@ export function previewPersonalSettlement(wagers, result) {
   if (!Number.isSafeInteger(payment)) throw Error('Monto demasiado grande');
   return {totalCents:total,matchedCents:matched,paymentCents:payment,netCents:payment-total,status:'numeric_preview'};
 }
+
+// Pure state-machine prototype: callers are responsible for durability, identity and access control.
+const idPattern=/^[A-Za-z0-9_-]{1,64}$/;
+const safeAdd=(a,b)=>{const v=a+b;if(!Number.isSafeInteger(v)) throw Error('Monto demasiado grande');return v;};
+export function newPersonalRound(id) {
+  if(typeof id!=='string' || !idPattern.test(id)) throw Error('Identificador inválido');
+  return Object.freeze({id,status:'open',wagers:Object.freeze([]),slot:null,preview:null});
+}
+export function addPersonalWager(round, wager) {
+  if(!round || round.status!=='open') throw Error('La ronda no admite apuestas');
+  if(!wager || typeof wager.id!=='string' || !idPattern.test(wager.id) || typeof wager.personId!=='string' || !idPattern.test(wager.personId) ||
+     typeof wager.name!=='string' || !wager.name.trim() || wager.name.length>60 || /[\u0000-\u001f\u007f]/.test(wager.name) ||
+     !categories.has(wager.category) || !Number.isSafeInteger(wager.cents) || wager.cents<=0) throw Error('Apuesta inválida');
+  if(round.wagers.length>=1000 || round.wagers.some(x=>x.id===wager.id)) throw Error('Apuesta duplicada o límite alcanzado');
+  const existing=round.wagers.find(x=>x.personId===wager.personId);
+  if(existing && existing.name!==wager.name.trim()) throw Error('El participante tiene otro nombre');
+  if(!existing && new Set(round.wagers.map(x=>x.personId)).size>=500) throw Error('Límite de participantes');
+  const copy=Object.freeze({id:wager.id,personId:wager.personId,name:wager.name.trim(),category:wager.category,cents:wager.cents});
+  round.wagers.reduce((sum,x)=>safeAdd(sum,x.cents),copy.cents);
+  return Object.freeze({...round,wagers:Object.freeze([...round.wagers,copy])});
+}
+export function closePersonalRound(round) {
+  if(!round || round.status!=='open' || round.wagers.length===0) throw Error('No se puede cerrar la ronda');
+  return Object.freeze({...round,status:'closed'});
+}
+/** Slot must come from the event's recorded selection; no random number is generated here. */
+export function previewPersonalRound(round, slotId) {
+  if(!round || round.status!=='closed') throw Error('La ronda debe estar cerrada');
+  const slot=personalSlots().find(x=>x.slot===slotId);
+  if(!slot) throw Error('Casilla inválida');
+  const grouped=new Map();
+  for(const wager of round.wagers) {
+    if(!grouped.has(wager.personId)) grouped.set(wager.personId,{personId:wager.personId,name:wager.name,wagers:[]});
+    grouped.get(wager.personId).wagers.push(wager);
+  }
+  const people=Object.freeze(Array.from(grouped.values(),person=>Object.freeze({personId:person.personId,name:person.name,...previewPersonalSettlement(person.wagers,slot.id)})));
+  const totalCents=people.reduce((sum,p)=>safeAdd(sum,p.totalCents),0);
+  const special=people.some(p=>p.status==='special_rule_pending');
+  const preview={status:special?'special_rule_pending':'numeric_preview',totalCents,people};
+  if(!special) preview.paymentCents=people.reduce((sum,p)=>safeAdd(sum,p.paymentCents),0);
+  return Object.freeze({...round,status:'previewed',slot:slot.slot,preview:Object.freeze(preview)});
+}
