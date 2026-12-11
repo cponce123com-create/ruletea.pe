@@ -10,7 +10,7 @@ import pe.ruletea.engine.*
 import java.time.Instant
 
 internal data class StudioBoot(val library: EventLibrary,val history: List<ResultEntry>,val recovered: Boolean,val draft: EditorDraft?=null,val draftWarning: Boolean=false,val operations: EventOperations=EventOperations(library.activeId))
-internal data class JournalUpdate(val ok: Boolean,val history: List<ResultEntry>)
+internal data class JournalUpdate(val ok: Boolean,val history: List<ResultEntry>,val operations: EventOperations?=null)
 internal data class ImageTarget(val eventId: String,val index: Int,val previous: Segment)
 
 /** Narrow port for the saved Studio state; allows deterministic failure tests. */
@@ -19,6 +19,7 @@ internal interface StudioDataSource {
     suspend fun initialize(): Result<StudioBoot>
     suspend fun save(library: EventLibrary): Boolean
     suspend fun begin(record: ResultEntry): Boolean
+    suspend fun beginFor(record: ResultEntry,person: FreeParticipant?): Boolean = if(person==null) begin(record) else false
     suspend fun finish(id: String): JournalUpdate
     suspend fun recover(): JournalUpdate
     suspend fun importImage(uri: Uri,target: ImageTarget,library: EventLibrary): Result<EventLibrary>
@@ -65,8 +66,9 @@ internal class StudioRepository(
         check(pins.initialize())
         val library=store.library()
         // Eagerly migrate and authenticate every existing event before offering the administrator.
-        val activeOperations=library.events.map { eventStore.read(it.id) }.first { it.eventId==library.activeId }
-        val recovered=store.recoverPending()
+        library.events.forEach { eventStore.read(it.id) }
+        val recovered=recoverRounds()
+        val activeOperations=eventStore.read(library.activeId)
         val draft=runCatching { store.readDraft(library) }
         StudioBoot(library,store.history(),recovered,draft.getOrNull(),draft.isFailure,activeOperations)
     }
@@ -84,20 +86,28 @@ internal class StudioRepository(
         true
     }.getOrDefault(false)
 
-    override suspend fun begin(record: ResultEntry): Boolean=io("ROUND_BEGIN_FAILED") {
+    override suspend fun begin(record: ResultEntry): Boolean=beginFor(record,null)
+    override suspend fun beginFor(record: ResultEntry,person: FreeParticipant?): Boolean=io("ROUND_BEGIN_FAILED") {
         val event=store.library().active
-        if(event.id!=record.eventId || eventStore.read(record.eventId).closed || event.wheel.segments.none { it.label==record.label }) false
-        else store.beginRound(record)
+        if(event.id!=record.eventId || record.roundId.isBlank() || record.time<0 ||
+            event.wheel.segments.none { it.label==record.label } || !eventStore.read(record.eventId).canCapture(record.roundId)) false
+        else checkRoundWrite(store.beginRoundWith(record) { editor,round -> eventStore.stageRound(editor,round,person) })
     }.getOrDefault(false)
 
+    private fun checkRoundWrite(ok: Boolean): Boolean {
+        if(store.roundWriteUnconfirmed) { eventStore.markUnconfirmed();storageUnconfirmed=true }
+        return ok
+    }
+    private fun recoverRounds(): Boolean=checkRoundWrite(store.recoverPendingWith { edit,round -> eventStore.stageRound(edit,round) })
+    private fun journalUpdate(ok: Boolean)=JournalUpdate(ok,store.history(),
+        if(ok) eventStore.read(store.library().activeId) else null)
+
     override suspend fun finish(id: String): JournalUpdate=io("ROUND_FINISH_FAILED") {
-        val ok=store.finishRound(id)
-        JournalUpdate(ok,store.history())
+        journalUpdate(checkRoundWrite(store.finishRoundWith(id) { edit,round -> eventStore.stageRound(edit,round) }))
     }.getOrDefault(JournalUpdate(false,emptyList()))
 
     override suspend fun recover(): JournalUpdate=io("ROUND_RECOVER_FAILED") {
-        val ok=store.recoverPending()
-        JournalUpdate(ok,store.history())
+        journalUpdate(recoverRounds())
     }.getOrDefault(JournalUpdate(false,emptyList()))
 
     override suspend fun importImage(uri: Uri,target: ImageTarget,library: EventLibrary): Result<EventLibrary> = io("IMAGE_IMPORT_FAILED") {
@@ -165,7 +175,8 @@ internal class StudioRepository(
 
     override suspend fun eventCommand(eventId: String,command: EventCommand): Result<OperationResult> = io("OPS_WRITE_FAILED") {
         check(store.library().activeId==eventId)
-        if(command is EventCommand.Close) check(store.recoverPending())
+        if(command is EventCommand.Close) check(recoverRounds())
+        else check(eventStore.read(eventId).winners.none { it.round.status==RoundStatus.PENDING })
         eventStore.apply(eventId,command,store.history())
     }
 
