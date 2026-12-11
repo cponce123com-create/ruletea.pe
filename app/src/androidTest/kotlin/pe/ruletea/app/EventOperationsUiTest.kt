@@ -54,4 +54,52 @@ class EventOperationsUiTest {
         compose.onNodeWithTag("ops-confirm-mode").performClick()
         compose.runOnIdle { assertEquals(EventCommand.SetDrawRules(value.drawRules.copy(excludeWinners=false)),command.get()) }
     }
+    @Test fun pastedNamesRequireReviewAndDuplicateAcknowledgement() {
+        val settings=ShowStore.newEvent()
+        val original=EventOperations(settings.id,participants=listOf(FreeParticipant("existing","Ana")))
+        var result by mutableStateOf<EventCommand.RegisterBatch?>(null)
+        compose.setContent { StudioTheme {
+            ParticipantBatchDialog(original,{}, {result=it})
+        } }
+        compose.onNodeWithTag("batch-names").performTextInput("Ana\nLuis\nLUIS")
+        compose.onNodeWithTag("batch-names").performImeAction()
+        compose.onNodeWithTag("batch-confirm").performClick()
+        compose.onNodeWithTag("batch-confirm").assertIsNotEnabled()
+        compose.onNodeWithTag("batch-allow-duplicates").performScrollTo().performClick()
+        compose.onNodeWithTag("batch-confirm").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("Ana","Luis","LUIS"),result?.participants?.map { it.alias })
+            assertEquals(3,result?.participants?.map { it.id }?.distinct()?.size)
+        }
+    }
+    @Test fun guidedModeCannotAdvanceUntilSavedAndReviewBlocksInsufficientRoster() {
+        val settings=ShowStore.newEvent()
+        var ops by mutableStateOf(EventOperations(settings.id))
+        val next=AtomicReference<SetupStep?>()
+        compose.setContent { StudioTheme {
+            EventOperationsScreen(settings,ops,emptyList(),false,"",{ command ->
+                val applied=ops.apply(command)
+                if(applied is OperationResult.Saved) ops=applied.value
+            },{},{},{},initialTab=OpsTab.MODE,guideStep=SetupStep.MODE,guideNext={next.set(SetupStep.PRIZES)})
+        } }
+        compose.onNodeWithTag("ops-list").performScrollToNode(hasTestTag("guide-mode-MIXED"))
+        compose.onNodeWithTag("guide-mode-MIXED").performClick()
+        compose.onNodeWithTag("setup-next").assertIsNotEnabled()
+        compose.onNodeWithTag("ops-list").performScrollToNode(hasTestTag("guide-mode-save"))
+        compose.onNodeWithTag("guide-mode-save").performClick()
+        compose.onNodeWithTag("setup-next").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(DrawMode.MIXED,ops.drawRules.mode);assertEquals(SetupStep.PRIZES,next.get()) }
+    }
+    @Test fun reviewRequiresEligibleParticipantsAndEnablesOnlyWhenReady() {
+        val settings=ShowStore.newEvent()
+        var ops by mutableStateOf(EventOperations(settings.id,drawRules=DrawRules(DrawMode.NUMBERS,settings.wheel.segments.first().label)))
+        var opened by mutableStateOf(false)
+        compose.setContent { StudioTheme {
+            SetupReview(settings,ops,"",false,{},{},{},{opened=true})
+        } }
+        compose.onNodeWithTag("setup-launch").assertIsNotEnabled()
+        compose.runOnIdle { ops=ops.copy(participants=listOf(FreeParticipant("p","Ana"),FreeParticipant("q","Luis"))) }
+        compose.onNodeWithTag("setup-launch").assertIsEnabled().performClick()
+        compose.runOnIdle { assertTrue(opened) }
+    }
 }

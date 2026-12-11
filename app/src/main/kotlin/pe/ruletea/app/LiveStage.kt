@@ -335,7 +335,7 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
                     })
             }
             if(wide) Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                wheel(Modifier.weight(1.52f).fillMaxHeight())
+                wheel(Modifier.weight(1.8f).fillMaxHeight())
                 panel(Modifier.weight(1f).fillMaxHeight())
             } else Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 wheel(Modifier.weight(1f).fillMaxWidth())
@@ -343,122 +343,5 @@ internal fun LiveStage(settings: ShowSettings, foreground: ()->Boolean, session:
             }
         }
         if(settings.effects && !settings.reducedMotion && phase==ShowPhase.CELEBRATION && result!=null) StageCelebration(settings,{phaseProgress})
-    }
-}
-
-@Composable
-internal fun StagePanel(settings: ShowSettings,phaseText: String,phase: ShowPhase,running: Boolean,countdown: Int,
-    result: String?,imageId: String?,compact: Boolean,progress: ()->Float,error: String?,wheelReady: Boolean,
-    externalConnected: Boolean,narrationReady: Boolean,start: ()->Unit,exit: ()->Unit,modifier: Modifier=Modifier,branding: pe.ruletea.engine.EventBranding=pe.ruletea.engine.EventBranding(),
-    startsPaused: Boolean=false,openRemote: (()->Unit)?=null,remoteLabel: String?=null,
-    choosePerson: (()->Unit)?=null,nextAlias: String?=null,clearPerson: ()->Unit={},
-    chooseWinner: (()->Unit)?=null,winnerAlias: String?=null,operationsBusy: Boolean=false,operationsStatus: String="",archiveFull: Boolean=false,
-    modeLabel: String="RULETA DE PREMIOS",prizeNote: String?=null,nextStep: (()->Unit)?=null,
-    nextStepLabel: String="Preparar siguiente rueda",startBlocked: Boolean=false,blockedReason: String?=null,startLabel: String="Girar ruleta") {
-    val accent=Color(settings.theme.accent)
-    val text=Color(0xFFF4F5F7)
-    Surface(modifier,shape=RoundedCornerShape(20.dp),color=Color(0xD90C1119),border=BorderStroke(1.dp,accent.copy(alpha=.25f))) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val viewport=maxHeight
-            val pad=if(compact) 8.dp else 14.dp
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=viewport).padding(pad),
-                verticalArrangement=Arrangement.spacedBy(if(compact) 5.dp else 9.dp,Alignment.CenterVertically),
-                horizontalAlignment=Alignment.CenterHorizontally) {
-                Text("RULETEA.PE  /  EN VIVO",color=accent,style=MaterialTheme.typography.labelMedium)
-                if(branding.logoId!=null) AssetThumbnail(branding.logoId,Modifier.fillMaxWidth().height(if(compact) 30.dp else 48.dp))
-                if(branding.organizer.isNotBlank()) Text(branding.organizer,color=text,style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
-                if(branding.sponsor.isNotBlank()) Text("Patrocina: "+branding.sponsor,color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text(settings.wheel.title,color=text,style=if(compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                    textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,modifier=Modifier.semantics { heading() })
-                Text(modeLabel,color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall)
-                if(prizeNote!=null) Text("Premio: "+prizeNote,color=accent,textAlign=TextAlign.Center,style=MaterialTheme.typography.bodySmall)
-                HorizontalDivider(color=accent.copy(alpha=.20f))
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-                    repeat(6) { step ->
-                        val completed=(running || result!=null) && phase.ordinal>=step
-                        Box(Modifier.weight(1f).height(3.dp).background(if(completed) accent else accent.copy(alpha=.17f),RoundedCornerShape(3.dp)))
-                    }
-                }
-                Text(phaseText,color=accent,style=MaterialTheme.typography.labelLarge,textAlign=TextAlign.Center,
-                    modifier=Modifier.semantics { liveRegion=LiveRegionMode.Polite })
-                if(!running && result==null && branding.welcome.isNotBlank()) Text(branding.welcome,color=text,style=MaterialTheme.typography.bodyMedium,textAlign=TextAlign.Center)
-                if(countdown>0) Text(countdown.toString().padStart(2,'0'),color=accent,
-                    style=if(compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium)
-                if(result!=null) ResultPresentation(settings,result,imageId,compact,progress)
-                if(openRemote!=null) TextButton(onClick=openRemote,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-remote")) { Text(remoteLabel ?: "Control remoto local") }
-                if(!running) {
-                    if(winnerAlias!=null) Text("Ganador: "+winnerAlias,color=text,style=MaterialTheme.typography.bodyMedium)
-                    if(chooseWinner!=null) OutlinedButton(onClick=chooseWinner,enabled=!operationsBusy,modifier=Modifier.fillMaxWidth().testTag("stage-assign-winner")) { Text("Registrar ganador") }
-                    if(choosePerson!=null) {
-                        OutlinedButton(onClick=choosePerson,enabled=!operationsBusy && !archiveFull,modifier=Modifier.fillMaxWidth().testTag("stage-choose-person")) { Text(nextAlias?.let { "Próximo giro: "+it } ?: "Elegir participante (opcional)") }
-                        if(nextAlias!=null) TextButton(onClick=clearPerson) { Text("Quitar participante") }
-                    }
-                    if(archiveFull) Text("Límite de resultados alcanzado. Consulta el resumen.",color=accent)
-                    if(operationsStatus.isNotBlank()) Text(operationsStatus,color=text,style=MaterialTheme.typography.bodySmall)
-                    if(startsPaused) Text("Nuevos giros en pausa",color=accent,style=MaterialTheme.typography.bodySmall)
-                    error?.let { Text(it,color=Color(0xFFFFB4AB),style=MaterialTheme.typography.bodySmall,textAlign=TextAlign.Center) }
-                    if(settings.externalDisplay) Text(if(externalConnected) "Pantalla externa conectada" else "Sin pantalla externa compatible",
-                        color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
-                    if(settings.mix.narration && !narrationReady) Text("Voz local española no disponible o en preparación",
-                        color=text.copy(alpha=.8f),style=MaterialTheme.typography.labelSmall,textAlign=TextAlign.Center)
-                    if(blockedReason!=null) Text(blockedReason,color=accent,style=MaterialTheme.typography.bodySmall)
-                    if(nextStep!=null) Button(onClick=nextStep,enabled=!operationsBusy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-next-wheel")) { Text(nextStepLabel,textAlign=TextAlign.Center) }
-                    else Button(onClick=start,enabled=error==null && wheelReady && !startsPaused && !operationsBusy && !archiveFull && !startBlocked,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-start"),
-                        contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text(startLabel,textAlign=TextAlign.Center) }
-                    OutlinedButton(onClick=exit,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("stage-exit"),
-                        contentPadding=PaddingValues(horizontal=8.dp,vertical=6.dp)) { Text("Volver al administrador",textAlign=TextAlign.Center) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ResultPresentation(settings: ShowSettings, result: String, imageId: String?, compact: Boolean, progress: ()->Float) {
-    val accent=Color(settings.theme.accent)
-    Surface(color=Color(settings.theme.dark).copy(alpha=0.95f),shape=RoundedCornerShape(16.dp),
-        border=BorderStroke(1.dp,accent.copy(alpha=.65f)),modifier=Modifier.fillMaxWidth().padding(top=4.dp).graphicsLayer {
-            val p=if(settings.reducedMotion || !settings.effects) 1f else progress().coerceIn(0f,1f)
-            alpha=.70f+.30f*p;scaleX=.96f+.04f*p;scaleY=scaleX
-        }) {
-        Column(Modifier.padding(if(compact) 6.dp else 12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-            Text("RESULTADO CONFIRMADO",color=accent,style=MaterialTheme.typography.labelSmall,modifier=Modifier.testTag("stage-confirmed"))
-            if(imageId!=null) AssetThumbnail(imageId,Modifier.fillMaxWidth().height(if(compact) 42.dp else 68.dp))
-            else if(!compact && settings.revealStyle!=RevealStyle.CLASSIC) {
-                Canvas(Modifier.fillMaxWidth().height(64.dp)) {
-                    val p=if(settings.reducedMotion || !settings.effects) 1f else progress().coerceIn(0f,1f)
-                    val c=Offset(size.width/2,size.height/2)
-                    val r=min(size.width,size.height)*0.45f
-                    when(settings.revealStyle) {
-                        RevealStyle.GIFT -> {
-                            val top=Offset(c.x-r,c.y-r*0.1f)
-                            drawRoundRect(Color(settings.theme.colors[1]),top,Size(r*2,r*0.95f),CornerRadius(r*0.09f))
-                            drawRect(accent,Offset(c.x-r*0.14f,top.y),Size(r*0.28f,r*0.95f))
-                            val y=c.y-r*0.42f-p*r*0.48f
-                            drawRoundRect(accent,Offset(c.x-r*1.08f,y),Size(r*2.16f,r*0.28f),CornerRadius(r*0.08f))
-                            drawCircle(accent,r*0.16f,Offset(c.x-r*0.2f,y-r*0.05f),style=Stroke(2f))
-                            drawCircle(accent,r*0.16f,Offset(c.x+r*0.2f,y-r*0.05f),style=Stroke(2f))
-                        }
-                        RevealStyle.SPOTLIGHT -> {
-                            drawCircle(accent.copy(alpha=0.10f),r*(0.8f+p*0.18f),c)
-                            drawCircle(accent,r*0.75f,c,style=Stroke(2f))
-                            val star=Path().apply {
-                                for(i in 0..9) {
-                                    val a=i*PI/5-PI/2
-                                    val rr=if(i%2==0) r*0.53f else r*0.23f
-                                    val x=c.x+rr*cos(a).toFloat()
-                                    val y=c.y+rr*sin(a).toFloat()
-                                    if(i==0) moveTo(x,y) else lineTo(x,y)
-                                }
-                                close()
-                            }
-                            drawPath(star,accent)
-                        }
-                        RevealStyle.CLASSIC -> Unit
-                    }
-                }
-            }
-            Text(result,style=if(compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,color=accent,textAlign=TextAlign.Center,maxLines=4,overflow=TextOverflow.Ellipsis)
-        }
     }
 }

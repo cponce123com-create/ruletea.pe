@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import pe.ruletea.engine.SetupStep
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -56,7 +58,8 @@ internal fun AdminScreen(
     restoredDraft: EditorDraft?=null, draftStatus: String="", onDraftChange: (ShowSettings,EditorDraft?)->Unit={_,_->},
     backupStatus: String="", backup: (Boolean)->Unit={}, manage: ()->Unit={}, eventClosed: Boolean=false, operationsExist: Boolean=false,
     secureBackup: (Boolean,CharArray)->Unit={_,secret->secret.fill(0.toChar())},remoteClient: ()->Unit={},
-    operations: EventOperations?=null,openManager: ((OpsTab)->Unit)?=null
+    operations: EventOperations?=null,openManager: ((OpsTab)->Unit)?=null,
+    configure: (() -> Unit)?=null,returnToGuide: (() -> Unit)?=null
 ) {
     val settings=library.active
     val initial=remember(settings) { restoredDraft?.takeIf { it.isFor(settings) } }
@@ -97,6 +100,8 @@ internal fun AdminScreen(
     var advancedEditor by remember(settings.id) { mutableStateOf(false) }
     var advancedSettings by remember(settings.id) { mutableStateOf(false) }
     var productionTools by remember(settings.id) { mutableStateOf(false) }
+    var eventsOnly by rememberSaveable { mutableStateOf(false) }
+    var quickAccess by rememberSaveable { mutableStateOf(false) }
     val currentHistory=remember(history,settings.id) { history.filter { it.eventId==settings.id } }
     val visibleHistory=if(onlyCurrent) currentHistory else history
     val activity=remember(history,settings.id) { StudioActivitySummary.from(history,settings.id) }
@@ -127,7 +132,11 @@ internal fun AdminScreen(
     val editorScroll=rememberLazyListState()
     val settingsScroll=rememberLazyListState()
     val historyScroll=rememberLazyListState()
-    BackHandler(page!=StudioPage.HOME || dirty) { if(page!=StudioPage.HOME) navigate(StudioPage.HOME) else lockDialog=true }
+    BackHandler(returnToGuide!=null || page!=StudioPage.HOME || eventsOnly || dirty) {
+        if(returnToGuide!=null) { if(!dirty && !saveBusy) returnToGuide() else discardDialog=true }
+        else if(page!=StudioPage.HOME || eventsOnly) { eventsOnly=false;navigate(StudioPage.HOME) }
+        else lockDialog=true
+    }
 
     Surface(Modifier.fillMaxSize(),color=StudioBackground) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
@@ -144,8 +153,8 @@ internal fun AdminScreen(
             ) {
                 item(key="heading-"+page.name) {
                     Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                        Text(page.title,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.semantics { heading() })
-                        Text(page.subtitle,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
+                        Text(if(page==StudioPage.HOME && eventsOnly) "Mis eventos" else page.title,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.semantics { heading() }.testTag("studio-page-heading"))
+                        Text(if(page==StudioPage.HOME && eventsOnly) "Crea, selecciona y administra tus eventos" else page.subtitle,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                     }
                 }
                 if(eventClosed && (page==StudioPage.WHEEL || page==StudioPage.SETTINGS)) {
@@ -160,6 +169,10 @@ internal fun AdminScreen(
                     }
                     if(page==StudioPage.SETTINGS) item("closed-global-settings") {
                         StudioCard("Herramientas del estudio") {
+                            OutlinedButton(onClick={secureDialog=false},enabled=managerEnabled && journalStatus.isBlank(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("secure-backup-export")) { Text("Exportar evento cifrado") }
+                            OutlinedButton(onClick={secureDialog=true},enabled=managerEnabled && journalStatus.isBlank(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("secure-backup-import")) { Text("Restaurar evento cifrado") }
+                            OutlinedButton(onClick={navigate(StudioPage.HISTORY)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("Historial general") }
+                            OutlinedButton(onClick=manage,enabled=managerEnabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)) { Text("Ganadores y entregas") }
                             OutlinedButton(onClick={backup(false)},enabled=!dirty,modifier=Modifier.fillMaxWidth()) { Text("Exportar configuración") }
                             OutlinedButton(onClick={restoreDialog=true},enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,modifier=Modifier.fillMaxWidth()) { Text("Importar configuración") }
                             OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
@@ -168,36 +181,29 @@ internal fun AdminScreen(
                     }
                 } else when(page) {
                     StudioPage.HOME -> {
-                        item("new-event-action") {
+                        if(eventsOnly) item("new-event-action") {
                             Button(onClick={wizard=true},enabled=!dirty && library.events.size<ShowStore.MAX_EVENTS,
                                 modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("new-event")) { Text("+ Crear evento") }
                         }
-                        item("hero") {
-                            StudioCard {
-                                StudioStatus(if(journalStatus.isNotBlank()) "REGISTRO POR REVISAR" else if(eventClosed) "EVENTO CERRADO" else if(dirty) "BORRADOR" else "EVENTO ACTIVO",
-                                    warning=eventClosed || dirty || journalStatus.isNotBlank())
-                                Text(title.ifBlank { "Sin nombre" },style=MaterialTheme.typography.headlineSmall,maxLines=3,overflow=TextOverflow.Ellipsis)
-                                Text(theme.display+" · "+slots.size+" casillas · "+seconds.roundToInt()+" s",color=StudioMuted,style=MaterialTheme.typography.bodyMedium)
-                                if(valid) Box(Modifier.fillMaxWidth().background(Brush.radialGradient(listOf(StudioRaised,StudioBackground)),StudioTokens.mediumShape)) {
-                                    WheelArtwork(draft(),{0f},{false},Modifier.fillMaxWidth().height(176.dp))
-                                }
-                                Text("Modalidad: "+(operations?.drawRules?.mode ?: DrawMode.PRIZES).displayName(),style=MaterialTheme.typography.labelLarge,color=StudioGold)
-                                if(drawBlock!=null && !eventClosed) Text(drawBlock,color=StudioGold,style=MaterialTheme.typography.bodySmall)
-                                else if(!eventClosed && !dirty && journalStatus.isBlank()) Text("Listo para girar",color=StudioTeal,style=MaterialTheme.typography.bodySmall)
-                                if(journalStatus.isNotBlank()) Text(journalStatus,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
-                            }
+                        if(!eventsOnly) item("hero") {
+                            HomeEventCard(title,if(valid) draft() else null,operations,dirty,eventClosed,journalStatus,drawBlock)
                         }
-                        item("event-flow") {
-                            StudioCard("Tu evento, paso a paso","Accede directamente a cada herramienta.") {
-                                StudioFlowAction("01","Elegir modalidad","Premios, participantes, números o mixta","flow-mode",managerEnabled) { openSection(OpsTab.MODE) }
-                                StudioFlowAction("02","Diseñar casillas","Premios, colores y fotografías","flow-wheel") { navigate(StudioPage.WHEEL) }
-                                StudioFlowAction("03","Preparar participantes","Registro gratuito y números asignados","flow-people",managerEnabled) { openSection(OpsTab.PEOPLE) }
-                                StudioFlowAction("04","Escenario y presentación","Duración, apariencia y sonido","flow-settings") { navigate(StudioPage.SETTINGS) }
-                                StudioFlowAction("05","Ganadores y entregas","Consultar resultados y confirmar entregas","flow-winners",managerEnabled) { openSection(OpsTab.WINNERS) }
+                        if(!eventsOnly) item("event-flow") {
+                            StudioCard {
+                                OutlinedButton(onClick={if(configure!=null) configure() else openSection(OpsTab.MODE)},enabled=managerEnabled && !eventClosed,
+                                    modifier=Modifier.fillMaxWidth().heightIn(min=52.dp).testTag("setup-configure")) { Text("Configurar evento") }
+                                StudioExpandButton("Accesos rápidos",quickAccess,{quickAccess=!quickAccess},"studio-quick-access")
+                                if(quickAccess) {
+                                    StudioFlowAction("01","Elegir modalidad","Premios, participantes, números o mixta","flow-mode",managerEnabled) { openSection(OpsTab.MODE) }
+                                    StudioFlowAction("02","Diseñar casillas","Premios, colores y fotografías","flow-wheel") { navigate(StudioPage.WHEEL) }
+                                    StudioFlowAction("03","Preparar participantes","Registro gratuito y números asignados","flow-people",managerEnabled) { openSection(OpsTab.PEOPLE) }
+                                    StudioFlowAction("04","Escenario y presentación","Duración, apariencia y sonido","flow-settings") { navigate(StudioPage.SETTINGS) }
+                                    StudioFlowAction("05","Ganadores y entregas","Consultar resultados y confirmar entregas","flow-winners",managerEnabled) { openSection(OpsTab.WINNERS) }
+                                }
                                 if(dirty) Text("Guarda los cambios para acceder a la gestión.",color=StudioGold,style=MaterialTheme.typography.bodySmall)
                             }
                         }
-                        item("dashboard-metrics") {
+                        if(!eventsOnly) item("dashboard-metrics") {
                             StudioCard("Actividad de tu estudio","Datos de eventos guardados y del historial disponible") {
                                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                     StudioMetric(library.events.size.toString(),"Eventos",Modifier.weight(1f),"Máximo "+ShowStore.MAX_EVENTS)
@@ -210,7 +216,7 @@ internal fun AdminScreen(
                                 Text("Hasta 100 registros en total. No es un contador histórico acumulado.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                             }
                         }
-                        item("events") {
+                        if(eventsOnly) item("events") {
                             StudioCard("Mis eventos",library.events.size.toString()+" de "+ShowStore.MAX_EVENTS+" guardados") {
                                 StudioChoice("Evento actual",settings,library.events,{it.wheel.title},{ event -> save(EventLibrary(library.events,event.id));status="" },!dirty)
                                 OutlinedButton(onClick={
@@ -225,21 +231,7 @@ internal fun AdminScreen(
                                 if(dirty) Text("Guarda o descarta los cambios antes de cambiar de evento.",style=MaterialTheme.typography.bodySmall,color=StudioGold)
                             }
                         }
-                        item("shortcuts") {
-                            StudioCard("Herramientas del estudio") {
-                                StudioExpandButton("Más herramientas",productionTools,{productionTools=!productionTools},"studio-more-tools")
-                                if(productionTools) {
-                                    Button(onClick=manage,enabled=managerEnabled,modifier=Modifier.fillMaxWidth().testTag("manage-event")) { Text("Gestionar evento y obsequios") }
-                                    OutlinedButton(onClick={openSection(OpsTab.GIFTS)},enabled=managerEnabled,modifier=Modifier.fillMaxWidth()) { Text("Inventario de obsequios") }
-                                    OutlinedButton(onClick={openSection(OpsTab.DELIVERIES)},enabled=managerEnabled,modifier=Modifier.fillMaxWidth()) { Text("Registrar entregas") }
-                                    OutlinedButton(onClick=remoteClient,enabled=managerEnabled,modifier=Modifier.fillMaxWidth().testTag("open-remote-client")) { Text("Usar como mando remoto") }
-                                    OutlinedButton(onClick={secureDialog=false},enabled=managerEnabled && journalStatus.isBlank(),modifier=Modifier.fillMaxWidth().testTag("secure-backup-export")) { Text("Exportar evento cifrado") }
-                                    OutlinedButton(onClick={secureDialog=true},enabled=managerEnabled && journalStatus.isBlank(),modifier=Modifier.fillMaxWidth().testTag("secure-backup-import")) { Text("Restaurar evento cifrado") }
-                                    if(backupStatus.isNotBlank()) Text(backupStatus,style=MaterialTheme.typography.bodySmall,color=StudioTeal)
-                                }
-                            }
-                        }
-                        item("last") {
+                        if(!eventsOnly) item("last") {
                             StudioCard("Actividad reciente") {
                                 val latest=currentHistory.firstOrNull()
                                 if(latest==null) Text("Todavía no hay rondas registradas.",style=MaterialTheme.typography.bodyMedium,color=StudioMuted)
@@ -344,6 +336,26 @@ internal fun AdminScreen(
                         }
                     }
                     StudioPage.SETTINGS -> {
+                        if(returnToGuide==null) item("settings-links") {
+                            StudioCard("Herramientas") {
+                                StudioFlowAction("01","Editor de casillas","Personaliza la rueda","more-wheel") { navigate(StudioPage.WHEEL) }
+                                StudioFlowAction("02","Historial general","Rondas y exportación CSV","more-history") { navigate(StudioPage.HISTORY) }
+                            }
+                        }
+                        if(returnToGuide==null) item("shortcuts") {
+                            StudioCard("Herramientas del estudio") {
+                                StudioExpandButton("Más herramientas",productionTools,{productionTools=!productionTools},"studio-more-tools")
+                                if(productionTools) {
+                                    Button(onClick=manage,enabled=managerEnabled,modifier=Modifier.fillMaxWidth().testTag("manage-event")) { Text("Gestionar evento y obsequios") }
+                                    OutlinedButton(onClick={openSection(OpsTab.GIFTS)},enabled=managerEnabled,modifier=Modifier.fillMaxWidth()) { Text("Inventario de obsequios") }
+                                    OutlinedButton(onClick={openSection(OpsTab.DELIVERIES)},enabled=managerEnabled,modifier=Modifier.fillMaxWidth()) { Text("Registrar entregas") }
+                                    OutlinedButton(onClick=remoteClient,enabled=managerEnabled,modifier=Modifier.fillMaxWidth().testTag("open-remote-client")) { Text("Usar como mando remoto") }
+                                    OutlinedButton(onClick={secureDialog=false},enabled=managerEnabled && journalStatus.isBlank(),modifier=Modifier.fillMaxWidth().testTag("secure-backup-export")) { Text("Exportar evento cifrado") }
+                                    OutlinedButton(onClick={secureDialog=true},enabled=managerEnabled && journalStatus.isBlank(),modifier=Modifier.fillMaxWidth().testTag("secure-backup-import")) { Text("Restaurar evento cifrado") }
+                                    if(backupStatus.isNotBlank()) Text(backupStatus,style=MaterialTheme.typography.bodySmall,color=StudioTeal)
+                                }
+                            }
+                        }
                         item("event-config") {
                             StudioCard("Evento y duración") {
                                 OutlinedTextField(title,{title=it.take(80);notifyDraft()},modifier=Modifier.fillMaxWidth(),label={Text("Nombre del evento")},singleLine=true)
@@ -404,7 +416,7 @@ internal fun AdminScreen(
                                 StudioSwitch("Pantalla externa",externalDisplay,{externalDisplay=it;notifyDraft()},"Salida de solo lectura en pantallas compatibles con Android.")
                             }
                         }
-                        item("security") {
+                        if(returnToGuide==null) item("security") {
                             StudioCard("Respaldo de eventos") {
                                 Text("Archivo JSON de configuraciones. No incluye fotografías, PIN ni historial. Importar añade copias nuevas sin eliminar eventos.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
                                 OutlinedButton(onClick={backup(false)},enabled=!dirty,modifier=Modifier.fillMaxWidth()) { Text("Exportar configuración") }
@@ -412,7 +424,7 @@ internal fun AdminScreen(
                                 if(backupStatus.isNotBlank()) Text(backupStatus,style=MaterialTheme.typography.bodySmall,color=StudioTeal)
                             }
                         }
-                        item("security-local") {
+                        if(returnToGuide==null) item("security-local") {
                             StudioCard("Seguridad local") {
                                 OutlinedButton(onClick={pinDialog=true},modifier=Modifier.fillMaxWidth()) { Text("Cambiar PIN administrativo") }
                                 Text("Ruletea.pe · funcionamiento local",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
@@ -451,16 +463,19 @@ internal fun AdminScreen(
                             if(dirty) TextButton(onClick={discardDialog=true},contentPadding=PaddingValues(horizontal=8.dp,vertical=0.dp)) { Text("Descartar") }
                         }
                     }
-                    if(drawBlock!=null && !eventClosed && journalStatus.isBlank()) Text(drawBlock,style=MaterialTheme.typography.bodySmall,color=StudioGold,modifier=Modifier.testTag("studio-draw-block"))
+                    if(returnToGuide==null && drawBlock!=null && !eventClosed && journalStatus.isBlank()) Text(drawBlock,style=MaterialTheme.typography.bodySmall,color=StudioGold,modifier=Modifier.testTag("studio-draw-block"))
                     val saveAction: @Composable (Modifier)->Unit = { modifier ->
                         OutlinedButton(onClick={save(persist())},enabled=valid && dirty && !eventClosed,modifier=modifier.heightIn(min=48.dp).testTag("studio-save"),
                             shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text("Guardar") }
                     }
                     val launchAction: @Composable (Modifier)->Unit = { modifier ->
-                        Button(onClick={open(persist())},enabled=valid && journalStatus.isBlank() && !eventClosed && !saveBusy && drawBlock==null,modifier=modifier.heightIn(min=48.dp).testTag("studio-launch"),
-                            shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text(if(eventClosed) "Evento cerrado" else "Abrir ruleta") }
+                        Button(onClick={open(persist())},enabled=valid && journalStatus.isBlank() && !eventClosed && !saveBusy && drawBlock==null,modifier=modifier.heightIn(min=56.dp).testTag("studio-launch"),
+                            shape=StudioTokens.mediumShape,contentPadding=PaddingValues(horizontal=10.dp,vertical=8.dp)) { Text(if(eventClosed) "Evento cerrado" else "Girar ruleta") }
                     }
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    if(returnToGuide!=null) {
+                        Button(onClick=returnToGuide,enabled=!dirty && !saveBusy,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("setup-return")) { Text("Volver a configuración") }
+                        if(dirty) saveAction(Modifier.fillMaxWidth())
+                    } else BoxWithConstraints(Modifier.fillMaxWidth()) {
                         if(maxWidth<300.dp || LocalDensity.current.fontScale>=1.4f) {
                             Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                                 launchAction(Modifier.fillMaxWidth())
@@ -473,13 +488,11 @@ internal fun AdminScreen(
                     }
                 }
             }
-            NavigationBar(containerColor=StudioPanel,windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.heightIn(min=64.dp)) {
-                StudioPage.entries.forEach { item ->
-                    NavigationBarItem(selected=page==item,onClick={navigate(item)},icon={StudioGlyph(item,if(page==item) StudioGold else StudioMuted)},
-                        label={Text(item.label,style=MaterialTheme.typography.labelSmall,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)},alwaysShowLabel=true,
-                        colors=NavigationBarItemDefaults.colors(selectedIconColor=StudioGold,selectedTextColor=StudioGold,indicatorColor=Color(0xFF403322),unselectedIconColor=StudioMuted,unselectedTextColor=StudioMuted))
-                }
-            }
+            if(returnToGuide==null) AdminNavigation(page,eventsOnly,managerEnabled,
+                home={eventsOnly=false;navigate(StudioPage.HOME)},
+                events={eventsOnly=true;navigate(StudioPage.HOME)},
+                winners={if(openManager!=null) openSection(OpsTab.WINNERS) else navigate(StudioPage.HISTORY)},
+                more={eventsOnly=false;navigate(StudioPage.SETTINGS)})
         }
     }
     if(previewDialog && valid) WheelPreviewDialog(draft()){previewDialog=false}
@@ -504,7 +517,7 @@ internal fun AdminScreen(
     if(wizard) EventWizard({wizard=false}) { event ->
         wizard=false
         if(!dirty && !saveBusy && library.events.size<ShowStore.MAX_EVENTS) {
-            save(EventLibrary(library.events+event,event.id));navigate(StudioPage.WHEEL)
+            save(EventLibrary(library.events+event,event.id));eventsOnly=false;navigate(StudioPage.HOME)
         }
     }
     if(saveBusy) AlertDialog(onDismissRequest={},properties=androidx.compose.ui.window.DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false),title={Text("Guardando configuración")},text={Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){CircularProgressIndicator(Modifier.size(28.dp));Text("Confirmando almacenamiento local…")}},confirmButton={})
@@ -533,99 +546,4 @@ internal fun AdminScreen(
             }
         })
     }
-}
-
-@Composable
-private fun StudioShortcut(page:StudioPage,description:String,click:()->Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=click).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(40.dp).background(StudioRaised,RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){StudioGlyph(page,StudioGold)}
-        Column(Modifier.weight(1f)) {
-            Text(page.title,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold)
-            Text(description,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
-        }
-        Text("›",fontSize=24.sp,color=StudioGold)
-    }
-}
-
-@Composable
-internal fun <T> StudioChoice(label:String,selected:T,options:List<T>,display:(T)->String,change:(T)->Unit,enabled:Boolean=true) {
-    var expanded by remember { mutableStateOf(false) }
-    Column(verticalArrangement=Arrangement.spacedBy(5.dp)) {
-        Text(label,style=MaterialTheme.typography.labelMedium,color=StudioMuted)
-        Box {
-            OutlinedButton(onClick={expanded=true},enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp),shape=StudioTokens.mediumShape,
-                contentPadding=PaddingValues(horizontal=12.dp,vertical=10.dp)) {
-                Text(display(selected),Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis,color=if(enabled) StudioText else StudioMuted)
-                Text("⌄",color=StudioGold,fontSize=19.sp)
-            }
-            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}) {
-                options.forEach { value ->
-                    DropdownMenuItem(text={Text(display(value),color=if(value==selected) StudioGold else StudioText)},onClick={expanded=false;change(value)})
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StudioSwitch(label:String,checked:Boolean,change:(Boolean)->Unit,description:String?=null) {
-    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).toggleable(value=checked,role=Role.Switch,onValueChange=change),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(label,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Medium)
-            if(description!=null) Text(description,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
-        }
-        Switch(checked,onCheckedChange=null)
-    }
-}
-
-@Composable
-private fun HistoryRow(entry:ResultEntry) {
-    val recovered=entry.status==RoundStatus.RECOVERED
-    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(38.dp).background(StudioRaised,RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){StudioGlyph(StudioPage.HISTORY,StudioGold)}
-        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-            Text(entry.label,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-            Text(entry.event,style=MaterialTheme.typography.bodySmall,color=StudioMuted)
-            Text(DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(entry.time)),style=MaterialTheme.typography.labelSmall,color=StudioMuted)
-            Text(if(recovered) "Recuperado tras interrupción" else "Registrado",style=MaterialTheme.typography.labelSmall,color=if(recovered) StudioGold else StudioTeal)
-        }
-    }
-}
-
-@Composable
-private fun ConfirmStudio(title:String,message:String,action:String,close:()->Unit,confirm:()->Unit) {
-    AlertDialog(onDismissRequest=close,title={Text(title)},text={Text(message)},confirmButton={TextButton(onClick=confirm){Text(action)}},dismissButton={TextButton(onClick=close){Text("Cancelar")}})
-}
-
-@Composable
-private fun SlotDialog(slot:DraftSlot,theme:StageTheme,index:Int,count:Int,canImport:Boolean,close:()->Unit,save:(DraftSlot)->Unit,importImage:()->Unit,remove:()->Unit,move:(Int)->Unit) {
-    var label by remember(slot.key){mutableStateOf(slot.label)}
-    var hex by remember(slot.key){mutableStateOf(WheelEditing.rgbHex(slot.color))}
-    val parsedColor=WheelEditing.parseRgb(hex)
-    val color=parsedColor ?: slot.color
-    var image by remember(slot.key){mutableStateOf(slot.imageId)}
-    var deleting by remember { mutableStateOf(false) }
-    val modified=label!=slot.label || parsedColor!=slot.color || image!=slot.imageId
-    val palette=(listOf(slot.color)+theme.colors+listOf(0xFFB93838L,0xFF267B56L,0xFF2568A7L,0xFFC28D27L,0xFF713E96L,0xFF40444BL)).distinct()
-    AlertDialog(onDismissRequest=close,title={Text(if(deleting) "Eliminar casilla" else "Casilla "+(index+1))},text={
-        if(deleting) Text("Se quitará la casilla de la configuración. Guarda para aplicar el cambio.")
-        else Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(label,{label=it.take(40)},label={Text("Premio u opción")},singleLine=true,modifier=Modifier.fillMaxWidth())
-            Text("Color",style=MaterialTheme.typography.labelLarge)
-            StudioColorEditor(hex,{hex=it},palette)
-            HorizontalDivider(color=StudioLine)
-            if(image!=null) AssetThumbnail(image,Modifier.fillMaxWidth().height(72.dp))
-            OutlinedButton(onClick=importImage,enabled=canImport && !modified,modifier=Modifier.fillMaxWidth()){Text(if(image==null) "Añadir imagen" else "Cambiar imagen")}
-            if(image!=null) TextButton(onClick={image=null}){Text("Quitar imagen")}
-            if(!canImport || modified) Text("Guarda los cambios antes de importar imágenes.",style=MaterialTheme.typography.bodySmall,color=StudioMuted)
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick={move(-1)},enabled=index>0 && !modified,modifier=Modifier.weight(1f)){Text("↑ Subir")}
-                OutlinedButton(onClick={move(1)},enabled=index<count-1 && !modified,modifier=Modifier.weight(1f)){Text("↓ Bajar")}
-            }
-            TextButton(onClick={deleting=true},enabled=count>2){Text("Eliminar casilla",color=MaterialTheme.colorScheme.error)}
-        }
-    },confirmButton={
-        if(deleting) TextButton(onClick=remove){Text("Eliminar",color=MaterialTheme.colorScheme.error)}
-        else TextButton(onClick={save(slot.copy(label=label.trim(),color=color,imageId=image))},enabled=label.isNotBlank() && parsedColor!=null){Text("Aplicar")}
-    },dismissButton={TextButton(onClick={if(deleting) deleting=false else close()}){Text("Cancelar")}})
 }

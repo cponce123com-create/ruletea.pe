@@ -268,13 +268,13 @@ internal class StudioViewModel(
             when(val value=result.getOrNull()) {
                 is OperationResult.Saved -> state.copy(operations=value.value,operationsBusy=false,operationsStatus="Cambios guardados")
                 is OperationResult.Rejected -> state.copy(operationsBusy=false,operationsStatus=when(value.error) {
-                    OperationError.CLOSED -> "El evento está cerrado."
-                    OperationError.LIMIT -> "Límite de registros alcanzado."
-                    OperationError.DUPLICATE -> "El registro ya existe."
-                    OperationError.MISSING -> "El registro ya no está disponible."
-                    OperationError.INVALID -> "Datos no válidos."
-                    OperationError.STOCK -> "Cantidad insuficiente o inferior a las entregas."
-                    OperationError.ROUND -> "La ronda no está confirmada o no corresponde al obsequio."
+                    OperationError.CLOSED -> "El evento está cerrado. Consulta sus registros o crea otro evento."
+                    OperationError.LIMIT -> "Se alcanzó el límite de registros. Revisa la capacidad antes de agregar más."
+                    OperationError.DUPLICATE -> "El registro o la etiqueta ya existe. Revisa los datos antes de guardar."
+                    OperationError.MISSING -> "El registro ya no está disponible. Vuelve a la lista y selecciona uno válido."
+                    OperationError.INVALID -> "No se aceptaron los datos. Revisa nombres, cantidades y el premio activo."
+                    OperationError.STOCK -> "Cantidad insuficiente o inferior a las entregas. Ajusta el total del obsequio."
+                    OperationError.ROUND -> "La ronda no está confirmada o no corresponde al obsequio. Revisa el resultado antes de continuar."
                 })
                 null -> state.copy(operationsBusy=false,operationsStatus="No se pudo confirmar la operación. Revisa el almacenamiento.")
             }

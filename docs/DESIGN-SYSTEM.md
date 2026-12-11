@@ -30,3 +30,6 @@ StudioTokens centraliza Typography, Shapes y espacios. StudioTheme aplica la ide
 
 ## QA
 Pruebas de plantillas, estadísticas, contraste y navegación del asistente. Revisar manualmente capturas en 320/360/411/600 dp, fuente 1.0/1.5/2.0, TalkBack, rotación, teclado, notch, icono adaptativo y arranque API 26/31/35. No afirmar validación visual completa hasta probar dispositivos.
+
+## Fase 3 — navegación y escenario (candidato)
+La propuesta aprobada mantiene los tokens oscuros y dorados. Inicio muestra el próximo plan y el estado real; la acción Girar ruleta abre el escenario. Navegación Inicio, Eventos, Ganadores y Más, con adaptación a fuente ampliada. Configurar evento encadena cuatro pasos, con estado, advertencia y acción fija. Las listas usan códigos estables, nombres, búsqueda y registro masivo con revisión. La rueda domina el escenario; resultado ampliado, botón de 60 dp y controles secundarios plegables. Pantalla externa de solo lectura. Ver PHASE-3-QA.md. No se afirma inspección visual física todavía.
