@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('../web', import.meta.url)));
-const assets = new Map([['/', ['index.html','text/html; charset=utf-8']], ['/index.html',['index.html','text/html; charset=utf-8']], ['/app.mjs',['app.mjs','text/javascript; charset=utf-8']], ['/live-client.mjs',['live-client.mjs','text/javascript; charset=utf-8']], ['/model.mjs',['model.mjs','text/javascript; charset=utf-8']], ['/styles.css',['styles.css','text/css; charset=utf-8']]]);
+const assets = new Map([['/', ['index.html','text/html; charset=utf-8']], ['/index.html',['index.html','text/html; charset=utf-8']], ['/app.mjs',['app.mjs','text/javascript; charset=utf-8']], ['/live-client.mjs',['live-client.mjs','text/javascript; charset=utf-8']], ['/model.mjs',['model.mjs','text/javascript; charset=utf-8']], ['/styles.css',['styles.css','text/css; charset=utf-8']], ['/personal.html',['personal.html','text/html; charset=utf-8']], ['/personal-app.mjs',['personal-app.mjs','text/javascript; charset=utf-8']], ['/personal-store.mjs',['personal-store.mjs','text/javascript; charset=utf-8']], ['/personal-model.mjs',['personal-model.mjs','text/javascript; charset=utf-8']]]);
 const token = () => randomBytes(32).toString('base64url');
 const same = (a,b) => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const validText = (s,max) => typeof s === 'string' && s.trim().length > 0 && s.length <= max && !/[\u0000-\u001f\u007f]/.test(s);
