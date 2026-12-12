@@ -18,7 +18,7 @@ export function personalSlots() {
   return out;
 }
 /** Positive integer cents only. Special outcomes award one physical prize per matching person, without returning the stake. */
-export function previewPersonalSettlement(wagers, result, multiplier=null) {
+export function previewPersonalSettlement(wagers, result, multiplier=null, bonus=null) {
   if (!Array.isArray(wagers) || wagers.length===0 || wagers.length>1000 || !categories.has(result)) throw Error('Datos inválidos');
   let total=0, matched=0;
   for (const wager of wagers) {
@@ -30,7 +30,8 @@ export function previewPersonalSettlement(wagers, result, multiplier=null) {
   if (result==='tesoro') return {totalCents:total,matchedCents:matched,paymentCents:0,netCents:-total,prizeCount:matched>0?1:0,status:'special_preview'};
   if (!(result in numeric) && multiplier===null) return {totalCents:total,matchedCents:matched,paymentCents:0,netCents:-total,status:'manual_pending'};
   if (!(result in numeric) && (!Number.isSafeInteger(multiplier) || multiplier<1)) throw Error('Multiplicador inválido');
-  const payment=matched*(numeric[result] ?? multiplier);
+  const extra=bonus?.active && bonus.category===result ? bonus.factor : 1;
+  const payment=matched*(numeric[result] ?? multiplier)*extra;
   if (!Number.isSafeInteger(payment)) throw Error('Monto demasiado grande');
   return {totalCents:total,matchedCents:matched,paymentCents:payment,netCents:payment-total,status:'numeric_preview'};
 }
@@ -60,7 +61,8 @@ export function closePersonalRound(round) {
   return Object.freeze({...round,status:'closed'});
 }
 /** Slot must come from the event's recorded selection; no random number is generated here. */
-export function previewPersonalRound(round, slotId, multiplier=null) {
+export function previewPersonalRound(round, slotId, multiplier=null, bonus=null) {
+  if(bonus!==null && (!bonus || !['1','2','5','10'].includes(bonus.category) || !Number.isInteger(bonus.factor) || bonus.factor<1 || bonus.factor>5 || typeof bonus.active!=='boolean')) throw Error('Multiplicador de rueda inválido');
   if(!round || round.status!=='closed') throw Error('La ronda debe estar cerrada');
   const slot=personalSlots().find(x=>x.slot===slotId);
   if(!slot) throw Error('Casilla inválida');
@@ -69,20 +71,20 @@ export function previewPersonalRound(round, slotId, multiplier=null) {
     if(!grouped.has(wager.personId)) grouped.set(wager.personId,{personId:wager.personId,name:wager.name,wagers:[]});
     grouped.get(wager.personId).wagers.push(wager);
   }
-  const people=Object.freeze(Array.from(grouped.values(),person=>Object.freeze({personId:person.personId,name:person.name,...previewPersonalSettlement(person.wagers,slot.id,multiplier)})));
+  const people=Object.freeze(Array.from(grouped.values(),person=>Object.freeze({personId:person.personId,name:person.name,...previewPersonalSettlement(person.wagers,slot.id,multiplier,bonus)})));
   const totalCents=people.reduce((sum,p)=>safeAdd(sum,p.totalCents),0);
   const special=people.some(p=>p.status==='special_preview');
   const pending=people.some(p=>p.status==='manual_pending');
   const preview={status:special?'special_preview':pending?'manual_pending':'numeric_preview',totalCents,people};
   preview.paymentCents=people.reduce((sum,p)=>safeAdd(sum,p.paymentCents),0);
   if(special) preview.prizeCount=people.reduce((sum,p)=>safeAdd(sum,p.prizeCount),0);
-  return Object.freeze({...round,status:'previewed',slot:slot.slot,multiplier,preview:Object.freeze(preview)});
+  return Object.freeze({...round,status:'previewed',slot:slot.slot,multiplier,bonus,preview:Object.freeze(preview)});
 }
 
 /** One participant, one atomic entry containing one or more S/0.50 chip selections. */
 export function addPersonalEntry(round, {personId, name, chips, ids}) {
   if (!Array.isArray(chips) || chips.length!==PERSONAL_LAYOUT.length || !Array.isArray(ids) || ids.length!==PERSONAL_LAYOUT.length) throw Error('Selección inválida');
-  if (chips.some(n=>!Number.isSafeInteger(n) || n<0 || !Number.isSafeInteger(n*50)) || !chips.some(n=>n>0)) throw Error('Selecciona al menos una ficha');
+  if (chips.some((n,i)=>!Number.isSafeInteger(n) || n<0 || n>(PERSONAL_LAYOUT[i].id==='tesoro'?1:5)) || !chips.some(n=>n>0)) throw Error('Máximo 5 fichas por opción y 1 en El Gran Tesoro.');
   if (round.wagers.some(w=>w.personId===personId)) throw Error('Participante ya registrado');
   let next=round;
   for(let i=0;i<chips.length;i++) if(chips[i]>0) next=addPersonalWager(next,{id:ids[i],personId,name,category:PERSONAL_LAYOUT[i].id,cents:chips[i]*50});
