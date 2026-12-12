@@ -2,8 +2,8 @@
 export const PERSONAL_LAYOUT = Object.freeze([
   Object.freeze({id:'1', count:21}), Object.freeze({id:'2', count:13}),
   Object.freeze({id:'5', count:7}), Object.freeze({id:'10', count:4}),
-  Object.freeze({id:'usd10', count:4}), Object.freeze({id:'usd20', count:2}),
-  Object.freeze({id:'phone', count:2}), Object.freeze({id:'cheque', count:1}),
+  Object.freeze({id:'moneda', count:4}), Object.freeze({id:'cofres', count:2}),
+  Object.freeze({id:'ruta', count:2}), Object.freeze({id:'tesoro', count:1}),
 ]);
 const numeric = Object.freeze({'1':1,'2':2,'5':5,'10':10});
 const categories = new Set(PERSONAL_LAYOUT.map(entry=>entry.id));
@@ -18,7 +18,7 @@ export function personalSlots() {
   return out;
 }
 /** Positive integer cents only. Special outcomes award one physical prize per matching person, without returning the stake. */
-export function previewPersonalSettlement(wagers, result) {
+export function previewPersonalSettlement(wagers, result, multiplier=null) {
   if (!Array.isArray(wagers) || wagers.length===0 || wagers.length>1000 || !categories.has(result)) throw Error('Datos inválidos');
   let total=0, matched=0;
   for (const wager of wagers) {
@@ -27,8 +27,10 @@ export function previewPersonalSettlement(wagers, result) {
     if (wager.category===result) matched+=wager.cents;
     if (!Number.isSafeInteger(total) || !Number.isSafeInteger(matched)) throw Error('Monto demasiado grande');
   }
-  if (!(result in numeric)) return {totalCents:total,matchedCents:matched,paymentCents:0,netCents:-total,prizeCount:matched>0?1:0,status:'special_preview'};
-  const payment=matched*numeric[result];
+  if (result==='tesoro') return {totalCents:total,matchedCents:matched,paymentCents:0,netCents:-total,prizeCount:matched>0?1:0,status:'special_preview'};
+  if (!(result in numeric) && multiplier===null) return {totalCents:total,matchedCents:matched,paymentCents:0,netCents:-total,status:'manual_pending'};
+  if (!(result in numeric) && (!Number.isSafeInteger(multiplier) || multiplier<1)) throw Error('Multiplicador inválido');
+  const payment=matched*(numeric[result] ?? multiplier);
   if (!Number.isSafeInteger(payment)) throw Error('Monto demasiado grande');
   return {totalCents:total,matchedCents:matched,paymentCents:payment,netCents:payment-total,status:'numeric_preview'};
 }
@@ -58,7 +60,7 @@ export function closePersonalRound(round) {
   return Object.freeze({...round,status:'closed'});
 }
 /** Slot must come from the event's recorded selection; no random number is generated here. */
-export function previewPersonalRound(round, slotId) {
+export function previewPersonalRound(round, slotId, multiplier=null) {
   if(!round || round.status!=='closed') throw Error('La ronda debe estar cerrada');
   const slot=personalSlots().find(x=>x.slot===slotId);
   if(!slot) throw Error('Casilla inválida');
@@ -67,19 +69,20 @@ export function previewPersonalRound(round, slotId) {
     if(!grouped.has(wager.personId)) grouped.set(wager.personId,{personId:wager.personId,name:wager.name,wagers:[]});
     grouped.get(wager.personId).wagers.push(wager);
   }
-  const people=Object.freeze(Array.from(grouped.values(),person=>Object.freeze({personId:person.personId,name:person.name,...previewPersonalSettlement(person.wagers,slot.id)})));
+  const people=Object.freeze(Array.from(grouped.values(),person=>Object.freeze({personId:person.personId,name:person.name,...previewPersonalSettlement(person.wagers,slot.id,multiplier)})));
   const totalCents=people.reduce((sum,p)=>safeAdd(sum,p.totalCents),0);
   const special=people.some(p=>p.status==='special_preview');
-  const preview={status:special?'special_preview':'numeric_preview',totalCents,people};
+  const pending=people.some(p=>p.status==='manual_pending');
+  const preview={status:special?'special_preview':pending?'manual_pending':'numeric_preview',totalCents,people};
   preview.paymentCents=people.reduce((sum,p)=>safeAdd(sum,p.paymentCents),0);
   if(special) preview.prizeCount=people.reduce((sum,p)=>safeAdd(sum,p.prizeCount),0);
-  return Object.freeze({...round,status:'previewed',slot:slot.slot,preview:Object.freeze(preview)});
+  return Object.freeze({...round,status:'previewed',slot:slot.slot,multiplier,preview:Object.freeze(preview)});
 }
 
 /** One participant, one atomic entry containing one or more S/0.50 chip selections. */
 export function addPersonalEntry(round, {personId, name, chips, ids}) {
   if (!Array.isArray(chips) || chips.length!==PERSONAL_LAYOUT.length || !Array.isArray(ids) || ids.length!==PERSONAL_LAYOUT.length) throw Error('Selección inválida');
-  if (chips.some(n=>!Number.isSafeInteger(n) || n<0 || n>20000) || !chips.some(n=>n>0)) throw Error('Selecciona al menos una ficha');
+  if (chips.some(n=>!Number.isSafeInteger(n) || n<0 || !Number.isSafeInteger(n*50)) || !chips.some(n=>n>0)) throw Error('Selecciona al menos una ficha');
   if (round.wagers.some(w=>w.personId===personId)) throw Error('Participante ya registrado');
   let next=round;
   for(let i=0;i<chips.length;i++) if(chips[i]>0) next=addPersonalWager(next,{id:ids[i],personId,name,category:PERSONAL_LAYOUT[i].id,cents:chips[i]*50});
