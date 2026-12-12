@@ -35,3 +35,5 @@
 .personal-stage .strength-control{margin:14px auto}
 
 .restore-label{display:inline-block;margin:8px;cursor:pointer}
+
+#person-list{overflow-x:auto}.participants-table{width:100%;border-collapse:collapse;font-size:13px}.participants-table th,.participants-table td{border-bottom:1px solid #4a4962;padding:8px;text-align:center;min-width:70px}.participants-table th:first-child{text-align:left;min-width:125px}.participants-table button{padding:6px 10px}

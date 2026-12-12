@@ -21,7 +21,7 @@ export function validRound(round) {
   if(round.status==='open') {if(round.slot!==null || round.preview!==null || delivered.length) throw Error('Registro inconsistente.');return {...verified,collected,delivered};}
   const slot=personalSlots().find(s=>s.slot===round.slot);
   if(!slot || (['1','2','5','10','tesoro'].includes(slot.id) && round.multiplier!=null)) throw Error('Multiplicador inconsistente.');
-  const rebuilt=previewPersonalRound(closePersonalRound(verified),round.slot,round.multiplier??null);
+  const rebuilt=previewPersonalRound(closePersonalRound(verified),round.slot,round.multiplier??null,round.bonus??null);
   const prizes=round.prizes??{};
   if(!prizes || Array.isArray(prizes) || typeof prizes!=='object' || Object.keys(prizes).some(id=>slot.id!=='tesoro' || !delivered.includes(id) || !['Celular','Cheque','US$10','US$20'].includes(prizes[id])) || (slot.id==='tesoro' && delivered.some(id=>!prizes[id])) || (rebuilt.preview.status==='manual_pending' && delivered.length)) throw Error('Entregas inconsistentes.');
   if(JSON.stringify(rebuilt.preview)!==JSON.stringify(round.preview) || delivered.some(id=>!rebuilt.preview.people.some(p=>p.personId===id && p.matchedCents>0))) throw Error('El resultado guardado no es coherente; no se modificó.');
@@ -43,15 +43,16 @@ export function changePersonalRound(db,action) {
       if(action.type==='new') {
         if(current.status!=='previewed') throw Error('Termina la ronda antes de comenzar otra.');
         if(current.preview.status==='manual_pending') throw Error('Registra el multiplicador antes de iniciar otra ronda.');
-        if(current.preview.people.some(p=>p.matchedCents>0 && !current.delivered.includes(p.personId))) throw Error('Confirma las entregas de prueba pendientes antes de iniciar otra ronda.');
+
         const count=store.count();count.onsuccess=()=>{try{if(count.result>HISTORY_LIMIT)throw Error('Límite de historial alcanzado. Conserva los datos antes de continuar.');store.add(current,`history:${current.id}`);result={...newPersonalRound(crypto.randomUUID()),collected:[],delivered:[]};store.put(result,KEY);}catch(e){abort(e);}};
       } else {
         if(action.type==='add') {if(current.wagers.some(w=>personalNameKey(w.name)===personalNameKey(action.entry.name)) && !action.allowDuplicate)throw Error('Ya existe ese nombre. Revisa y confirma si es otra persona.');result=addPersonalEntry(current,action.entry);}
-        else if(action.type==='remove') {if(current.collected?.includes(action.personId))throw Error('La entrada tiene un cobro de prueba confirmado y no se puede retirar.');result=removePersonalEntry(current,action.personId);}
+        else if(action.type==='remove') {result={...removePersonalEntry(current,action.personId),collected:(current.collected||[]).filter(id=>id!==action.personId)};}
         else if(action.type==='collect') {if(current.status!=='open' || !current.wagers.some(w=>w.personId===action.personId) || current.collected?.includes(action.personId))throw Error('No se puede confirmar el cobro.');result={...current,collected:[...(current.collected||[]),action.personId]};}
-        else if(action.type==='multiplier') {if(current.status!=='previewed' || current.preview.status!=='manual_pending')throw Error('La ronda no espera un multiplicador.');if(!Number.isSafeInteger(action.multiplier) || action.multiplier<1)throw Error('Introduce un multiplicador entero positivo.');const base=closePersonalRound({...current,status:'open'});result=previewPersonalRound(base,current.slot,action.multiplier);}
+        else if(action.type==='bonus') {if(current.status!=='previewed'||!current.bonus||current.bonus.active||current.delivered.length)throw Error('El multiplicador no está disponible.');const bonus={...current.bonus,active:true};result=previewPersonalRound(closePersonalRound({...current,status:'open'}),current.slot,current.multiplier,bonus);}
+        else if(action.type==='multiplier') {if(current.status!=='previewed' || current.preview.status!=='manual_pending')throw Error('La ronda no espera un multiplicador.');if(!Number.isSafeInteger(action.multiplier) || action.multiplier<1)throw Error('Introduce un multiplicador entero positivo.');const base=closePersonalRound({...current,status:'open'});result=previewPersonalRound(base,current.slot,action.multiplier,current.bonus??null);}
         else if(action.type==='deliver') {if(current.status!=='previewed' || current.preview.status==='manual_pending' || !current.preview.people.some(p=>p.personId===action.personId && p.matchedCents>0) || current.delivered?.includes(action.personId))throw Error('No se puede confirmar la entrega.');const special=current.preview.status==='special_preview';if(special&&!['Celular','Cheque','US$10','US$20'].includes(action.prize))throw Error('Selecciona el premio entregado.');result={...current,delivered:[...(current.delivered||[]),action.personId],prizes:special?{...(current.prizes||{}),[action.personId]:action.prize}:current.prizes||{}};}
-        else if(action.type==='spin') {if(current.wagers.some(w=>!current.collected?.includes(w.personId)))throw Error('Confirma todos los cobros de prueba antes de girar.');const slots=personalSlots();result=previewPersonalRound(closePersonalRound(current),slots[randomIndex(slots.length)].slot);}
+        else if(action.type==='spin') {const slots=personalSlots(),bonus={category:['1','2','5','10'][randomIndex(4)],factor:1+randomIndex(5),active:action.activateBonus===true};result=previewPersonalRound(closePersonalRound(current),slots[randomIndex(slots.length)].slot,null,bonus);}
         else throw Error('Acción desconocida');
         store.put(result,KEY);
       }
