@@ -48,3 +48,7 @@ El resultado numérico se acredita una sola vez al terminar la animación. El mi
 El saldo y las rondas se guardan en una base local nueva y en un respaldo JSON de versión 3, sin cifrar. Los registros anteriores permanecen en la base anterior; no se convierten en saldos, pues no contienen datos suficientes para reconstruirlos. El botón «Descargar registros anteriores» permite conservarlos desde el mismo navegador antes de borrar datos. El archivo anterior no se restaura en el formato nuevo.
 
 La base local puede ser modificada o eliminada desde el navegador. No hay autenticación ni bitácora financiera verificable, ni sincronización entre dispositivos. El historial y los saldos de prueba no constituyen comprobantes ni son aptos para conciliar operaciones reales.
+
+## Recuperación de un giro
+
+Mientras un giro de 30 segundos está en marcha, otras pestañas no muestran el resultado ni acreditan fichas. Al terminar la animación, la página confirma el fin del giro y acredita el saldo. Si la página se cierra durante el giro, al cumplirse el plazo aparece la opción de recuperar el giro interrumpido; después se puede acreditar el resultado. Esta espera usa el reloj local y no protege frente a manipulación o diferencias de reloj.
