@@ -108,11 +108,11 @@ spin.addEventListener('click', () => {
   spinning = true; spin.disabled = true; $('spin-strength').disabled = true; $('shuffle').disabled = true; select.disabled = true; file.disabled = true; $('error').textContent = ''; $('result').textContent = 'Girando…';
   const turns=2 + Number($('spin-strength').value);
   const start = rotation, end = targetRotation(rotation, active.segments.length, winner,turns,landingFraction), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = reduced ? 0 : 25000; let first;
+  const duration = reduced ? 0 : 30000; let first;
   function animate(now) {
     if (first === undefined) first = now;
     const t = duration ? Math.min(1, (now - first) / duration) : 1;
-    if (t >= .6 && t < 1 && !reduced && $('zoom-enabled').checked) $('wheel-space').classList.add('zoom');
+    if (t >= 2/3 && t < 1 && !reduced && $('zoom-enabled').checked) $('wheel-space').classList.add('zoom');
     rotation = start + (end - start) * wheelTravel(t); draw();
     if (t < 1) requestAnimationFrame(animate);
     else { rotation = end % 360; draw(); $('result').textContent = `¡Resultado: ${active.segments[winner].label}!`; spinning = false; $('pointer').style.setProperty('--flex','0deg'); spin.disabled = false; $('spin-strength').disabled = false; $('shuffle').disabled = false; select.disabled = false; file.disabled = false; }
