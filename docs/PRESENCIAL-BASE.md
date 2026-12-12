@@ -38,3 +38,13 @@ Los datos pueden perderse si se eliminan los del navegador. No están autenticad
 ## Multiplicador adicional
 
 El giro dura 30 segundos y el acercamiento comienza durante los últimos diez. Opcionalmente se activa un multiplicador adicional: selecciona uniformemente un número entre 1, 2, 5 y 10 y un factor entero entre 1 y 5. Si la rueda termina en ese número, el pago total normal se multiplica por el factor. El multiplicador se puede activar antes o durante el giro; no afecta a las opciones especiales. Se genera y guarda con el resultado de la ronda, y se muestra cuando se activa. El cálculo es local y de prueba; no constituye una selección auditada.
+
+## Saldos locales de fichas
+
+Cada participante tiene un identificador y un saldo local en fichas enteras. Una ficha equivale a S/ 0,50. El organizador crea el registro con su saldo inicial y puede agregar fichas. Al inscribirlo en una ronda, la selección y el descuento se guardan en una misma transacción; el sistema rechaza las selecciones que superan el saldo. Si se retira una inscripción antes del giro, se devuelven esas fichas.
+
+El resultado numérico se acredita una sola vez al terminar la animación. El minijuego presencial se acredita al ingresar el multiplicador manual. Si se interrumpe el navegador antes de acreditar, la pantalla muestra una acción para completar la acreditación. El premio de El Gran Tesoro se registra por separado y no suma ni devuelve fichas. Al finalizar, la lista de saldos muestra las fichas restantes y su equivalente referencial en soles. Los cobros y pagos son externos: la página no verifica transferencias ni efectúa pagos.
+
+El saldo y las rondas se guardan en una base local nueva y en un respaldo JSON de versión 3, sin cifrar. Los registros anteriores permanecen en la base anterior; no se convierten en saldos, pues no contienen datos suficientes para reconstruirlos. El botón «Descargar registros anteriores» permite conservarlos desde el mismo navegador antes de borrar datos. El archivo anterior no se restaura en el formato nuevo.
+
+La base local puede ser modificada o eliminada desde el navegador. No hay autenticación ni bitácora financiera verificable, ni sincronización entre dispositivos. El historial y los saldos de prueba no constituyen comprobantes ni son aptos para conciliar operaciones reales.

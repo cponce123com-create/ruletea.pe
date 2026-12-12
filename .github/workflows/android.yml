@@ -18,8 +18,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Install isolated web test dependencies
+        run: npm ci --ignore-scripts
       - name: Test web configuration and selection
-        run: node --test web/model.test.mjs web/live-client.test.mjs web/personal-model.test.mjs live/server.test.mjs
+        run: node --test web/model.test.mjs web/live-client.test.mjs web/personal-model.test.mjs web/personal-store.test.mjs live/server.test.mjs
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
