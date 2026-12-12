@@ -1,0 +1,7 @@
+{
+  "name": "ruletea-web-tests",
+  "private": true,
+  "devDependencies": {
+    "fake-indexeddb": "6.2.9"
+  }
+}
