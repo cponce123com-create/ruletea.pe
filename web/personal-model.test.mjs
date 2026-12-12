@@ -26,3 +26,14 @@ test('reconstruye la ronda manual y rechaza pagos o entregas inconsistentes',()=
 test('valida el premio individual guardado y rechaza valores desconocidos',()=>{let r=newPersonalRound('saved-prize');r=addPersonalWager(r,{id:'a',personId:'p',name:'Ana',category:'tesoro',cents:50});r={...previewPersonalRound(closePersonalRound(r),'tesoro-1'),collected:['p'],delivered:['p'],settled:true,prizes:{p:'Celular'}};assert.equal(validRound(r).prizes.p,'Celular');assert.throws(()=>validRound({...r,prizes:{p:'Otro'}}));assert.throws(()=>validRound({...r,prizes:{}}));});
 test('limita a cinco fichas por opción y una en el gran tesoro',()=>{const ids=Array.from({length:8},(_,i)=>`id${i}`),base={personId:'p',name:'Mario',ids};assert.throws(()=>addPersonalEntry(newPersonalRound('a'),{...base,chips:[6,0,0,0,0,0,0,0]}));assert.throws(()=>addPersonalEntry(newPersonalRound('b'),{...base,chips:[0,0,0,0,0,0,0,2]}));assert.equal(addPersonalEntry(newPersonalRound('c'),{...base,chips:[5,0,0,0,0,0,0,1]}).wagers.length,2);});
 test('multiplicador adicional se aplica solo al número elegido y al resultado ganador',()=>{let r=newPersonalRound('bonus');r=addPersonalWager(r,{id:'a',personId:'p',name:'Mario',category:'2',cents:50});r=addPersonalWager(r,{id:'b',personId:'q',name:'Ana',category:'2',cents:100});let closed=closePersonalRound(r),bonus={category:'2',factor:3,active:true};let out=previewPersonalRound(closed,'2-1',null,bonus);assert.deepEqual(out.preview.people.map(p=>p.paymentCents),[300,600]);assert.equal(validRound({...out,collected:[],delivered:[],settled:false}).preview.paymentCents,900);assert.equal(previewPersonalRound(closed,'2-1',null,{...bonus,category:'5'}).preview.paymentCents,300);assert.equal(previewPersonalRound(closed,'2-1',null,{...bonus,active:false}).preview.paymentCents,300);assert.throws(()=>previewPersonalRound(closed,'2-1',null,{...bonus,factor:6}));});
+
+test('reconstruye rondas grandes y rechaza duplicados o datos alterados',async()=>{
+ const {restorePersonalRound}=await import('./personal-model.mjs');
+ const wagers=Array.from({length:1000},(_,i)=>({id:`b${i}`,personId:`p${Math.floor(i/2)}`,name:`Persona ${Math.floor(i/2)}`,category:i%2?'1':'2',cents:50}));
+ const result=restorePersonalRound('muchos',wagers);assert.equal(result.wagers.length,1000);assert.ok(Object.isFrozen(result.wagers));assert.ok(Object.isFrozen(result.wagers[0]));
+ assert.throws(()=>restorePersonalRound('x',[wagers[0],wagers[0]]));
+ assert.throws(()=>restorePersonalRound('x',[wagers[0],{...wagers[1],name:'Otra'}]));
+ assert.throws(()=>restorePersonalRound('x',[{...wagers[0],cents:25}]));
+ assert.throws(()=>restorePersonalRound('x',Array.from({length:501},(_,i)=>({...wagers[0],id:`w${i}`,personId:`p${i}`}))));
+ assert.throws(()=>restorePersonalRound('x',[{...wagers[0],cents:Math.floor(Number.MAX_SAFE_INTEGER/50)*50},{...wagers[1],cents:50}]));
+});

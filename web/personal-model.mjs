@@ -43,16 +43,35 @@ export function newPersonalRound(id) {
   if(typeof id!=='string' || !idPattern.test(id)) throw Error('Identificador inválido');
   return Object.freeze({id,status:'open',wagers:Object.freeze([]),slot:null,preview:null});
 }
-export function addPersonalWager(round, wager) {
-  if(!round || round.status!=='open') throw Error('La ronda no admite apuestas');
+function validatePersonalWager(wager) {
   if(!wager || typeof wager.id!=='string' || !idPattern.test(wager.id) || typeof wager.personId!=='string' || !idPattern.test(wager.personId) ||
      typeof wager.name!=='string' || !wager.name.trim() || wager.name.length>60 || /[\u0000-\u001f\u007f]/.test(wager.name) ||
      !categories.has(wager.category) || !Number.isSafeInteger(wager.cents) || wager.cents<=0 || wager.cents%50!==0) throw Error('Apuesta inválida');
+  return Object.freeze({id:wager.id,personId:wager.personId,name:wager.name.trim(),category:wager.category,cents:wager.cents});
+}
+
+/** Rebuild a saved round in one pass while retaining all input validation. */
+export function restorePersonalRound(id, wagers) {
+  const round=newPersonalRound(id);
+  if(!Array.isArray(wagers) || wagers.length>1000) throw Error('Apuesta duplicada o límite alcanzado');
+  const ids=new Set(), people=new Map(), safe=[];let total=0;
+  for(const wager of wagers){
+    const item=validatePersonalWager(wager);
+    if(ids.has(item.id))throw Error('Apuesta duplicada o límite alcanzado');
+    ids.add(item.id);
+    if(people.has(item.personId) && people.get(item.personId)!==item.name)throw Error('El participante tiene otro nombre');
+    if(!people.has(item.personId) && people.size>=500)throw Error('Límite de participantes');
+    people.set(item.personId,item.name);total=safeAdd(total,item.cents);safe.push(item);
+  }
+  return Object.freeze({...round,wagers:Object.freeze(safe)});
+}
+export function addPersonalWager(round, wager) {
+  if(!round || round.status!=='open') throw Error('La ronda no admite apuestas');
+  const copy=validatePersonalWager(wager);
   if(round.wagers.length>=1000 || round.wagers.some(x=>x.id===wager.id)) throw Error('Apuesta duplicada o límite alcanzado');
   const existing=round.wagers.find(x=>x.personId===wager.personId);
   if(existing && existing.name!==wager.name.trim()) throw Error('El participante tiene otro nombre');
   if(!existing && new Set(round.wagers.map(x=>x.personId)).size>=500) throw Error('Límite de participantes');
-  const copy=Object.freeze({id:wager.id,personId:wager.personId,name:wager.name.trim(),category:wager.category,cents:wager.cents});
   round.wagers.reduce((sum,x)=>safeAdd(sum,x.cents),copy.cents);
   return Object.freeze({...round,wagers:Object.freeze([...round.wagers,copy])});
 }
