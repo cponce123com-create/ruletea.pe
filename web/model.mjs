@@ -32,7 +32,7 @@ export function simpleWheel(title, lines, prize) {
   if(labels.length<2 || labels.length>60) throw Error('Escribe entre 2 y 60 opciones, una por línea.');
   if(labels.some(label=>label.length>40 || /[\u0000-\u001f\u007f]/.test(label))) throw Error('Cada opción debe tener hasta 40 caracteres y no contener caracteres de control.');
   const colors=['#e97062','#ebad51','#6fc49c','#5885d8','#aa77c5','#e382ad'];
-  return {title:name,seconds:25,prize:prize.trim(),segments:labels.map((label,i)=>({label,color:colors[i%colors.length]}))};
+  return {title:name,seconds:30,prize:prize.trim(),segments:labels.map((label,i)=>({label,color:colors[i%colors.length]}))};
 }
 
 /** Fisher–Yates; each position uses the same cryptographically strong sampler as a draw. */
@@ -50,11 +50,11 @@ export function shuffleSegments(segments, cryptoSource = globalThis.crypto) {
 export function wheelTravel(progress) {
   if (!Number.isFinite(progress)) throw Error('Progreso inválido.');
   const t=Math.max(0,Math.min(1,progress));
-  if (t<=.6) {
-    const x=t/.6;
+  if (t<=2/3) {
+    const x=t/(2/3);
     return .75 * (x<.1 ? x*x/.2 : x-.05)/.95;
   }
-  const u=(t-.6)/.4,c=40/19;
+  const u=(t-2/3)/(1/3),c=30/19;
   return .75 + .25*((c-2)*u*u*u+(3-2*c)*u*u+c*u);
 }
 

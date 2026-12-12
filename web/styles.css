@@ -37,3 +37,5 @@
 .restore-label{display:inline-block;margin:8px;cursor:pointer}
 
 #person-list{overflow-x:auto}.participants-table{width:100%;border-collapse:collapse;font-size:13px}.participants-table th,.participants-table td{border-bottom:1px solid #4a4962;padding:8px;text-align:center;min-width:70px}.participants-table th:first-child{text-align:left;min-width:125px}.participants-table button{padding:6px 10px}
+
+.mode-card{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:20px 24px;margin:24px 0;border:1px solid #d6a94d;border-radius:16px;background:linear-gradient(110deg,#3b2b3e,#292646)}.mode-card strong{font-size:18px;color:#ffdc94}.mode-card p{font-size:14px;line-height:1.5;color:#e4d9ce;margin:7px 0 0}.mode-link{display:inline-block;text-align:center;text-decoration:none;background:#f2bf70;color:#262039;padding:14px 20px;border-radius:12px;font-weight:800;white-space:nowrap}.mode-link:hover{background:#ffcf84}@media(max-width:760px){.mode-card{align-items:stretch;flex-direction:column}.mode-link{white-space:normal}}
