@@ -1,55 +1,17 @@
+import {createStage} from './stage.mjs';
 import { readLiveSession, liveMessage, liveBrakeZoom } from './live-client.mjs';
-import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments, wheelTravel, pointerContactDepth } from './model.mjs';
+import { MAX_BYTES, parseConfiguration, randomIndex, targetRotation, simpleWheel, shuffleSegments, wheelTravel } from './model.mjs';
 const $ = id => document.getElementById(id);
-const file = $('config'), select = $('event'), canvas = $('wheel'), context = canvas.getContext('2d'), spin = $('spin');
+const file = $('config'), select = $('event'), canvas = $('wheel'), spin = $('spin');
 let events = [], active = null, rotation = 0, spinning = false, liveMoving = false;
-let pointerWidth = 0, pointerZoom = null;
-function alignPointer() {
-  const width=canvas.offsetWidth, zoom=$('wheel-space').classList.contains('zoom');
-  if (!width || (width===pointerWidth && zoom===pointerZoom)) return;
-  const border=parseFloat(getComputedStyle(canvas).borderTopWidth) || 0;
-  $('pointer').style.setProperty('--stem-length',`${pointerContactDepth(width,border,zoom ? 1.65 : 1)}px`);
-  pointerWidth=width;pointerZoom=zoom;
-}
-if ('ResizeObserver' in window) new ResizeObserver(alignPointer).observe(canvas);
-else window.addEventListener('resize',alignPointer);
-new MutationObserver(alignPointer).observe($('wheel-space'),{attributes:true,attributeFilter:['class']});
+const stage=createStage(canvas);
+let face=Array.from({length:12},(_,i)=>({color:i%2?'#68417b':'#bd8059',label:''}));
 function draw() {
-  const c = context, size = canvas.width, r = size / 2, items = active?.segments ?? Array.from({length: 12}, (_, i) => ({color: i % 2 ? '#68417b' : '#bd8059', label: ''}));
-  c.clearRect(0, 0, size, size); c.save(); c.translate(r, r); c.rotate(rotation * Math.PI / 180);
-  const step = 2 * Math.PI / items.length;
-  items.forEach((item, i) => {
-    const start = -Math.PI / 2 + i * step;
-    c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, r - 5, start, start + step); c.closePath(); c.fillStyle = item.color; c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke();
-    if (active) {
-      c.save(); c.rotate(start + step / 2); c.textAlign = 'right'; c.textBaseline = 'middle'; c.font = `bold ${items.length > 36 ? 19 : items.length > 20 ? 25 : items.length > 10 ? 32 : 42}px system-ui`;
-      const rgb = parseInt(item.color.slice(1), 16), luminance = .299 * (rgb >> 16) + .587 * ((rgb >> 8) & 255) + .114 * (rgb & 255);
-      c.fillStyle = luminance > 150 ? '#141120' : '#ffffff';
-      const text = items.length > 20 ? String(i + 1) : item.label;
-      c.fillText(text, r - 28, 0, r * .58); c.restore();
-    }
-  });
-  // Each boundary carries a shaded wooden peg with a socket and a narrow highlight.
-  const wood=c.createLinearGradient(-7,0,7,0);
-  wood.addColorStop(0,'#3d2013');wood.addColorStop(.24,'#98623a');wood.addColorStop(.48,'#e6ba78');wood.addColorStop(.7,'#aa7141');wood.addColorStop(1,'#4b2818');
-  items.forEach((_,i) => {
-    c.save();c.rotate(i*step);c.lineCap='round';
-    c.beginPath();c.moveTo(2,-r+40);c.lineTo(2,-r+9);c.strokeStyle='#140c0aa8';c.lineWidth=18;c.stroke();
-    c.beginPath();c.moveTo(0,-r+39);c.lineTo(0,-r+8);c.strokeStyle='#4a291b';c.lineWidth=15;c.stroke();
-    c.beginPath();c.moveTo(0,-r+39);c.lineTo(0,-r+8);c.strokeStyle=wood;c.lineWidth=11;c.stroke();
-    c.beginPath();c.moveTo(-2,-r+35);c.lineTo(-2,-r+13);c.strokeStyle='#f8d899aa';c.lineWidth=2;c.stroke();
-    c.restore();
-  }); c.restore();
-  alignPointer();
-  const pointer=$('pointer');
-  if(active && (spinning || liveMoving) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const sector=360/items.length, local=((rotation%sector)+sector)%sector, distance=Math.min(local,sector-local);
-    const flex=Math.max(0,1-distance/(sector*.23));
-    pointer.style.setProperty('--flex',`${(flex*18).toFixed(1)}deg`);
-  } else pointer.style.setProperty('--flex','0deg');
+  stage.draw(face,rotation,spinning||liveMoving);
 }
 function chooseEvent(index) {
-  active = events[index]; rotation = 0; $('title').textContent = active.title; $('count').textContent = `${active.segments.length} casillas · selección uniforme`; $('result').textContent = 'Todo listo para girar';
+  active = events[index];
+  face=active.segments.map((item,i)=>({...item,label:active.segments.length>20?String(i+1):item.label})); rotation = 0; $('title').textContent = active.title; $('count').textContent = `${active.segments.length} casillas · selección uniforme`; $('result').textContent = 'Todo listo para girar';
   const list = $('legend'); list.replaceChildren();
   active.segments.forEach((item, i) => { const li = document.createElement('li'), number = document.createElement('span'), dot = document.createElement('span'), label = document.createElement('span'); number.className = 'legend-index'; number.textContent = String(i + 1).padStart(2, '0'); dot.className = 'dot'; dot.style.backgroundColor = item.color; label.textContent = item.label; li.append(number, dot, label); list.append(li); });
   $('live-legend-list').replaceChildren(...Array.from(list.children, item => item.cloneNode(true)));
@@ -115,7 +77,7 @@ spin.addEventListener('click', () => {
     if (t >= 2/3 && t < 1 && !reduced && $('zoom-enabled').checked) $('wheel-space').classList.add('zoom');
     rotation = start + (end - start) * wheelTravel(t); draw();
     if (t < 1) requestAnimationFrame(animate);
-    else { rotation = end % 360; draw(); $('result').textContent = `¡Resultado: ${active.segments[winner].label}!`; spinning = false; $('pointer').style.setProperty('--flex','0deg'); spin.disabled = false; $('spin-strength').disabled = false; $('shuffle').disabled = false; select.disabled = false; file.disabled = false; }
+    else { rotation = end % 360; spinning=false; draw(); stage.finish(); $('result').textContent = `¡Resultado: ${active.segments[winner].label}!`; spin.disabled = false; $('spin-strength').disabled = false; $('shuffle').disabled = false; select.disabled = false; file.disabled = false; }
   }
   requestAnimationFrame(animate);
 });

@@ -17,3 +17,20 @@ test('frenado continuo durante los últimos diez segundos y fuerza conserva gana
 test('parada cerca de bordes permanece en la casilla seleccionada',()=>{for(let count=2;count<=60;count++)for(let selected=0;selected<count;selected++)for(const fraction of [.1,.5,.9]){const a=targetRotation(0,count,selected,4,fraction);const p=((a+(selected+fraction)*360/count)%360+360)%360;assert.ok(p<1e-8 || 360-p<1e-8);}assert.throws(()=>targetRotation(0,3,1,4,.99));});
 
 test('el extremo del puntero coincide con la longitud del tope en tamaños y zoom diferentes',()=>{for(const width of [200,320,490])for(const scale of [1,1.65]){const depth=pointerContactDepth(width,8,scale),outer=scale*(8+(width-16)*8/900),inner=scale*(8+(width-16)*39/900);assert.ok(depth>outer && depth<inner);}assert.throws(()=>pointerContactDepth(10,8,1));});
+
+import {pegMotion,shortIds} from './stage.mjs';
+
+test('Detecta cada paso por la aguja incluso al pasar por cero',()=>{
+  for(const count of [2,12,54,60]){
+    const step=360/count;
+    assert.equal(pegMotion(0.2,359.8,count).hit,true);
+    assert.equal(pegMotion(step+.1,step-.1,count).hit,true);
+    assert.equal(pegMotion(step+.1,step+.1,count).hit,false);
+    assert.equal(pegMotion(step/2,0,count).load,0);
+    assert.equal(pegMotion(step,step,count).load,1);
+  }
+});
+test('Identificadores breves distinguen prefijos compartidos',()=>{
+  const ids=shortIds(['abcde12','abcde13','abcf000','0123456'].values());
+  assert.deepEqual([...ids.values()],['0123','abcde12','abcde13','abcf']);
+});
