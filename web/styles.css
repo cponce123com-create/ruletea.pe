@@ -106,3 +106,10 @@
   .show-grid { min-height:0; }
   .show-grid .wheel-space { width:min(86vw,39svh); }
 }
+
+#movement-panel { margin:12px 0; border:1px solid #ffffff29; padding:12px; border-radius:12px; overflow-wrap:anywhere; }
+#movement-panel summary { color:#ffd692; cursor:pointer; font-weight:700; }
+#movement-stats { font-size:14px; line-height:1.6; }
+#movement-list { max-height:310px; overflow:auto; margin-block:10px; }
+#movement-list div { padding:10px 0; border-top:1px solid #ffffff22; }
+#movement-list small { display:block; color:#d3d4e4; margin-top:4px; }

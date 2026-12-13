@@ -1,7 +1,7 @@
 import {createStage,shortIds} from './stage.mjs';
 import {PERSONAL_LAYOUT,personalSlots,closePersonalRound,previewPersonalRound} from './personal-model.mjs';
 import {targetRotation,wheelTravel,randomIndex} from './model.mjs';
-import {openPersonalStore,readPersonalRound,readPersonalHistory,changePersonalRound,restorePersonalBackup,readAccounts,createAccount,addAccountChips,readPersonalBackup,readLegacyPersonalBackup,personalNameKey} from './personal-store.mjs';
+import {readMovements,openPersonalStore,readPersonalRound,readPersonalHistory,changePersonalRound,restorePersonalBackup,readAccounts,createAccount,addAccountChips,readPersonalBackup,readLegacyPersonalBackup,personalNameKey} from './personal-store.mjs';
 import {labels,wheelFace,publicFrame} from './show.mjs';
 const $=id=>document.getElementById(id);
 const slots=personalSlots(),canvas=$('personal-wheel'),stage=createStage(canvas);let chips=Array(8).fill(0), db=null, busy=false, current=null, rotation=0, wheelSpinning=false, bonusPromise=null, accounts=[], revealTimer=null;
@@ -98,7 +98,56 @@ async function refreshAccounts(){
   accountIds=shortIds(accounts.map(a=>a.id));
   showAccounts();
 }
-function renderBalance(){const account=accounts.find(a=>a.id===$('person-select').value);$('account-balance').textContent=account?`${account.name}: ${account.balance} fichas disponibles${account.balance===0?' · Sin saldo':''} · ${money(account.balance*50)}`:'Elige una persona para ver su saldo.';}
+const movementLabels={initial:'Saldo inicial',previous:'Saldo anterior',refill:'Recarga',entry:'Registro de ronda',refund:'Devolución',prize:'Premio'};
+const dateFormat=new Intl.DateTimeFormat('es-PE',{dateStyle:'short',timeStyle:'medium'});
+let movementVersion=0;
+async function refreshMovements(){
+  const version=++movementVersion, id=$('person-select').value;
+  const panel=$('movement-panel'), list=$('movement-list'), more=$('more-movements');
+  const stats=$('movement-stats'), download=$('movement-export');
+  panel.hidden=!id;
+  list.replaceChildren();
+  more.hidden=download.disabled=true;
+  download.onclick=more.onclick=null;
+  if(!id||!panel.open)return;
+  stats.textContent='Consultando movimientos…';
+  try{
+    const rows=await readMovements(db,id);
+    if(version!==movementVersion)return;
+    if(!rows.length){stats.textContent='Sin movimientos.';return;}
+    const total=kind=>rows.reduce((sum,r)=>r.kind===kind?sum+BigInt(r.delta):sum,0n);
+    stats.textContent='Inicio '+rows[0].balance+' · Recargas '+total('refill')+
+      ' · Usadas '+(-total('entry'))+' · Devueltas '+total('refund')+
+      ' · Premios '+total('prize')+' · Saldo '+rows.at(-1).balance;
+    let offset=rows.length;
+    function showPage(){
+      const start=Math.max(0,offset-15);
+      while(offset>start){
+        const row=rows[--offset], item=document.createElement('div');
+        const title=document.createElement('strong'), detail=document.createElement('small');
+        title.textContent=movementLabels[row.kind]+' '+(row.delta>0?'+':'')+row.delta;
+        detail.textContent=dateFormat.format(row.at)+' · Saldo '+(row.balance-row.delta)+' → '+row.balance+
+          (row.roundId?' · Ronda '+row.roundId.slice(0,8):'');
+        item.append(title,detail);list.append(item);
+      }
+      more.hidden=!offset;
+    }
+    showPage();more.onclick=showPage;
+    download.disabled=false;
+    download.onclick=()=>{
+      const lines=['Fecha UTC;Participante;Movimiento;Cambio;Anterior;Saldo;Ronda'];
+      for(const r of rows) lines.push([new Date(r.at).toISOString(),'ID '+id,movementLabels[r.kind],
+        r.delta,r.balance-r.delta,r.balance,r.roundId?'Ronda '+r.roundId:''].join(';'));
+      const blob=new Blob(['\uFEFF',lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(blob);link.download='fichas-'+accountIds.get(id)+'.csv';
+      document.body.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    };
+  }catch{if(version===movementVersion)stats.textContent='No se pudo consultar el historial.';}
+}
+$('movement-panel').ontoggle=refreshMovements;
+function renderBalance(){const account=accounts.find(a=>a.id===$('person-select').value);$('account-balance').textContent=account?`${account.name}: ${account.balance} fichas disponibles${account.balance===0?' · Sin saldo':''} · ${money(account.balance*50)}`:'Elige una persona para ver su saldo.';refreshMovements();}
 function error(message){$('personal-error').textContent=message;}
 function renderChips(){const grid=$('chip-grid');grid.replaceChildren();const locked=busy||current?.status==='previewed';PERSONAL_LAYOUT.forEach((item,i)=>{const card=document.createElement('div');card.className='chip-card';const title=document.createElement('strong');title.textContent=labels[item.id];const controls=document.createElement('div');controls.className='chip-steps';const minus=document.createElement('button'),value=document.createElement('input'),plus=document.createElement('button');minus.type=plus.type='button';minus.textContent='−';plus.textContent='+';minus.setAttribute('aria-label',`Quitar ficha de ${labels[item.id]}`);plus.setAttribute('aria-label',`Agregar ficha a ${labels[item.id]}`);minus.disabled=locked||chips[i]===0;const limit=item.id==='tesoro'?1:5;plus.disabled=locked||chips[i]>=limit;value.type='number';value.min='0';value.step='1';value.max=String(limit);value.value=String(chips[i]);value.setAttribute('aria-label',`Cantidad de fichas de ${labels[item.id]}`);value.disabled=locked;value.onchange=()=>{const n=Number(value.value);if(value.value.trim()==='' || !Number.isSafeInteger(n) || n<0 || n>limit){error('Máximo 5 fichas por opción y 1 en El Gran Tesoro.');renderChips();return;}chips[i]=n;error('');renderChips();};minus.onclick=()=>{chips[i]--;renderChips();};plus.onclick=()=>{chips[i]++;renderChips();};controls.append(minus,value,plus);card.append(title,controls);grid.append(card);});const sum=chips.reduce((a,b)=>a+b,0);$('draft-summary').textContent=`${sum} ${sum===1?'ficha':'fichas'} · ${money(sum*50)}`;$('save-person').disabled=locked||!db||sum===0;$('double').disabled=locked||sum===0||chips.some((n,i)=>n*2>(PERSONAL_LAYOUT[i].id==='tesoro'?1:5));$('person-select').disabled=locked;$('person-search').disabled=locked;$('create-account').disabled=locked;$('refill-account').disabled=locked;$('personal-strength').disabled=locked;}
 function drawWheel(){stage.draw(wheelFace,rotation,wheelSpinning);project();}
@@ -122,8 +171,8 @@ $('refill-account').onclick=async()=>{if(busy||!db)return;const account=accounts
 $('save-person').onclick=async()=>{const account=accounts.find(a=>a.id===$('person-select').value);if(!account){error('Selecciona un participante.');return;}const entry={personId:account.id,name:account.name,chips:[...chips],ids:PERSONAL_LAYOUT.map(()=>crypto.randomUUID())};if(await change({type:'add',entry})){chips=Array(8).fill(0);renderChips();}};
 $('spin-bonus').onclick=()=>{if(!wheelSpinning||bonusPromise)return;$('spin-bonus').disabled=true;bonusPromise=changePersonalRound(db,{type:'bonus'}).then(async round=>{await animateBonus(round.bonus);updates?.postMessage('changed');return round;}).catch(e=>{error(e.message||'No se pudo guardar el multiplicador.');return readPersonalRound(db);});};
 $('close-spin').onclick=async()=>{if(busy||!current||current.status!=='open')return;if(chips.some(n=>n>0)){error('Tienes una selección sin registrar. Regístrala o límpiala antes de girar.');return;}busy=true;renderRound(current);error('');let committed=false;try{const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;let round=await changePersonalRound(db,{type:'spin',activateBonus:$('bonus-before').checked,reducedMotion:reduced});committed=true;updates?.postMessage('changed');const winner=slots.findIndex(s=>s.slot===round.slot);if(winner<0)throw Error('Resultado inválido');const startAngle=rotation,landing=.1+randomIndex(41)*.02,end=targetRotation(rotation,slots.length,winner,2+Number($('personal-strength').value),landing),duration=reduced?0:30000;let first;wheelSpinning=true;visibleBonus=null;bonusPromise=null;$('spin-bonus').hidden=round.bonus.active;$('spin-bonus').disabled=round.bonus.active;$('spin-bonus-result').textContent='';if(round.bonus.active)void animateBonus(round.bonus);$('round-result').textContent='Girando…';await new Promise(resolve=>{function frame(now){if(first===undefined)first=now;const t=duration?Math.min(1,(now-first)/duration):1;if(t>=2/3&&t<1&&duration)$('personal-wheel-space').classList.add('zoom');rotation=startAngle+(end-startAngle)*wheelTravel(t);drawWheel();if(t<1)requestAnimationFrame(frame);else resolve();}requestAnimationFrame(frame);});$('spin-bonus').disabled=true;$('spin-bonus').hidden=true;if(bonusPromise)round=await bonusPromise;round=await changePersonalRound(db,{type:'finish'});if(round.preview.status!=='manual_pending')round=await changePersonalRound(db,{type:'settle'});await refreshAccounts();wheelSpinning=false;rotation=end%360;current=round;drawWheel();stage.finish();renderRound(round);updates?.postMessage('changed');await refreshHistory();}catch(e){if(committed)updates?.postMessage('changed');error(committed?'El resultado quedó guardado. Vuelve a abrir el registro para verlo.':(e.message || 'No se confirmó el giro. Vuelve a abrir el registro para comprobar el resultado.'));try{current=await readPersonalRound(db);}catch{} }finally{$('spin-bonus').hidden=true;wheelSpinning=false;drawWheel();busy=false;if(current)renderRound(current);if(updatePending){updatePending=false;syncOtherTab();}}};
-$('export-history').onclick=async()=>{try{const backup=await readPersonalBackup(db);if(!backup.accounts.length){error('Aún no hay participantes para descargar.');return;}const data=JSON.stringify(backup,null,2),url=URL.createObjectURL(new Blob([data],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='ruletea-saldos-prueba.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){error(e.message || 'No se pudo descargar el respaldo.');}};
+$('export-history').onclick=async()=>{try{const backup=await readPersonalBackup(db);if(!backup.accounts.length){error('Aún no hay participantes para descargar.');return;}const data=JSON.stringify(backup),url=URL.createObjectURL(new Blob([data],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='ruletea-saldos-prueba.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){error(e.message || 'No se pudo descargar el respaldo.');}};
 $('export-legacy').onclick=async()=>{try{const backup=await readLegacyPersonalBackup(),data=JSON.stringify(backup,null,2),url=URL.createObjectURL(new Blob([data],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='ruletea-registros-anteriores.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){error(e.message||'No se pudo descargar el registro anterior.');}};
-$('restore-file').onchange=async event=>{const file=event.target.files?.[0];if(!file||busy)return;try{if(file.size>12*1024*1024)throw Error('El archivo supera el límite permitido.');if(!confirm('Restaurar solo funciona si este navegador no tiene datos de la modalidad. ¿Continuar?'))return;busy=true;renderChips();const round=await restorePersonalBackup(db,await file.text());current=round;await refreshAccounts();rotation=round.status==='previewed'?targetRotation(0,slots.length,slots.findIndex(s=>s.slot===round.slot),1)%360:0;drawWheel();renderRound(round);await refreshHistory();updates?.postMessage('changed');error('Respaldo restaurado. Revisa los datos.');}catch(e){error(e.message || 'No se pudo restaurar.');}finally{busy=false;event.target.value='';if(current)renderRound(current);}};
+$('restore-file').onchange=async event=>{const file=event.target.files?.[0];if(!file||busy)return;try{if(file.size>12*1024*1024)throw Error('El archivo supera el límite permitido.');if(!confirm('Restaurar solo funciona si este navegador no tiene datos de la modalidad. ¿Continuar?'))return;busy=true;renderChips();const round=await restorePersonalBackup(db,await file.text());current=round;await refreshAccounts();rotation=round.status==='previewed'&&round.finished!==false&&(round.readyAt??0)<=Date.now()?targetRotation(0,slots.length,slots.findIndex(s=>s.slot===round.slot),1)%360:0;drawWheel();renderRound(round);await refreshHistory();updates?.postMessage('changed');error('Respaldo restaurado. Revisa los datos.');}catch(e){error(e.message || 'No se pudo restaurar.');}finally{busy=false;event.target.value='';if(current)renderRound(current);}};
 $('new-round').onclick=async()=>{if(!confirm('¿Guardar el resultado y comenzar una nueva ronda?'))return;$('spin-bonus-result').textContent='';if(await change({type:'new'})){rotation=0;$('personal-wheel-space').classList.remove('zoom');drawWheel();}};
 renderChips();drawWheel();try{db=await openPersonalStore();current=await readPersonalRound(db);await refreshAccounts();if(current.status==='previewed'&&current.finished!==false&&(current.readyAt??0)<=Date.now()){const winner=slots.findIndex(s=>s.slot===current.slot);rotation=targetRotation(0,slots.length,winner,1)%360;}drawWheel();renderRound(current);await refreshHistory();}catch(e){error(e.message || 'Almacenamiento no disponible.');$('registered-summary').textContent='No se pudo abrir el registro.';}
