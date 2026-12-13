@@ -19,3 +19,11 @@ La opción de **pantalla en vivo** usa un Web Service diferente de la página es
 En Participantes, abre «Abrir pantalla pública» y mueve esa ventana al monitor o televisor extendido. Comparte solo esa ventana. Mantén visible el panel de control para que el navegador siga animando el giro. Activa el sonido en una sola ventana para evitar ecos.
 
 La segunda ventana recibe por BroadcastChannel el ángulo, el zoom, la fase, el multiplicador revelado y la categoría ganadora. No recibe nombres ni saldos. Esta separación visual no restringe el acceso al navegador del organizador. No compartas el perfil del navegador ni el escritorio entero. No hay transmisión a otro dispositivo. Al recargar el panel se genera un canal nuevo y hay que volver a abrir la proyección. La pantalla pública se puede recargar dentro de la misma sesión.
+
+### Historial individual de fichas
+
+Selecciona una persona y despliega «Movimientos de fichas». Cada movimiento muestra el saldo anterior y posterior. El CSV usa separador de punto y coma, fechas UTC y el identificador de la persona. El panel presenta fechas en la zona horaria del dispositivo. Los premios físicos siguen en el detalle de la ronda.
+
+La actualización de IndexedDB conserva los saldos existentes como «Saldo anterior». La apertura, las recargas, los registros, las devoluciones y los premios en fichas se guardan junto al cambio de saldo en una sola transacción. Los respaldos v4 incluyen los movimientos y admiten restauración en un perfil vacío. Los v3 conservan su saldo sin reconstruir operaciones anteriores. Guarda el JSON en privado, contiene nombres. El CSV sirve para consulta y no reemplaza el respaldo.
+
+Antes de actualizar, termina la ronda y descarga el respaldo. Cierra las pestañas antiguas de participantes y vuelve a abrir el panel para que usen la misma versión de la base. Los datos son locales, modificables desde el navegador y sin validación externa.
