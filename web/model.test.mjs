@@ -34,3 +34,17 @@ test('Identificadores breves distinguen prefijos compartidos',()=>{
   const ids=shortIds(['abcde12','abcde13','abcf000','0123456'].values());
   assert.deepEqual([...ids.values()],['0123','abcde12','abcde13','abcf']);
 });
+
+import {publicFrame} from './show.mjs';
+test('La proyección excluye cuentas y oculta el resultado hasta terminar',()=>{
+  const round={status:'previewed',slot:'2-1',readyAt:500,finished:false,
+    wagers:[{name:'Privado',balance:90}],bonus:{active:true,category:'2',factor:4}};
+  assert.deepEqual(publicFrame(round,120,true,true,null,100),
+    {phase:'moving',angle:120,zoom:true,winner:null,bonus:''});
+  assert.deepEqual(publicFrame(round,120,false,true,null,501),
+    {phase:'pending',angle:0,zoom:false,winner:null,bonus:''});
+  round.finished=true;
+  assert.equal(publicFrame(round,120,false,true,null,499).winner,null);
+  assert.deepEqual(publicFrame(round,120,false,true,null,500),
+    {phase:'done',angle:120,zoom:true,winner:'2',bonus:'Multiplicador 4× para el número 2'});
+});

@@ -13,3 +13,9 @@ El repositorio incluye `render.yaml` para un Static Site que publica `web`. Tamb
 `node --test web/model.test.mjs`. Para probar la interfaz localmente servir el directorio `web` mediante un servidor HTTP y abrirlo en un navegador. Para la siguiente etapa se necesita un servicio con almacenamiento persistente, autorización de sesión y protocolo sincronizado; solo Android debe seleccionar y confirmar el resultado en los eventos gestionados por la app.
 
 La opción de **pantalla en vivo** usa un Web Service diferente de la página estática independiente. Al desplegar el `render.yaml` actual, el servicio sirve ambos modos y la API en el mismo dominio. Consultar [la guía de pantalla en vivo](../live/README.md).
+
+### Pantalla pública para eventos
+
+En Participantes, abre «Abrir pantalla pública» y mueve esa ventana al monitor o televisor extendido. Comparte solo esa ventana. Mantén visible el panel de control para que el navegador siga animando el giro. Activa el sonido en una sola ventana para evitar ecos.
+
+La segunda ventana recibe por BroadcastChannel el ángulo, el zoom, la fase, el multiplicador revelado y la categoría ganadora. No recibe nombres ni saldos. Esta separación visual no restringe el acceso al navegador del organizador. No compartas el perfil del navegador ni el escritorio entero. No hay transmisión a otro dispositivo. Al recargar el panel se genera un canal nuevo y hay que volver a abrir la proyección. La pantalla pública se puede recargar dentro de la misma sesión.

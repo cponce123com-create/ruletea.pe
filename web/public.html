@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Escenario público | Ruletea.pe</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="audience">
+  <div class="show-bar">
+    <strong>✦ ruletea<span class="accent">.pe</span></strong>
+    <button class="ghost" id="expand">Pantalla completa</button>
+  </div>
+  <div class="show-grid">
+    <div class="wheel-space" id="projection">
+      <div class="pointer" aria-hidden="true"><span></span></div>
+      <canvas width="900" height="900" aria-label="Ruleta de 54 casillas"></canvas>
+      <div class="hub">✦</div>
+    </div>
+    <section>
+      <p class="eyebrow" id="phase">ESCENARIO</p>
+      <h1 id="announcement" role="status">Esperando al organizador…</h1>
+      <p id="extra" aria-live="polite"></p>
+      <div class="show-key" id="key"></div>
+    </section>
+  </div>
+  <script type="module" src="public.mjs"></script>
+</body>
+</html>
