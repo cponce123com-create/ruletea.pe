@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('../web', import.meta.url)));
 const assets = new Map([
+  ['/sorteos.html',['sorteos.html','text/html; charset=utf-8']], ['/sorteos.mjs',['sorteos.mjs','text/javascript; charset=utf-8']], ['/sorteos-model.mjs',['sorteos-model.mjs','text/javascript; charset=utf-8']],
   ['/public.html',['public.html','text/html; charset=utf-8']],
   ['/show.mjs',['show.mjs','text/javascript; charset=utf-8']],
   ['/public.mjs',['public.mjs','text/javascript; charset=utf-8']],
